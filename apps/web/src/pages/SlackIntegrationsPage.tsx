@@ -8,13 +8,23 @@ import {
   Group,
   Loader,
   Modal,
+  PasswordInput,
   Select,
   Stack,
   Table,
   Text,
+  TextInput,
   Title,
 } from '@mantine/core';
-import { IconBellPlus, IconBrandSlack, IconCheck, IconTrash } from '@tabler/icons-react';
+import { useForm } from '@mantine/form';
+import {
+  IconBellPlus,
+  IconBrandSlack,
+  IconCheck,
+  IconPlus,
+  IconSend,
+  IconTrash,
+} from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,13 +33,33 @@ import { useParams, useSearchParams } from 'react-router';
 import { ApiError } from '../api/client';
 import { queryKeys, useMyOrgs, useProjects, useSlackWorkspaces } from '../api/queries';
 import {
+  connectSlackWorkspaceManually,
   createSlackAlertDestination,
   deleteSlackWorkspace,
+  sendSlackTestMessage,
   setSlackDefaultProject,
   startSlackInstall,
   type SlackWorkspace,
 } from '../api/slackIntegrations';
 import { useReportSoftError } from '../lib/reportSoftError';
+
+interface ManualDraft {
+  slackTeamId: string;
+  slackTeamName: string;
+  botToken: string;
+  webhookUrl: string;
+  webhookChannel: string;
+  defaultProjectId: string;
+}
+
+const EMPTY_MANUAL_DRAFT: ManualDraft = {
+  slackTeamId: '',
+  slackTeamName: '',
+  botToken: '',
+  webhookUrl: '',
+  webhookChannel: '',
+  defaultProjectId: '',
+};
 
 export function SlackIntegrationsPage() {
   const { orgSlug } = useParams();
@@ -44,6 +74,29 @@ export function SlackIntegrationsPage() {
 
   const [pendingDelete, setPendingDelete] = useState<SlackWorkspace | null>(null);
   const [banner, setBanner] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualError, setManualError] = useState<string | null>(null);
+
+  const manualForm = useForm<ManualDraft>({
+    initialValues: EMPTY_MANUAL_DRAFT,
+    validate: {
+      slackTeamId: (v) => (v.trim().length === 0 ? t('slackIntegrations.errorTeamId') : null),
+      slackTeamName: (v) => (v.trim().length === 0 ? t('slackIntegrations.errorTeamName') : null),
+      botToken: (v) => {
+        const trimmed = v.trim();
+        if (trimmed.length === 0) return t('slackIntegrations.errorBotToken');
+        if (!trimmed.startsWith('xoxb-')) return t('slackIntegrations.errorBotTokenPrefix');
+        return null;
+      },
+      webhookUrl: (v) => {
+        const trimmed = v.trim();
+        if (trimmed.length === 0) return null;
+        return trimmed.startsWith('https://hooks.slack.com/')
+          ? null
+          : t('slackIntegrations.errorWebhookPrefix');
+      },
+    },
+  });
 
   useReportSoftError(
     Boolean(orgsQuery.data && !org && orgSlug),
@@ -132,6 +185,30 @@ export function SlackIntegrationsPage() {
     },
   });
 
+  const sendTestMutation = useMutation({
+    mutationFn: async (workspaceId: number) => {
+      if (!org) throw new Error('org missing');
+      return sendSlackTestMessage(org.id, workspaceId);
+    },
+    onSuccess: (result) => {
+      setBanner({
+        kind: 'success',
+        message: t('slackIntegrations.testSent', {
+          channel: result.channel ?? t('slackIntegrations.testSentChannelFallback'),
+        }),
+      });
+    },
+    onError: (err: unknown) => {
+      setBanner({
+        kind: 'error',
+        message:
+          err instanceof ApiError
+            ? (err.problem.detail ?? err.problem.title ?? String(err))
+            : String(err),
+      });
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (id: number) => {
       if (!org) throw new Error('org missing');
@@ -142,6 +219,42 @@ export function SlackIntegrationsPage() {
         await queryClient.invalidateQueries({ queryKey: queryKeys.slackWorkspaces(org.id) });
       }
       setPendingDelete(null);
+    },
+  });
+
+  const manualConnectMutation = useMutation({
+    mutationFn: async (values: ManualDraft) => {
+      if (!org) throw new Error('org missing');
+      const trimmedWebhookUrl = values.webhookUrl.trim();
+      const trimmedWebhookChannel = values.webhookChannel.trim();
+      return connectSlackWorkspaceManually(org.id, {
+        slackTeamId: values.slackTeamId.trim(),
+        slackTeamName: values.slackTeamName.trim(),
+        botToken: values.botToken.trim(),
+        webhookUrl: trimmedWebhookUrl.length === 0 ? undefined : trimmedWebhookUrl,
+        webhookChannel: trimmedWebhookChannel.length === 0 ? undefined : trimmedWebhookChannel,
+        defaultProjectId:
+          values.defaultProjectId.length === 0 ? null : Number(values.defaultProjectId),
+      });
+    },
+    onSuccess: async (saved) => {
+      if (org) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.slackWorkspaces(org.id) });
+      }
+      setBanner({
+        kind: 'success',
+        message: t('slackIntegrations.connected', { team: saved.slackTeamName }),
+      });
+      setManualOpen(false);
+      manualForm.reset();
+      setManualError(null);
+    },
+    onError: (err: unknown) => {
+      setManualError(
+        err instanceof ApiError
+          ? (err.problem.detail ?? err.problem.title ?? String(err))
+          : String(err),
+      );
     },
   });
 
@@ -171,14 +284,28 @@ export function SlackIntegrationsPage() {
     <Stack>
       <Group justify="space-between">
         <Title order={3}>{t('slackIntegrations.title')}</Title>
-        <Button
-          onClick={() => startInstallMutation.mutate(org.id)}
-          loading={startInstallMutation.isPending}
-          leftSection={<IconBrandSlack size={16} />}
-          data-testid="slack-connect-button"
-        >
-          {t('slackIntegrations.connect')}
-        </Button>
+        <Group gap="xs">
+          <Button
+            variant="default"
+            onClick={() => startInstallMutation.mutate(org.id)}
+            loading={startInstallMutation.isPending}
+            leftSection={<IconBrandSlack size={16} />}
+            data-testid="slack-connect-button"
+          >
+            {t('slackIntegrations.connect')}
+          </Button>
+          <Button
+            leftSection={<IconPlus size={16} />}
+            onClick={() => {
+              setManualError(null);
+              manualForm.setValues(EMPTY_MANUAL_DRAFT);
+              setManualOpen(true);
+            }}
+            data-testid="slack-connect-manual-button"
+          >
+            {t('slackIntegrations.connectManually')}
+          </Button>
+        </Group>
       </Group>
 
       <Text c="dimmed" size="sm">
@@ -212,7 +339,7 @@ export function SlackIntegrationsPage() {
                 <Table.Th>{t('slackIntegrations.colTeam')}</Table.Th>
                 <Table.Th>{t('slackIntegrations.colDefaultProject')}</Table.Th>
                 <Table.Th>{t('slackIntegrations.colStatus')}</Table.Th>
-                <Table.Th style={{ width: 80, textAlign: 'right' }}>
+                <Table.Th style={{ width: 130, textAlign: 'right' }}>
                   {t('slackIntegrations.colActions')}
                 </Table.Th>
               </Table.Tr>
@@ -268,6 +395,23 @@ export function SlackIntegrationsPage() {
                         {w.hasWebhook && (
                           <ActionIcon
                             variant="subtle"
+                            color="teal"
+                            aria-label={t('slackIntegrations.sendTest')}
+                            title={t('slackIntegrations.sendTestTip', {
+                              channel: w.webhookChannel ?? 'Slack',
+                            })}
+                            data-testid={`slack-send-test-${w.id}`}
+                            loading={
+                              sendTestMutation.isPending && sendTestMutation.variables === w.id
+                            }
+                            onClick={() => sendTestMutation.mutate(w.id)}
+                          >
+                            <IconSend size={16} />
+                          </ActionIcon>
+                        )}
+                        {w.hasWebhook && (
+                          <ActionIcon
+                            variant="subtle"
                             color="blue"
                             aria-label={t('slackIntegrations.createAlertDestination')}
                             title={t('slackIntegrations.createAlertDestinationTip', {
@@ -301,6 +445,102 @@ export function SlackIntegrationsPage() {
           </Table>
         </Card>
       )}
+
+      <Modal
+        opened={manualOpen}
+        onClose={() => {
+          if (!manualConnectMutation.isPending) {
+            setManualOpen(false);
+            manualForm.reset();
+            setManualError(null);
+          }
+        }}
+        title={t('slackIntegrations.connectManuallyTitle')}
+        size="lg"
+      >
+        <form
+          onSubmit={manualForm.onSubmit((values) => manualConnectMutation.mutate(values))}
+          data-testid="slack-manual-connect-form"
+        >
+          <Stack>
+            <Text size="sm" c="dimmed">
+              {t('slackIntegrations.connectManuallyLead')}
+            </Text>
+            <TextInput
+              label={t('slackIntegrations.fieldTeamId')}
+              description={t('slackIntegrations.fieldTeamIdHint')}
+              placeholder="T01ABC234"
+              required
+              {...manualForm.getInputProps('slackTeamId')}
+              data-testid="slack-manual-team-id"
+            />
+            <TextInput
+              label={t('slackIntegrations.fieldTeamName')}
+              description={t('slackIntegrations.fieldTeamNameHint')}
+              placeholder="acme-corp"
+              required
+              {...manualForm.getInputProps('slackTeamName')}
+              data-testid="slack-manual-team-name"
+            />
+            <PasswordInput
+              label={t('slackIntegrations.fieldBotToken')}
+              description={t('slackIntegrations.fieldBotTokenHint')}
+              placeholder="xoxb-..."
+              required
+              {...manualForm.getInputProps('botToken')}
+              data-testid="slack-manual-bot-token"
+            />
+            <TextInput
+              label={t('slackIntegrations.fieldWebhookUrl')}
+              description={t('slackIntegrations.fieldWebhookUrlHint')}
+              placeholder="https://hooks.slack.com/services/T.../B.../..."
+              {...manualForm.getInputProps('webhookUrl')}
+              data-testid="slack-manual-webhook-url"
+            />
+            <TextInput
+              label={t('slackIntegrations.fieldWebhookChannel')}
+              description={t('slackIntegrations.fieldWebhookChannelHint')}
+              placeholder="#alerts"
+              {...manualForm.getInputProps('webhookChannel')}
+              data-testid="slack-manual-webhook-channel"
+            />
+            <Select
+              label={t('slackIntegrations.fieldDefaultProject')}
+              description={t('slackIntegrations.fieldDefaultProjectHint')}
+              data={projectOptions}
+              clearable
+              searchable
+              {...manualForm.getInputProps('defaultProjectId')}
+              data-testid="slack-manual-default-project"
+            />
+            {manualError && (
+              <Alert color="red" variant="light">
+                {manualError}
+              </Alert>
+            )}
+            <Group justify="flex-end">
+              <Button
+                variant="default"
+                onClick={() => {
+                  setManualOpen(false);
+                  manualForm.reset();
+                  setManualError(null);
+                }}
+                disabled={manualConnectMutation.isPending}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                loading={manualConnectMutation.isPending}
+                data-testid="slack-manual-connect-submit"
+              >
+                {t('slackIntegrations.connectManuallySubmit')}
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
 
       <Modal
         opened={pendingDelete != null}

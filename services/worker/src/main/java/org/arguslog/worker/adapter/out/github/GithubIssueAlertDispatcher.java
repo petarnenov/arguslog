@@ -66,12 +66,12 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
   private static final int MAX_BREADCRUMBS_IN_BODY = 10;
 
   /**
-   * Logins (case-insensitive) that GitHub's REST {@code POST /issues/{n}/assignees} silently
-   * drops because they're GitHub Apps / bots rather than human users / collaborators. The REST
-   * endpoint returns 2xx with the bot omitted from the {@code assignees} array — which used to
-   * make our dispatcher log "created+assigned" even when nothing actually happened. For these
-   * handles we go straight to GraphQL ({@code replaceActorsForAssignable}), which accepts bot /
-   * App node IDs natively.
+   * Logins (case-insensitive) that GitHub's REST {@code POST /issues/{n}/assignees} silently drops
+   * because they're GitHub Apps / bots rather than human users / collaborators. The REST endpoint
+   * returns 2xx with the bot omitted from the {@code assignees} array — which used to make our
+   * dispatcher log "created+assigned" even when nothing actually happened. For these handles we go
+   * straight to GraphQL ({@code replaceActorsForAssignable}), which accepts bot / App node IDs
+   * natively.
    *
    * <p>If GitHub adds another bot handle that exhibits the same silent-drop behaviour, append it
    * here. The REST-then-verify fallback below (see {@link #assignViaRest}) will also log a WARN
@@ -135,8 +135,8 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
   /**
    * Step 1: {@code POST /repos/{owner}/{repo}/issues} with the rendered title, body, and labels but
    * NO assignees — see class javadoc. Returns the newly-created issue (REST `number` for the
-   * human-readable issue URL + GraphQL {@code node_id} for {@code replaceActorsForAssignable}),
-   * or {@code null} on failure (already logged).
+   * human-readable issue URL + GraphQL {@code node_id} for {@code replaceActorsForAssignable}), or
+   * {@code null} on failure (already logged).
    */
   private CreatedIssue createIssue(long destinationId, Config cfg, String title, String body) {
     ObjectNode requestBody = mapper.createObjectNode();
@@ -287,13 +287,12 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
    * Bot / App assignee — GraphQL {@code replaceActorsForAssignable}.
    *
    * <p>Two-phase: (1) query the repo's {@code suggestedActors} list for an actor whose
-   * case-insensitive login matches {@link Config#assignee}, then (2) mutate the issue's actor
-   * set. {@code suggestedActors} returns both Users and Bots; the App identity behind Copilot
-   * Cloud Agent only shows up there, never in the REST {@code /assignees} endpoint's allowed
-   * input set.
+   * case-insensitive login matches {@link Config#assignee}, then (2) mutate the issue's actor set.
+   * {@code suggestedActors} returns both Users and Bots; the App identity behind Copilot Cloud
+   * Agent only shows up there, never in the REST {@code /assignees} endpoint's allowed input set.
    *
-   * <p>Operates against the same {@code apiBaseUrl} as REST — GitHub's GraphQL endpoint is the
-   * REST host's {@code /graphql} path.
+   * <p>Operates against the same {@code apiBaseUrl} as REST — GitHub's GraphQL endpoint is the REST
+   * host's {@code /graphql} path.
    */
   private void assignViaGraphQL(
       long destinationId, Config cfg, CreatedIssue issue, long alertIssueId) {
@@ -336,10 +335,10 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
   }
 
   /**
-   * Resolves the configured bot login to its GraphQL node ID by paging through the repo's
-   * {@code suggestedActors} list (capped at 100 to avoid runaway). Returns {@code null} (and
-   * logs WARN) if the bot isn't in the suggested-actors set — typically because the operator
-   * hasn't enabled Copilot Cloud Agent for the repo yet.
+   * Resolves the configured bot login to its GraphQL node ID by paging through the repo's {@code
+   * suggestedActors} list (capped at 100 to avoid runaway). Returns {@code null} (and logs WARN) if
+   * the bot isn't in the suggested-actors set — typically because the operator hasn't enabled
+   * Copilot Cloud Agent for the repo yet.
    */
   private String findActorNodeId(long destinationId, Config cfg) {
     String query =
@@ -352,7 +351,8 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
     variables.put("owner", cfg.owner);
     variables.put("repo", cfg.repo);
 
-    JsonNode resp = postGraphQL(destinationId, cfg.token, query, variables, "suggestedActors query");
+    JsonNode resp =
+        postGraphQL(destinationId, cfg.token, query, variables, "suggestedActors query");
     if (resp == null) return null;
 
     if (resp.has("errors") && resp.get("errors").isArray() && !resp.get("errors").isEmpty()) {
@@ -363,8 +363,7 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
       return null;
     }
 
-    JsonNode nodes =
-        resp.path("data").path("repository").path("suggestedActors").path("nodes");
+    JsonNode nodes = resp.path("data").path("repository").path("suggestedActors").path("nodes");
     if (!nodes.isArray()) {
       log.warn(
           "github_issue destination {} suggestedActors response missing data.repository.suggestedActors.nodes; body={}",
@@ -390,9 +389,9 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
   }
 
   /**
-   * Generic POST against {@code <apiBaseUrl>/graphql}. Returns the parsed response body or
-   * {@code null} on transport / HTTP / parse failure (each path logs WARN with a context tag so
-   * the failing call site is identifiable).
+   * Generic POST against {@code <apiBaseUrl>/graphql}. Returns the parsed response body or {@code
+   * null} on transport / HTTP / parse failure (each path logs WARN with a context tag so the
+   * failing call site is identifiable).
    */
   private JsonNode postGraphQL(
       long destinationId, String token, String graphql, JsonNode variables, String tag) {
@@ -446,9 +445,9 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
   }
 
   /**
-   * Parses the REST {@code /assignees} response (an Issue object with the post-assignment
-   * {@code assignees} array) and checks the configured login is in it case-insensitively. Any
-   * parse failure is treated as a silent-drop — better one false WARN than missing a real one.
+   * Parses the REST {@code /assignees} response (an Issue object with the post-assignment {@code
+   * assignees} array) and checks the configured login is in it case-insensitively. Any parse
+   * failure is treated as a silent-drop — better one false WARN than missing a real one.
    */
   private boolean responseContainsAssignee(String responseBody, String wantedLogin) {
     try {
@@ -644,10 +643,9 @@ public class GithubIssueAlertDispatcher implements AlertDispatcher {
       String owner, String repo, String token, String assignee, List<String> labels) {}
 
   /**
-   * Output of {@link #createIssue}. Carries both the REST integer {@code number} (for the
-   * dashboard / log URL) and the GraphQL global {@code node_id} (for
-   * {@code replaceActorsForAssignable}'s {@code assignableId} input). For human-assignee
-   * destinations the {@code nodeId} is unused.
+   * Output of {@link #createIssue}. Carries both the REST integer {@code number} (for the dashboard
+   * / log URL) and the GraphQL global {@code node_id} (for {@code replaceActorsForAssignable}'s
+   * {@code assignableId} input). For human-assignee destinations the {@code nodeId} is unused.
    */
   private record CreatedIssue(int number, String nodeId) {}
 }

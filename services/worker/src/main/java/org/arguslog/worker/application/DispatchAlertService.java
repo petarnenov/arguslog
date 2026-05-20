@@ -3,6 +3,7 @@ package org.arguslog.worker.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -10,6 +11,8 @@ import org.arguslog.worker.application.port.AlertContextResolver;
 import org.arguslog.worker.application.port.AlertContextResolver.Resolved;
 import org.arguslog.worker.application.port.AlertDestinationRepository;
 import org.arguslog.worker.application.port.AlertDispatcher;
+import org.arguslog.worker.application.port.UserAlertRoutingLookup;
+import org.arguslog.worker.application.port.UserAlertRoutingLookup.OverrideRow;
 import org.arguslog.worker.domain.Alert;
 import org.arguslog.worker.domain.AlertDestination;
 import org.arguslog.worker.domain.AlertRule;
@@ -21,6 +24,13 @@ import org.springframework.stereotype.Service;
 /**
  * Picks the right {@link AlertDispatcher} for each destination on a fired rule. Per-dispatcher
  * failures are isolated: a broken Telegram dispatch never drops a Slack one in the same fan-out.
+ *
+ * <p>If the issue has an assignee, the rule's default destination set is augmented with that user's
+ * per-user routing overrides (V42 / V43 — {@code user_alert_routing_overrides}). Per-row {@code
+ * mode} controls behaviour: {@code additive} appends override destinations to the team defaults
+ * (the team channel still fires); {@code replace} drops the rule defaults entirely so the assignee
+ * gets only their personal destinations. Replace wins if any override row for this assignee is in
+ * replace mode — the assignee opted in explicitly, so respect it.
  */
 @Service
 public class DispatchAlertService implements DispatchAlertUseCase {
@@ -29,14 +39,17 @@ public class DispatchAlertService implements DispatchAlertUseCase {
 
   private final AlertDestinationRepository destinations;
   private final AlertContextResolver context;
+  private final UserAlertRoutingLookup userRouting;
   private final Map<AlertDestination.Kind, AlertDispatcher> dispatchers;
 
   public DispatchAlertService(
       AlertDestinationRepository destinations,
       AlertContextResolver context,
+      UserAlertRoutingLookup userRouting,
       List<AlertDispatcher> dispatchers) {
     this.destinations = destinations;
     this.context = context;
+    this.userRouting = userRouting;
     this.dispatchers = new EnumMap<>(AlertDestination.Kind.class);
     for (AlertDispatcher d : dispatchers) {
       AlertDispatcher prior = this.dispatchers.put(d.kind(), d);
@@ -49,8 +62,8 @@ public class DispatchAlertService implements DispatchAlertUseCase {
 
   @Override
   public int dispatch(AlertRule rule, PersistedEvent event) {
-    List<Long> destinationIds = readDestinationIds(rule.actions());
-    if (destinationIds.isEmpty()) {
+    List<Long> ruleDestinationIds = readDestinationIds(rule.actions());
+    if (ruleDestinationIds.isEmpty()) {
       log.debug("rule {} has no destinations; nothing to dispatch", rule.id());
       return 0;
     }
@@ -64,6 +77,7 @@ public class DispatchAlertService implements DispatchAlertUseCase {
       return 0;
     }
 
+    List<Long> destinationIds = mergeWithUserOverrides(ruleDestinationIds, ctx.get(), event);
     List<AlertDestination> resolved = destinations.findAllById(destinationIds);
     if (resolved.isEmpty()) {
       log.warn(
@@ -99,6 +113,47 @@ public class DispatchAlertService implements DispatchAlertUseCase {
       }
     }
     return attempted;
+  }
+
+  /**
+   * Returns rule destinations + (when an assignee is on the issue) that user's routing-override
+   * destinations. Order: rule defaults first, then override ids appended; a {@link LinkedHashSet}
+   * de-dupes so a destination on both lists is dispatched once. If any override row is in {@code
+   * replace} mode, the rule defaults are dropped and only override ids fire — this gives the
+   * assignee an explicit "no team channel ping" escape hatch. If the per-user lookup throws (DB
+   * blip), the rule's defaults still go out.
+   */
+  private List<Long> mergeWithUserOverrides(
+      List<Long> ruleDestinationIds, Resolved ctx, PersistedEvent event) {
+    if (ctx.assigneeUserId() == null) {
+      return ruleDestinationIds;
+    }
+    List<OverrideRow> overrides;
+    try {
+      overrides =
+          userRouting.findOverridesForAssignee(
+              ctx.orgId(), ctx.assigneeUserId(), event.projectId());
+    } catch (RuntimeException e) {
+      log.warn(
+          "user-routing lookup failed for assignee {} on issue {}; falling back to rule defaults: {}",
+          ctx.assigneeUserId(),
+          event.issueId(),
+          e.getMessage());
+      return ruleDestinationIds;
+    }
+    if (overrides.isEmpty()) {
+      return ruleDestinationIds;
+    }
+    boolean replace =
+        overrides.stream().anyMatch(o -> o.mode() == UserAlertRoutingLookup.Mode.REPLACE);
+    LinkedHashSet<Long> merged = new LinkedHashSet<>(ruleDestinationIds.size() + overrides.size());
+    if (!replace) {
+      merged.addAll(ruleDestinationIds);
+    }
+    for (OverrideRow row : overrides) {
+      merged.add(row.destinationId());
+    }
+    return new ArrayList<>(merged);
   }
 
   private static List<Long> readDestinationIds(JsonNode actions) {

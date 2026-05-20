@@ -88,6 +88,10 @@ class OpenApiContractTest {
   @MockitoBean
   org.arguslog.api.alerts.application.port.AlertRuleWriteRepository alertRuleWriteRepository;
 
+  @MockitoBean
+  org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository
+      userAlertRoutingRepository;
+
   @MockitoBean OrgWriteRepository orgWriteRepository;
   @MockitoBean UserRepository userRepository;
   @MockitoBean ProjectWriteRepository projectWriteRepository;

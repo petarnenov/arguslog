@@ -19,6 +19,7 @@ import { getRelease, listIssuesIntroducedInRelease, listReleases } from './relea
 import { listSlackWorkspaces } from './slackIntegrations';
 import { listSourceMaps } from './sourcemaps';
 import { listMyTokens } from './tokens';
+import { listMyAlertRouting } from './userAlertRouting';
 
 export const queryKeys = {
   myOrgs: () => ['orgs', 'mine'] as const,
@@ -47,6 +48,7 @@ export const queryKeys = {
   adminAudit: (offset: number, limit: number) => ['admin', 'audit', offset, limit] as const,
   slackWorkspaces: (orgId: number) => ['slack-workspaces', orgId] as const,
   gitBranches: (orgId: number, projectId: number) => ['git-branches', orgId, projectId] as const,
+  myAlertRouting: (orgId: number) => ['my-alert-routing', orgId] as const,
 };
 
 export function useSlackWorkspaces(orgId: number | undefined, options: { enabled?: boolean } = {}) {
@@ -151,6 +153,15 @@ export function useAlertDestinations(
   return useQuery({
     queryKey: queryKeys.alertDestinations(orgId ?? -1),
     queryFn: () => listAlertDestinations(orgId as number),
+    enabled: (options.enabled ?? true) && orgId != null,
+    staleTime: 30_000,
+  });
+}
+
+export function useMyAlertRouting(orgId: number | undefined, options: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.myAlertRouting(orgId ?? -1),
+    queryFn: () => listMyAlertRouting(orgId as number),
     enabled: (options.enabled ?? true) && orgId != null,
     staleTime: 30_000,
   });

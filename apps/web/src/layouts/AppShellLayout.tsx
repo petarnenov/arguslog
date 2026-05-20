@@ -289,6 +289,15 @@ export function AppShellLayout() {
           {orgSlug && (
             <NavLink
               component={Link}
+              to={`/orgs/${orgSlug}/me/alert-routing`}
+              label={t('nav.myAlertRouting')}
+              leftSection={<IconBell size={16} />}
+              data-testid="nav-my-alert-routing"
+            />
+          )}
+          {orgSlug && (
+            <NavLink
+              component={Link}
               to={`/orgs/${orgSlug}/integrations/slack`}
               label={t('nav.slack')}
               leftSection={<IconBrandSlack size={16} />}

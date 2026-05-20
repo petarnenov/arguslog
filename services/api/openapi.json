@@ -808,6 +808,171 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/me/alert-routing" : {
+      "get" : {
+        "tags" : [ "user-alert-routing-controller" ],
+        "operationId" : "list_6",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/UserAlertRoutingResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "user-alert-routing-controller" ],
+        "operationId" : "create_6",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UserAlertRoutingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserAlertRoutingResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/integrations/slack/workspaces" : {
+      "get" : {
+        "tags" : [ "integrations-slack-controller" ],
+        "operationId" : "list_7",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/SlackWorkspaceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "integrations-slack-controller" ],
+        "operationId" : "create_7",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ManualConnectBody"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SlackWorkspaceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/test" : {
+      "post" : {
+        "tags" : [ "integrations-slack-controller" ],
+        "operationId" : "sendTest",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/alert-destination" : {
       "post" : {
         "tags" : [ "integrations-slack-controller" ],
@@ -855,7 +1020,7 @@
     "/api/v1/orgs/{orgId}/alert-destinations" : {
       "get" : {
         "tags" : [ "alert-destination-controller" ],
-        "operationId" : "list_6",
+        "operationId" : "list_8",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -883,7 +1048,7 @@
       },
       "post" : {
         "tags" : [ "alert-destination-controller" ],
-        "operationId" : "create_6",
+        "operationId" : "create_8",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -917,10 +1082,45 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/alert-destinations/{id}/test" : {
+      "post" : {
+        "tags" : [ "alert-destination-controller" ],
+        "operationId" : "sendTest_1",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TestResultResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/tokens" : {
       "get" : {
         "tags" : [ "me-tokens-controller" ],
-        "operationId" : "list_7",
+        "operationId" : "list_9",
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -939,7 +1139,7 @@
       },
       "post" : {
         "tags" : [ "me-tokens-controller" ],
-        "operationId" : "create_7",
+        "operationId" : "create_9",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -1410,10 +1610,81 @@
         }
       }
     },
+    "/api/v1/orgs/{orgId}/me/alert-routing/{id}" : {
+      "delete" : {
+        "tags" : [ "user-alert-routing-controller" ],
+        "operationId" : "delete_4",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      },
+      "patch" : {
+        "tags" : [ "user-alert-routing-controller" ],
+        "operationId" : "update_4",
+        "parameters" : [ {
+          "name" : "orgId",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UserAlertRoutingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UserAlertRoutingResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}" : {
       "delete" : {
         "tags" : [ "integrations-slack-controller" ],
-        "operationId" : "delete_4",
+        "operationId" : "delete_5",
         "parameters" : [ {
           "name" : "orgId",
           "in" : "path",
@@ -1607,7 +1878,7 @@
     "/api/v1/projects/{projectId}/issues" : {
       "get" : {
         "tags" : [ "issue-controller" ],
-        "operationId" : "list_8",
+        "operationId" : "list_10",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -1729,7 +2000,7 @@
     "/api/v1/platforms" : {
       "get" : {
         "tags" : [ "platform-controller" ],
-        "operationId" : "list_9",
+        "operationId" : "list_11",
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -1777,36 +2048,6 @@
                   "type" : "array",
                   "items" : {
                     "$ref" : "#/components/schemas/GitBranchResponse"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/orgs/{orgId}/integrations/slack/workspaces" : {
-      "get" : {
-        "tags" : [ "integrations-slack-controller" ],
-        "operationId" : "list_10",
-        "parameters" : [ {
-          "name" : "orgId",
-          "in" : "path",
-          "required" : true,
-          "schema" : {
-            "type" : "integer",
-            "format" : "int64"
-          }
-        } ],
-        "responses" : {
-          "200" : {
-            "description" : "OK",
-            "content" : {
-              "application/json" : {
-                "schema" : {
-                  "type" : "array",
-                  "items" : {
-                    "$ref" : "#/components/schemas/SlackWorkspaceDto"
                   }
                 }
               }
@@ -2048,7 +2289,7 @@
     "/api/v1/projects/{projectId}/releases/{releaseId}/sourcemaps/{id}" : {
       "delete" : {
         "tags" : [ "source-map-artifact-controller" ],
-        "operationId" : "delete_5",
+        "operationId" : "delete_6",
         "parameters" : [ {
           "name" : "projectId",
           "in" : "path",
@@ -2112,7 +2353,7 @@
     "/api/v1/me/tokens/{id}" : {
       "delete" : {
         "tags" : [ "me-tokens-controller" ],
-        "operationId" : "delete_6",
+        "operationId" : "delete_7",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
@@ -2620,6 +2861,133 @@
           }
         }
       },
+      "UserAlertRoutingRequest" : {
+        "type" : "object",
+        "properties" : {
+          "projectId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "destinationId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UserAlertRoutingResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "orgId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "userId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "projectId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "destinationId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "ManualConnectBody" : {
+        "type" : "object",
+        "properties" : {
+          "slackTeamId" : {
+            "type" : "string"
+          },
+          "slackTeamName" : {
+            "type" : "string"
+          },
+          "botToken" : {
+            "type" : "string"
+          },
+          "webhookUrl" : {
+            "type" : "string"
+          },
+          "webhookChannel" : {
+            "type" : "string"
+          },
+          "defaultProjectId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "SlackWorkspaceDto" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "slackTeamId" : {
+            "type" : "string"
+          },
+          "slackTeamName" : {
+            "type" : "string"
+          },
+          "orgId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "defaultProjectId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "installedByUserId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "installedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "deactivatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "active" : {
+            "type" : "boolean"
+          },
+          "webhookChannel" : {
+            "type" : "string"
+          },
+          "hasWebhook" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "TestResultDto" : {
+        "type" : "object",
+        "properties" : {
+          "ok" : {
+            "type" : "boolean"
+          },
+          "channel" : {
+            "type" : "string"
+          }
+        }
+      },
       "CreateDestinationBody" : {
         "type" : "object",
         "properties" : {
@@ -2643,6 +3011,20 @@
             "type" : "string"
           },
           "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "TestResultResponse" : {
+        "type" : "object",
+        "properties" : {
+          "ok" : {
+            "type" : "boolean"
+          },
+          "target" : {
+            "type" : "string"
+          },
+          "kind" : {
             "type" : "string"
           }
         }
@@ -2833,50 +3215,6 @@
           "defaultProjectId" : {
             "type" : "integer",
             "format" : "int64"
-          }
-        }
-      },
-      "SlackWorkspaceDto" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "slackTeamId" : {
-            "type" : "string"
-          },
-          "slackTeamName" : {
-            "type" : "string"
-          },
-          "orgId" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "defaultProjectId" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "installedByUserId" : {
-            "type" : "string",
-            "format" : "uuid"
-          },
-          "installedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "deactivatedAt" : {
-            "type" : "string",
-            "format" : "date-time"
-          },
-          "active" : {
-            "type" : "boolean"
-          },
-          "webhookChannel" : {
-            "type" : "string"
-          },
-          "hasWebhook" : {
-            "type" : "boolean"
           }
         }
       },

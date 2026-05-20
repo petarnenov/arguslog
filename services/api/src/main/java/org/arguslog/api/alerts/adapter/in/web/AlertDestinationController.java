@@ -5,6 +5,9 @@ import java.util.List;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationEnabledRequest;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationRequest;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationResponse;
+import org.arguslog.api.alerts.application.AlertDestinationTester;
+import org.arguslog.api.alerts.application.AlertDestinationTester.TestFailedException;
+import org.arguslog.api.alerts.application.AlertDestinationTester.UnsupportedKindException;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase.DuplicateDestinationException;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase.InvalidDestinationConfigException;
@@ -35,9 +38,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AlertDestinationController {
 
   private final AlertDestinationUseCase useCase;
+  private final AlertDestinationTester tester;
 
-  public AlertDestinationController(AlertDestinationUseCase useCase) {
+  public AlertDestinationController(
+      AlertDestinationUseCase useCase, AlertDestinationTester tester) {
     this.useCase = useCase;
+    this.tester = tester;
   }
 
   @GetMapping
@@ -99,6 +105,40 @@ public class AlertDestinationController {
       throw AccessException.notFound(id);
     }
     return ResponseEntity.noContent().build();
+  }
+
+  /**
+   * Fire a single test message through this destination's wire format — the same shape the worker
+   * dispatcher uses at fire time. Green response here means real alerts will land too. Slack /
+   * Webhook / Telegram are supported; Email + GitHub_Issue raise 422 with an explanation.
+   */
+  @PostMapping("/{id}/test")
+  public TestResultResponse sendTest(@PathVariable long orgId, @PathVariable long id) {
+    AlertDestination destination =
+        useCase.get(orgId, id).orElseThrow(() -> AccessException.notFound(id));
+    AlertDestinationTester.Result result = tester.sendTest(destination);
+    return new TestResultResponse(result.ok(), result.target(), destination.kind().dbValue());
+  }
+
+  public record TestResultResponse(boolean ok, String target, String kind) {}
+
+  @ExceptionHandler(UnsupportedKindException.class)
+  ResponseEntity<ProblemDetail> handleUnsupportedKind(UnsupportedKindException e) {
+    ProblemDetail body =
+        ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
+    body.setTitle("Test not supported for this destination kind");
+    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
+  }
+
+  @ExceptionHandler(TestFailedException.class)
+  ResponseEntity<ProblemDetail> handleTestFailed(TestFailedException e) {
+    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
+    body.setTitle("Test message failed");
+    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+        .body(body);
   }
 
   private static DestinationKind parseKind(String raw) {

@@ -29,10 +29,10 @@ import org.junit.jupiter.api.Test;
  * <ul>
  *   <li><b>Human / collaborator assignee</b> — REST {@code POST /issues/{n}/assignees}, plus a
  *       response-body check that the configured login actually came back in {@code assignees[]}.
- *   <li><b>Bot / App assignee</b> (Copilot Cloud Agent) — GraphQL {@code suggestedActors} +
- *       {@code replaceActorsForAssignable}, because GitHub's REST endpoint silently drops bot
- *       identities (returns 2xx with the bot omitted). Discovered the hard way in production —
- *       the dispatcher used to log "created+assigned" against that lie.
+ *   <li><b>Bot / App assignee</b> (Copilot Cloud Agent) — GraphQL {@code suggestedActors} + {@code
+ *       replaceActorsForAssignable}, because GitHub's REST endpoint silently drops bot identities
+ *       (returns 2xx with the bot omitted). Discovered the hard way in production — the dispatcher
+ *       used to log "created+assigned" against that lie.
  * </ul>
  */
 class GithubIssueAlertDispatcherTest {
@@ -94,8 +94,7 @@ class GithubIssueAlertDispatcherTest {
                 aResponse()
                     .withStatus(201)
                     .withHeader("Content-Type", "application/json")
-                    .withBody(
-                        "{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
+                    .withBody("{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
     wm.stubFor(
         post(urlPathMatching(ASSIGNEES_PATH_REGEX))
             .willReturn(
@@ -103,9 +102,7 @@ class GithubIssueAlertDispatcherTest {
                     .withStatus(201)
                     .withHeader("Content-Type", "application/json")
                     .withBody(
-                        "{\"number\":123,\"assignees\":[{\"login\":\""
-                            + assigneeLogin
-                            + "\"}]}")));
+                        "{\"number\":123,\"assignees\":[{\"login\":\"" + assigneeLogin + "\"}]}")));
   }
 
   /**
@@ -121,11 +118,11 @@ class GithubIssueAlertDispatcherTest {
                 aResponse()
                     .withStatus(201)
                     .withHeader("Content-Type", "application/json")
-                    .withBody(
-                        "{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
+                    .withBody("{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
     wm.stubFor(
         post(urlPathEqualTo(GRAPHQL_PATH))
-            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
+            .withRequestBody(
+                com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
@@ -139,7 +136,9 @@ class GithubIssueAlertDispatcherTest {
                             + "\"}]}}}}")));
     wm.stubFor(
         post(urlPathEqualTo(GRAPHQL_PATH))
-            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("replaceActorsForAssignable"))
+            .withRequestBody(
+                com.github.tomakehurst.wiremock.client.WireMock.containing(
+                    "replaceActorsForAssignable"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
@@ -210,7 +209,10 @@ class GithubIssueAlertDispatcherTest {
     // Mutation body refers to the issue's node_id from step 1 and the bot's node ID from the
     // query response — neither of which the REST endpoint accepts.
     String mutationBody = graphqlCalls.get(1).getBodyAsString();
-    assertThat(mutationBody).contains("replaceActorsForAssignable").contains(ISSUE_NODE_ID).contains(COPILOT_BOT_NODE_ID);
+    assertThat(mutationBody)
+        .contains("replaceActorsForAssignable")
+        .contains(ISSUE_NODE_ID)
+        .contains(COPILOT_BOT_NODE_ID);
   }
 
   @Test
@@ -241,8 +243,7 @@ class GithubIssueAlertDispatcherTest {
                 aResponse()
                     .withStatus(201)
                     .withHeader("Content-Type", "application/json")
-                    .withBody(
-                        "{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
+                    .withBody("{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
     wm.stubFor(
         post(urlPathMatching(ASSIGNEES_PATH_REGEX))
             .willReturn(
@@ -276,13 +277,13 @@ class GithubIssueAlertDispatcherTest {
                     .withBody("{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
     wm.stubFor(
         post(urlPathEqualTo(GRAPHQL_PATH))
-            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
+            .withRequestBody(
+                com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
                     .withHeader("Content-Type", "application/json")
-                    .withBody(
-                        "{\"data\":{\"repository\":{\"suggestedActors\":{\"nodes\":[]}}}}")));
+                    .withBody("{\"data\":{\"repository\":{\"suggestedActors\":{\"nodes\":[]}}}}")));
 
     dispatcher.dispatch(
         alert, githubDestination("{\"owner\":\"acme\",\"repo\":\"web\",\"token\":\"ghp_test\"}"));
@@ -306,7 +307,8 @@ class GithubIssueAlertDispatcherTest {
                     .withBody("{\"number\":123,\"node_id\":\"" + ISSUE_NODE_ID + "\"}")));
     wm.stubFor(
         post(urlPathEqualTo(GRAPHQL_PATH))
-            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
+            .withRequestBody(
+                com.github.tomakehurst.wiremock.client.WireMock.containing("suggestedActors"))
             .willReturn(
                 aResponse()
                     .withStatus(200)
@@ -317,7 +319,9 @@ class GithubIssueAlertDispatcherTest {
                             + "\",\"login\":\"copilot-swe-agent\"}]}}}}")));
     wm.stubFor(
         post(urlPathEqualTo(GRAPHQL_PATH))
-            .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.containing("replaceActorsForAssignable"))
+            .withRequestBody(
+                com.github.tomakehurst.wiremock.client.WireMock.containing(
+                    "replaceActorsForAssignable"))
             .willReturn(
                 aResponse()
                     .withStatus(200)

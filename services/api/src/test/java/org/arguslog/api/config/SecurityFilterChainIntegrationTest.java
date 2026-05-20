@@ -125,6 +125,11 @@ class SecurityFilterChainIntegrationTest {
   @MockitoBean private AlertRuleWriteRepository alertRuleWriteRepository;
   @MockitoBean private AlertDestinationRepository alertDestinationRepository;
   @MockitoBean private AlertDestinationWriteRepository alertDestinationWriteRepository;
+
+  @MockitoBean
+  private org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository
+      userAlertRoutingRepository;
+
   @MockitoBean private PatRepository patRepository;
   @MockitoBean private TokenHasher tokenHasher;
   @MockitoBean private ReleaseRepository releaseRepository;
