@@ -111,6 +111,11 @@ class SlackInstallControllerTest {
   @MockitoBean AlertDestinationWriteRepository alertDestinationWriteRepository;
   @MockitoBean AlertRuleRepository alertRuleRepository;
   @MockitoBean AlertRuleWriteRepository alertRuleWriteRepository;
+
+  @MockitoBean
+  org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository
+      userAlertRoutingRepository;
+
   @MockitoBean DsnRepository dsnRepository;
   @MockitoBean DsnWriteRepository dsnWriteRepository;
   @MockitoBean PlatformRepository platformRepository;

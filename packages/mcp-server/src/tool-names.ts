@@ -21,6 +21,9 @@ export const CURATED_TOOL_NAMES = {
   GET_ME: 'get_me',
   LIST_RELEASE: 'list_release',
   GET_RELEASE: 'get_release',
+  LIST_USER_ALERT_ROUTING: 'list_user_alert_routing',
+  CREATE_USER_ALERT_ROUTING: 'create_user_alert_routing',
+  DELETE_USER_ALERT_ROUTING: 'delete_user_alert_routing',
 } as const;
 
 export type CuratedToolName = (typeof CURATED_TOOL_NAMES)[keyof typeof CURATED_TOOL_NAMES];
@@ -35,4 +38,6 @@ export const MUTATING_TOOLS: readonly CuratedToolName[] = [
   CURATED_TOOL_NAMES.ASSIGN_ISSUE,
   CURATED_TOOL_NAMES.CREATE_PROJECT,
   CURATED_TOOL_NAMES.CREATE_RELEASE,
+  CURATED_TOOL_NAMES.CREATE_USER_ALERT_ROUTING,
+  CURATED_TOOL_NAMES.DELETE_USER_ALERT_ROUTING,
 ] as const;

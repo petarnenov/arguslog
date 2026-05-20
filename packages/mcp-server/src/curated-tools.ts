@@ -411,6 +411,69 @@ Method: GET /api/v1/orgs/{orgId}/alert-destinations`,
     hasBody: false,
   },
 
+  list_user_alert_routing: {
+    name: 'list_user_alert_routing',
+    description: `List the caller's personal alert routing overrides in this org. Each row
+points at an existing org-level alert destination and either augments the team channel
+("additive") or replaces it for issues assigned to the caller ("replace"). Use
+\`list_alert_destinations\` first to discover destination IDs.
+
+Method: GET /api/v1/orgs/{orgId}/me/alert-routing
+
+Required: \`orgId\`. Example: \`{ "orgId": 42 }\`.`,
+    method: 'GET',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing',
+    pathParams: [{ name: 'orgId', required: true, type: 'integer' }],
+    queryParams: [],
+    hasBody: false,
+  },
+
+  create_user_alert_routing: {
+    name: 'create_user_alert_routing',
+    description: `Add (or refresh) one of the caller's personal alert-routing overrides for
+issues assigned to them. Idempotent — re-posting the same
+\`(projectId, destinationId)\` tuple updates its \`mode\` rather than creating a duplicate.
+
+When the issue is assigned to the caller and a matching override fires, the alert is sent to
+\`destinationId\` in addition to (\`mode: "additive"\`, default) or instead of
+(\`mode: "replace"\`) the rule's default destinations. Replace mode is the explicit
+"silence the team channel for MY assignments" knob; it only affects the assignee's fanout —
+non-assignees on the team channel still see all alerts.
+
+Pass \`projectId: null\` to make the override fire for every project in the org.
+
+Method: POST /api/v1/orgs/{orgId}/me/alert-routing
+
+Required: \`orgId\`, \`body.destinationId\` (number, must exist in this org).
+Optional: \`body.projectId\` (number or null), \`body.mode\` (\`additive\` | \`replace\`,
+default \`additive\`).
+
+Example: \`{ "orgId": 42, "body": { "projectId": 7, "destinationId": 13, "mode": "replace" } }\``,
+    method: 'POST',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing',
+    pathParams: [{ name: 'orgId', required: true, type: 'integer' }],
+    queryParams: [],
+    hasBody: true,
+  },
+
+  delete_user_alert_routing: {
+    name: 'delete_user_alert_routing',
+    description: `Remove one of the caller's personal alert-routing overrides. Only deletes
+rows owned by the calling user — passing another user's row id returns 404.
+
+Method: DELETE /api/v1/orgs/{orgId}/me/alert-routing/{id}
+
+Required: \`orgId\`, \`id\`. Example: \`{ "orgId": 42, "id": 9 }\`.`,
+    method: 'DELETE',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing/{id}',
+    pathParams: [
+      { name: 'orgId', required: true, type: 'integer' },
+      { name: 'id', required: true, type: 'integer' },
+    ],
+    queryParams: [],
+    hasBody: false,
+  },
+
   create_alert_rule: {
     name: 'create_alert_rule',
     description: `Create an alert rule on a project. All condition clauses are AND-ed; an empty

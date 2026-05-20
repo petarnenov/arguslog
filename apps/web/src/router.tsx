@@ -10,6 +10,7 @@ import { AuthCallbackPage } from './pages/AuthCallbackPage';
 import { ConnectProjectPage } from './pages/ConnectProjectPage';
 import { IssueDetailPage } from './pages/IssueDetailPage';
 import { IssuesPage } from './pages/IssuesPage';
+import { MyAlertRoutingPage } from './pages/MyAlertRoutingPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { OrgMembersPage } from './pages/OrgMembersPage';
@@ -59,6 +60,7 @@ export const router = createBrowserRouter([
       },
       { path: '/orgs/:orgSlug/members', element: <OrgMembersPage /> },
       { path: '/orgs/:orgSlug/destinations', element: <AlertDestinationsPage /> },
+      { path: '/orgs/:orgSlug/me/alert-routing', element: <MyAlertRoutingPage /> },
       { path: '/orgs/:orgSlug/integrations/slack', element: <SlackIntegrationsPage /> },
       // Back-compat redirects from the old /settings/* URLs. Bookmarks, copy-pasted links,
       // and Slack OAuth callbacks still encoded with the old path continue to work and land

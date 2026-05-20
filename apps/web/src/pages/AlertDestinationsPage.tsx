@@ -19,7 +19,7 @@ import {
   Title,
 } from '@mantine/core';
 import { useForm } from '@mantine/form';
-import { IconPencil, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconPencil, IconPlus, IconSend, IconTrash } from '@tabler/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,6 +30,7 @@ import {
   createAlertDestination,
   deleteAlertDestination,
   type DestinationKind,
+  sendAlertDestinationTest,
   setAlertDestinationEnabled,
   updateAlertDestination,
 } from '../api/alerts';
@@ -177,6 +178,7 @@ export function AlertDestinationsPage() {
 
   const [editing, setEditing] = useState<AlertDestination | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
   const form = useForm<DraftValues>({
     initialValues: EMPTY_DRAFT,
@@ -269,6 +271,25 @@ export function AlertDestinationsPage() {
     },
   });
 
+  const testMutation = useMutation({
+    mutationFn: async (id: number) => {
+      if (!org) throw new Error('org missing');
+      return sendAlertDestinationTest(org.id, id);
+    },
+    onSuccess: (result) => {
+      setBanner({
+        kind: 'success',
+        message: t('alertDestinations.testSent', { target: result.target }),
+      });
+    },
+    onError: (err: unknown) => {
+      setBanner({
+        kind: 'error',
+        message: err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : String(err),
+      });
+    },
+  });
+
   if (orgsQuery.isLoading) {
     return (
       <Center mih={200}>
@@ -294,6 +315,16 @@ export function AlertDestinationsPage() {
           {t('alertDestinations.new')}
         </Button>
       </Group>
+
+      {banner && (
+        <Alert
+          color={banner.kind === 'success' ? 'green' : 'red'}
+          withCloseButton
+          onClose={() => setBanner(null)}
+        >
+          {banner.message}
+        </Alert>
+      )}
 
       {destinationsQuery.isLoading ? (
         <Center mih={120}>
@@ -338,6 +369,17 @@ export function AlertDestinationsPage() {
                   </Table.Td>
                   <Table.Td style={{ textAlign: 'right' }}>
                     <Group gap="xs" justify="flex-end">
+                      <ActionIcon
+                        variant="subtle"
+                        color="teal"
+                        aria-label={t('alertDestinations.testAria', { name: d.name })}
+                        title={t('alertDestinations.testTip')}
+                        data-testid={`alert-destination-test-${d.id}`}
+                        onClick={() => testMutation.mutate(d.id)}
+                        loading={testMutation.isPending && testMutation.variables === d.id}
+                      >
+                        <IconSend size={16} />
+                      </ActionIcon>
                       <ActionIcon
                         variant="subtle"
                         aria-label={t('alertDestinations.editAria', { name: d.name })}

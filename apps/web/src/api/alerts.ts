@@ -72,6 +72,29 @@ export function deleteAlertDestination(orgId: number, id: number): Promise<void>
   return apiFetch<void>(`/api/v1/orgs/${orgId}/alert-destinations/${id}`, { method: 'DELETE' });
 }
 
+export interface AlertDestinationTestResult {
+  ok: boolean;
+  /** Human-readable description of where the message landed (channel, URL, chat id). */
+  target: string;
+  /** Destination kind, lowercase — useful for the dashboard to render a kind-aware success message. */
+  kind: string;
+}
+
+/**
+ * Fires a one-off test message via the destination's wire format. Returns
+ * {@code { ok: true, target }} on success; 422 for kinds that can't be tested (email,
+ * github_issue) and 502 when the upstream (Slack/Telegram/your webhook) rejects the post.
+ */
+export function sendAlertDestinationTest(
+  orgId: number,
+  id: number,
+): Promise<AlertDestinationTestResult> {
+  return apiFetch<AlertDestinationTestResult>(
+    `/api/v1/orgs/${orgId}/alert-destinations/${id}/test`,
+    { method: 'POST' },
+  );
+}
+
 /**
  * Flip the on/off toggle on a destination. Dedicated endpoint (not overloaded onto PUT) so the
  * dashboard's pause switch doesn't have to re-supply the encrypted config blob it never sees.

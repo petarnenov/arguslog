@@ -9,6 +9,7 @@ import org.arguslog.worker.application.port.PersistedEventPublisher;
 import org.arguslog.worker.application.port.RuleThrottle;
 import org.arguslog.worker.application.port.SourceMapStore;
 import org.arguslog.worker.application.port.SymbolicationRepository;
+import org.arguslog.worker.application.port.UserAlertRoutingLookup;
 import org.arguslog.worker.retention.application.port.OrgRetentionRepository;
 import org.arguslog.worker.retention.application.port.RetentionPurgeRepository;
 import org.arguslog.worker.tier.application.port.TierExpiryRepository;
@@ -35,6 +36,7 @@ class WorkerApplicationTests {
   @MockitoBean AlertRuleRepository alertRuleRepository;
   @MockitoBean AlertDestinationRepository alertDestinationRepository;
   @MockitoBean AlertContextResolver alertContextResolver;
+  @MockitoBean UserAlertRoutingLookup userAlertRoutingLookup;
   @MockitoBean PersistedEventPublisher persistedEventPublisher;
   @MockitoBean RuleThrottle ruleThrottle;
   @MockitoBean SymbolicationRepository symbolicationRepository;

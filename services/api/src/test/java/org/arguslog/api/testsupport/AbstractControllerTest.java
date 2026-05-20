@@ -6,6 +6,7 @@ import org.arguslog.api.alerts.application.port.AlertDestinationRepository;
 import org.arguslog.api.alerts.application.port.AlertDestinationWriteRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
+import org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository;
 import org.arguslog.api.application.DsnUseCase;
 import org.arguslog.api.application.GetIssueUseCase;
 import org.arguslog.api.application.IssuesByReleaseUseCase;
@@ -113,6 +114,7 @@ public abstract class AbstractControllerTest {
   @MockitoBean protected AlertRuleWriteRepository alertRuleWriteRepository;
   @MockitoBean protected AlertDestinationRepository alertDestinationRepository;
   @MockitoBean protected AlertDestinationWriteRepository alertDestinationWriteRepository;
+  @MockitoBean protected UserAlertRoutingRepository userAlertRoutingRepository;
   @MockitoBean protected PatRepository patRepository;
   @MockitoBean protected TokenHasher tokenHasher;
   @MockitoBean protected ReleaseRepository releaseRepository;

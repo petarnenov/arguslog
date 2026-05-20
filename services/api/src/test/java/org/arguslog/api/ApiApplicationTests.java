@@ -4,6 +4,7 @@ import org.arguslog.api.alerts.application.port.AlertDestinationRepository;
 import org.arguslog.api.alerts.application.port.AlertDestinationWriteRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
+import org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository;
 import org.arguslog.api.application.port.DsnRepository;
 import org.arguslog.api.application.port.DsnWriteRepository;
 import org.arguslog.api.application.port.EventRepository;
@@ -54,6 +55,7 @@ class ApiApplicationTests {
   @MockitoBean AlertDestinationWriteRepository alertDestinationWriteRepository;
   @MockitoBean AlertRuleRepository alertRuleRepository;
   @MockitoBean AlertRuleWriteRepository alertRuleWriteRepository;
+  @MockitoBean UserAlertRoutingRepository userAlertRoutingRepository;
   @MockitoBean OrgWriteRepository orgWriteRepository;
   @MockitoBean UserRepository userRepository;
   @MockitoBean ProjectWriteRepository projectWriteRepository;

@@ -1365,6 +1365,290 @@ export const OPENAPI_TOOLS: OpenApiTool[] = [
     },
   },
   {
+    name: 'list_user_alert_routing',
+    title: 'List user alert routing',
+    description:
+      'GET /api/v1/orgs/{orgId}/me/alert-routing\n\nMethod: GET /api/v1/orgs/{orgId}/me/alert-routing',
+    method: 'GET',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: false,
+    outputSchema: {
+      type: 'object',
+      properties: {
+        result: {
+          type: 'array',
+          items: {
+            $ref: '#/components/schemas/UserAlertRoutingResponse',
+          },
+        },
+      },
+      required: ['result'],
+    },
+    outputResultWrapped: true,
+    annotations: {
+      title: 'GET /api/v1/orgs/{orgId}/me/alert-routing',
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'create_user_alert_routing',
+    title: 'Create user alert routing',
+    description:
+      'POST /api/v1/orgs/{orgId}/me/alert-routing\n\nMethod: POST /api/v1/orgs/{orgId}/me/alert-routing',
+    method: 'POST',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: true,
+    bodySchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        destinationId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        mode: {
+          type: 'string',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'integer',
+          format: 'int64',
+        },
+        orgId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        userId: {
+          type: 'string',
+          format: 'uuid',
+        },
+        projectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        destinationId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        mode: {
+          type: 'string',
+        },
+        createdAt: {
+          type: 'string',
+          format: 'date-time',
+        },
+      },
+    },
+    annotations: {
+      title: 'POST /api/v1/orgs/{orgId}/me/alert-routing',
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'list_integrations_slack',
+    title: 'List integrations slack',
+    description:
+      'GET /api/v1/orgs/{orgId}/integrations/slack/workspaces\n\nMethod: GET /api/v1/orgs/{orgId}/integrations/slack/workspaces',
+    method: 'GET',
+    path: '/api/v1/orgs/{orgId}/integrations/slack/workspaces',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: false,
+    outputSchema: {
+      type: 'object',
+      properties: {
+        result: {
+          type: 'array',
+          items: {
+            $ref: '#/components/schemas/SlackWorkspaceDto',
+          },
+        },
+      },
+      required: ['result'],
+    },
+    outputResultWrapped: true,
+    annotations: {
+      title: 'GET /api/v1/orgs/{orgId}/integrations/slack/workspaces',
+      readOnlyHint: true,
+      idempotentHint: true,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'create_integrations_slack',
+    title: 'Create integrations slack',
+    description:
+      'POST /api/v1/orgs/{orgId}/integrations/slack/workspaces\n\nMethod: POST /api/v1/orgs/{orgId}/integrations/slack/workspaces',
+    method: 'POST',
+    path: '/api/v1/orgs/{orgId}/integrations/slack/workspaces',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: true,
+    bodySchema: {
+      type: 'object',
+      properties: {
+        slackTeamId: {
+          type: 'string',
+        },
+        slackTeamName: {
+          type: 'string',
+        },
+        botToken: {
+          type: 'string',
+        },
+        webhookUrl: {
+          type: 'string',
+        },
+        webhookChannel: {
+          type: 'string',
+        },
+        defaultProjectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'integer',
+          format: 'int64',
+        },
+        slackTeamId: {
+          type: 'string',
+        },
+        slackTeamName: {
+          type: 'string',
+        },
+        orgId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        defaultProjectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        installedByUserId: {
+          type: 'string',
+          format: 'uuid',
+        },
+        installedAt: {
+          type: 'string',
+          format: 'date-time',
+        },
+        deactivatedAt: {
+          type: 'string',
+          format: 'date-time',
+        },
+        active: {
+          type: 'boolean',
+        },
+        webhookChannel: {
+          type: 'string',
+        },
+        hasWebhook: {
+          type: 'boolean',
+        },
+      },
+    },
+    annotations: {
+      title: 'POST /api/v1/orgs/{orgId}/integrations/slack/workspaces',
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'integrations_slack_send_test',
+    title: 'Integrations slack send test',
+    description:
+      'POST /api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/test\n\nMethod: POST /api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/test',
+    method: 'POST',
+    path: '/api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/test',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+      {
+        name: 'id',
+        required: true,
+        type: 'integer',
+        description: 'id (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: false,
+    outputSchema: {
+      type: 'object',
+      properties: {
+        ok: {
+          type: 'boolean',
+        },
+        channel: {
+          type: 'string',
+        },
+      },
+    },
+    annotations: {
+      title: 'POST /api/v1/orgs/{orgId}/integrations/slack/workspaces/{id}/test',
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
     name: 'integrations_slack_create_alert_destination',
     title: 'Integrations slack create alert destination',
     description:
@@ -1519,6 +1803,51 @@ export const OPENAPI_TOOLS: OpenApiTool[] = [
     },
     annotations: {
       title: 'POST /api/v1/orgs/{orgId}/alert-destinations',
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'alert_destination_send_test',
+    title: 'Alert destination send test',
+    description:
+      'POST /api/v1/orgs/{orgId}/alert-destinations/{id}/test\n\nMethod: POST /api/v1/orgs/{orgId}/alert-destinations/{id}/test',
+    method: 'POST',
+    path: '/api/v1/orgs/{orgId}/alert-destinations/{id}/test',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+      {
+        name: 'id',
+        required: true,
+        type: 'integer',
+        description: 'id (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: false,
+    outputSchema: {
+      type: 'object',
+      properties: {
+        ok: {
+          type: 'boolean',
+        },
+        target: {
+          type: 'string',
+        },
+        kind: {
+          type: 'string',
+        },
+      },
+    },
+    annotations: {
+      title: 'POST /api/v1/orgs/{orgId}/alert-destinations/{id}/test',
       readOnlyHint: false,
       idempotentHint: false,
       destructiveHint: false,
@@ -2463,6 +2792,121 @@ export const OPENAPI_TOOLS: OpenApiTool[] = [
     },
   },
   {
+    name: 'delete_user_alert_routing',
+    title: 'Delete user alert routing',
+    description:
+      'DELETE /api/v1/orgs/{orgId}/me/alert-routing/{id}\n\nMethod: DELETE /api/v1/orgs/{orgId}/me/alert-routing/{id}',
+    method: 'DELETE',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing/{id}',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+      {
+        name: 'id',
+        required: true,
+        type: 'integer',
+        description: 'id (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: false,
+    outputSchema: {
+      type: 'object',
+      additionalProperties: true,
+      description: 'No response body — successful response is a 204 No Content or similar.',
+    },
+    annotations: {
+      title: 'DELETE /api/v1/orgs/{orgId}/me/alert-routing/{id}',
+      readOnlyHint: false,
+      idempotentHint: true,
+      destructiveHint: true,
+      openWorldHint: true,
+    },
+  },
+  {
+    name: 'update_user_alert_routing',
+    title: 'Update user alert routing',
+    description:
+      'PATCH /api/v1/orgs/{orgId}/me/alert-routing/{id}\n\nMethod: PATCH /api/v1/orgs/{orgId}/me/alert-routing/{id}',
+    method: 'PATCH',
+    path: '/api/v1/orgs/{orgId}/me/alert-routing/{id}',
+    pathParams: [
+      {
+        name: 'orgId',
+        required: true,
+        type: 'integer',
+        description: 'orgId (integer) — required.',
+      },
+      {
+        name: 'id',
+        required: true,
+        type: 'integer',
+        description: 'id (integer) — required.',
+      },
+    ],
+    queryParams: [],
+    hasBody: true,
+    bodySchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        destinationId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        mode: {
+          type: 'string',
+        },
+      },
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        id: {
+          type: 'integer',
+          format: 'int64',
+        },
+        orgId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        userId: {
+          type: 'string',
+          format: 'uuid',
+        },
+        projectId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        destinationId: {
+          type: 'integer',
+          format: 'int64',
+        },
+        mode: {
+          type: 'string',
+        },
+        createdAt: {
+          type: 'string',
+          format: 'date-time',
+        },
+      },
+    },
+    annotations: {
+      title: 'PATCH /api/v1/orgs/{orgId}/me/alert-routing/{id}',
+      readOnlyHint: false,
+      idempotentHint: false,
+      destructiveHint: false,
+      openWorldHint: true,
+    },
+  },
+  {
     name: 'delete_integrations_slack',
     title: 'Delete integrations slack',
     description:
@@ -2934,44 +3378,6 @@ export const OPENAPI_TOOLS: OpenApiTool[] = [
     outputResultWrapped: true,
     annotations: {
       title: 'GET /api/v1/orgs/{orgId}/projects/{projectId}/git/branches',
-      readOnlyHint: true,
-      idempotentHint: true,
-      destructiveHint: false,
-      openWorldHint: true,
-    },
-  },
-  {
-    name: 'list_integrations_slack',
-    title: 'List integrations slack',
-    description:
-      'GET /api/v1/orgs/{orgId}/integrations/slack/workspaces\n\nMethod: GET /api/v1/orgs/{orgId}/integrations/slack/workspaces',
-    method: 'GET',
-    path: '/api/v1/orgs/{orgId}/integrations/slack/workspaces',
-    pathParams: [
-      {
-        name: 'orgId',
-        required: true,
-        type: 'integer',
-        description: 'orgId (integer) — required.',
-      },
-    ],
-    queryParams: [],
-    hasBody: false,
-    outputSchema: {
-      type: 'object',
-      properties: {
-        result: {
-          type: 'array',
-          items: {
-            $ref: '#/components/schemas/SlackWorkspaceDto',
-          },
-        },
-      },
-      required: ['result'],
-    },
-    outputResultWrapped: true,
-    annotations: {
-      title: 'GET /api/v1/orgs/{orgId}/integrations/slack/workspaces',
       readOnlyHint: true,
       idempotentHint: true,
       destructiveHint: false,
