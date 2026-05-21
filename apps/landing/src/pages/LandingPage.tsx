@@ -74,6 +74,7 @@ export function LandingPage() {
 
       <AppShell.Main>
         <Hero onboardingUrl={onboardingUrl} />
+        <DemoVideo />
         <AgentInstallSection onboardingUrl={onboardingUrl} />
         <Features />
         <Platforms platforms={platformsQuery.data ?? []} loading={platformsQuery.isLoading} />
@@ -167,6 +168,67 @@ function AgentInstallSection({ onboardingUrl }: { onboardingUrl: string }) {
               {t('agentInstall.cta')}
             </Button>
           </Group>
+        </Stack>
+      </Container>
+    </Box>
+  );
+}
+
+/**
+ * Embedded product walkthrough — sits right under the hero so visitors who scroll past the
+ * headline pitch immediately see what Arguslog looks and feels like. We use {@code youtube-nocookie.com}
+ * (privacy-enhanced mode) so the page doesn't drop YouTube cookies until the visitor presses play,
+ * which keeps the GDPR / consent banner story simple.
+ *
+ * <p>The container holds the iframe at a strict 16:9 aspect ratio with {@code aspectRatio} CSS so
+ * the layout doesn't shift when the video loads on slow connections, and so mobile viewports
+ * render correctly without horizontal scroll.
+ */
+const DEMO_VIDEO_ID = 'gGq4f1SZl84';
+
+function DemoVideo() {
+  const { t } = useTranslation();
+  return (
+    <Box py={{ base: 24, sm: 48 }} bg="var(--mantine-color-body)">
+      <Container size="lg">
+        <Stack gap="md" align="center">
+          <Stack gap={4} align="center" maw={720}>
+            <Title order={3} ta="center">
+              {t('demoVideo.heading')}
+            </Title>
+            <Text c="dimmed" ta="center" size="sm">
+              {t('demoVideo.subheading')}
+            </Text>
+          </Stack>
+          <Box
+            w="100%"
+            maw={960}
+            style={{
+              position: 'relative',
+              aspectRatio: '16 / 9',
+              overflow: 'hidden',
+              borderRadius: 'var(--mantine-radius-md)',
+              boxShadow: 'var(--mantine-shadow-md)',
+              border: '1px solid var(--mantine-color-default-border)',
+            }}
+            data-testid="landing-demo-video"
+          >
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${DEMO_VIDEO_ID}?rel=0&modestbranding=1`}
+              title={t('demoVideo.iframeTitle')}
+              loading="lazy"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                border: 0,
+              }}
+            />
+          </Box>
         </Stack>
       </Container>
     </Box>
