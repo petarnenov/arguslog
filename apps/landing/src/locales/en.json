@@ -20,6 +20,11 @@
     "ctaPrimary": "Get started free",
     "ctaSecondary": "View on GitHub"
   },
+  "demoVideo": {
+    "heading": "See Arguslog in 90 seconds",
+    "subheading": "From SDK install to first triaged issue — the agent does the talking, you watch the dashboard light up.",
+    "iframeTitle": "Arguslog product walkthrough"
+  },
   "agentInstall": {
     "badge": "3-second install",
     "heading": "Install Arguslog with your AI agent — one paste, done.",
