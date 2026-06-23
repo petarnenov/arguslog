@@ -56,7 +56,7 @@ jobs:
       ARGUSLOG_E2E_DASHBOARD_CLIENT_ID: arguslog-web
       ARGUSLOG_E2E_RUNNER_PAT: ${{ secrets.E2E_RUNNER_PAT }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
         with:
           version: 9.10.0

@@ -59,7 +59,7 @@ jobs:
       matrix:
         service: ${{ fromJSON(needs.pick-services.outputs.services) }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install Railway CLI
         # Pin a version for reproducibility — Railway's CLI moves quickly and a silent flag rename
