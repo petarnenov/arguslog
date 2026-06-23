@@ -73,7 +73,7 @@ jobs:
       ROW_COUNT_SQL: "SELECT 'smoke_data', COUNT(*)::text FROM smoke_data"
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install postgresql-client-16 (matches prod major version)
         run: |
