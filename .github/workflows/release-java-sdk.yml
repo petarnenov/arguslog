@@ -60,7 +60,7 @@ jobs:
       # `package-manager-cache: false` disables setup-node@v5's pnpm-lock auto-detection —
       # this workflow doesn't install pnpm and the cache step would error with
       # "Unable to locate executable file: pnpm". Same fix as the python release workflow.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           package-manager-cache: false
