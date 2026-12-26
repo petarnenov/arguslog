@@ -82,3 +82,6 @@ test-results/
 # Claude Code local settings — contains operator-specific tokens, never commit
 .claude/settings.local.json
 .claude/settings.local.*.json
+
+# ar.loop run logs (local working state)
+.claude/goal-runs/
