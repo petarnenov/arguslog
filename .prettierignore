@@ -26,3 +26,7 @@ services/api/openapi.json
 **/__pycache__
 **/*.egg-info
 python-sdk/dist
+# Rendered from .claude/agents by render-agents.mjs, which compares bytes.
+.github/agents/ar-*.agent.md
+# Machine-written ledger; learn.mjs appends table rows.
+.claude/skills/ar.loop/lessons.md
