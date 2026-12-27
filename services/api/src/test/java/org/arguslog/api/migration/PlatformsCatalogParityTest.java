@@ -45,7 +45,7 @@ class PlatformsCatalogParityTest {
   private static final String PYTHON_SLUG = "python";
   private static final Path PYTHON_PYPROJECT = REPO_ROOT.resolve("python-sdk/pyproject.toml");
 
-  private static final String JAVA_SLUG = "java-spring";
+  private static final List<String> JAVA_SLUGS = List.of("java-spring", "java-micronaut");
   private static final Path JAVA_GRADLE_PROPERTIES =
       REPO_ROOT.resolve("java-sdk/gradle.properties");
 
@@ -70,18 +70,20 @@ class PlatformsCatalogParityTest {
         .containsEntry(PYTHON_SLUG, pythonVersion);
 
     String javaVersion = readPropertiesValue(JAVA_GRADLE_PROPERTIES, "version");
-    assertThat(catalog)
-        .as(
-            "platforms catalog row 'java-spring' must match java-sdk/gradle.properties:version (%s)",
-            javaVersion)
-        .containsEntry(JAVA_SLUG, javaVersion);
+    for (String slug : JAVA_SLUGS) {
+      assertThat(catalog)
+          .as(
+              "platforms catalog row '%s' must match java-sdk/gradle.properties:version (%s)",
+              slug, javaVersion)
+          .containsEntry(slug, javaVersion);
+    }
 
     // Sanity: every slug in the catalog must be covered by one of the manifests above. Stops a
     // newly-added platform from silently bypassing the parity check.
     var coveredSlugs = new HashSet<String>();
     NODE_PACKAGES.forEach(p -> coveredSlugs.add(p.slug));
     coveredSlugs.add(PYTHON_SLUG);
-    coveredSlugs.add(JAVA_SLUG);
+    coveredSlugs.addAll(JAVA_SLUGS);
     assertThat(catalog.keySet())
         .as(
             "every slug in R__platforms_catalog.sql must be covered by an SDK manifest read by "

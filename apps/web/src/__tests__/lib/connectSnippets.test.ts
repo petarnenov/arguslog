@@ -9,9 +9,10 @@ import {
 } from '../../lib/connectSnippets';
 
 const baseCtx: SnippetContext = {
-  dsn: 'arguslog://abc123@ingest.arguslog.org/api/42',
+  dsn: 'arguslog://abc123@localhost:8080/api/42',
   pat: 'arglog_pat_xyz789',
-  apiUrl: 'https://arguslog.org',
+  apiUrl: 'http://localhost:8081',
+  dashboardUrl: 'http://localhost:5173',
 };
 
 describe('buildSnippets', () => {
@@ -83,7 +84,7 @@ describe('buildSnippets', () => {
 
   it('curl-test snippet uses the DSN public key + ingest URL', () => {
     const curl = buildSnippets(baseCtx).find((s) => s.id === 'curl-test');
-    expect(curl?.code).toContain('ingest.arguslog.org/api/42/events');
+    expect(curl?.code).toContain('http://localhost:8080/api/42/events');
     expect(curl?.code).toContain('X-Arguslog-Auth: Arguslog DSN abc123');
     expect(curl?.code).toContain('ArguslogConnectivityProbe');
   });
@@ -125,14 +126,49 @@ describe('buildSnippets', () => {
     expect(claude?.code).not.toContain('arglog_pat_');
   });
 
-  it('omits the ARGUSLOG_API_URL env var for the default arguslog.org host', () => {
+  it('points every MCP and CLI snippet at the configured API (except curl-test which calls ingest)', () => {
     const all = buildSnippets(baseCtx);
-    for (const s of all.filter((x) => x.group === 'mcp' || x.group === 'cli')) {
-      expect(s.code).not.toContain('ARGUSLOG_API_URL');
+    for (const s of all.filter(
+      (x) => (x.group === 'mcp' || x.group === 'cli') && x.id !== 'curl-test',
+    )) {
+      expect(s.code).toMatch(/ARGUSLOG_API_URL(": "|=')http:\/\/localhost:8081['"]/);
     }
   });
 
-  it('emits ARGUSLOG_API_URL for self-hosted setups', () => {
+  it('authenticates the CLI snippet with the variable the CLI reads', () => {
+    const cli = buildSnippets(baseCtx).find((s) => s.id === 'cli');
+    expect(cli?.code).toContain("export ARGUSLOG_TOKEN='arglog_pat_xyz789'");
+    expect(cli?.code).not.toContain('ARGUSLOG_PAT');
+  });
+
+  it('uploads one source map to a numeric release id in the CLI snippet', () => {
+    const cli = buildSnippets(baseCtx).find((s) => s.id === 'cli');
+    expect(cli?.code).toContain(
+      [
+        'arguslog sourcemaps upload dist/assets/<file>.js.map \\',
+        '  --project <projectId> --release <releaseId> --name <originalPath>',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps the Claude Code MCP command one continued shell line', () => {
+    const claude = buildSnippets(baseCtx).find((s) => s.id === 'mcp-claude-code');
+    expect(claude?.code).toBe(
+      [
+        'claude mcp add arguslog \\',
+        "  --env ARGUSLOG_PAT='arglog_pat_xyz789' \\",
+        "  --env ARGUSLOG_API_URL='http://localhost:8081' \\",
+        '  -- npx -y @arguslog/mcp-server',
+      ].join('\n'),
+    );
+  });
+
+  it('names the published Maven coordinate of the Java SDK', () => {
+    const java = buildSnippets(baseCtx).find((s) => s.id === 'sdk-java');
+    expect(java?.description).toContain('org.arguslog:java-sdk.');
+  });
+
+  it('emits a user-supplied API address', () => {
     const all = buildSnippets({ ...baseCtx, apiUrl: 'https://arguslog.acme.internal' });
     const claude = all.find((s) => s.id === 'mcp-claude-desktop');
     expect(claude?.code).toContain('ARGUSLOG_API_URL');
@@ -159,6 +195,7 @@ describe('buildAgentPrompt', () => {
       // Title + step headings present.
       expect(md).toContain('# Integrate Arguslog');
       expect(md).toContain('## Step 1 — detect the stack');
+      expect(md).toContain('Micronaut if you see io.micronaut');
       expect(md).toContain('## Step 2 — install the SDK');
       expect(md).toContain('## Step 3 — register the Arguslog MCP server');
       expect(md).toContain('## Step 4 — verify');
@@ -174,7 +211,8 @@ describe('buildAgentPrompt', () => {
       expect(md).toContain(baseCtx.pat!);
       // Escape-hatch paragraph must always be present so the user knows how to rotate.
       expect(md).toMatch(/Revoking or rotating later/i);
-      expect(md).toContain('https://app.arguslog.org/me/tokens');
+      expect(md).toContain('http://localhost:5173/me/tokens');
+      expect(md).toContain('reaches the dashboard at http://localhost:5173.');
       expect(md).toMatch(/delete_me_tokens/);
 
       // Secret-hygiene guard (post-GitGuardian incident). Every agent prompt must carry
@@ -214,10 +252,10 @@ describe('buildAgentPrompt', () => {
     expect((copilotMd.match(/Secret hygiene/g) ?? []).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('uses hosted MCP URL for every agent (all six speak Streamable HTTP)', () => {
+  it('uses the local MCP URL for every agent (all six speak Streamable HTTP)', () => {
     for (const agent of ALL_AGENTS) {
       const md = buildAgentPrompt(baseCtx, agent);
-      expect(md).toContain('https://mcp.arguslog.org/mcp');
+      expect(md).toContain('http://localhost:8090/mcp');
     }
   });
 
@@ -235,7 +273,7 @@ describe('buildAgentPrompt', () => {
     // Windsurf — `serverUrl` (Codeium docs), NOT `url`.
     const windsurf = buildAgentPrompt(baseCtx, 'windsurf');
     expect(windsurf).toContain('"serverUrl"');
-    expect(windsurf).not.toMatch(/"url":\s*"https:\/\/mcp\.arguslog\.org/);
+    expect(windsurf).not.toMatch(/"url":\s*"http:\/\/localhost:8090/);
 
     // Continue — workspace YAML (1.0+), not the deprecated experimental.* JSON. The
     // prose mentions the deprecated path by name so the agent understands the migration,
@@ -317,6 +355,13 @@ describe('buildAgentPrompt', () => {
     // `dsn:` keys.
     expect(md).toMatch(/arguslog:\s*\n\s+dsn: "<DSN>"/);
 
+    // Micronaut is configuration only: the SDK dependency plus `arguslog.dsn`, no startup bean.
+    expect(md).toContain('implementation("org.arguslog:java-sdk-micronaut:3.0.0")');
+    expect(md).toContain(
+      '# src/main/resources/application.yml — no code needed, unhandled exceptions are captured.\narguslog:\n  dsn: "<DSN>"',
+    );
+    expect(md).not.toContain('ArguslogSetup');
+
     // web3 augmentation.
     expect(md).toContain('initWeb3(');
   });
@@ -341,12 +386,31 @@ describe('buildAgentPrompt', () => {
     expect(md).not.toContain('arglog_pat_xyz789');
   });
 
-  it('emits a self-hosted MCP URL hint when apiUrl is not arguslog.org', () => {
-    const md = buildAgentPrompt({ ...baseCtx, apiUrl: 'https://arguslog.acme.internal' }, 'cursor');
-    expect(md).toContain('ARGUSLOG_API_URL');
-    expect(md).toContain('arguslog.acme.internal');
-    // Hosted URL should NOT be inlined when self-hosted — the prompt instructs the agent to
-    // run mcp-server locally instead of pointing at our cloud.
-    expect(md).not.toContain('https://mcp.arguslog.org/mcp');
+  it.each(ALL_AGENTS)('tells %s how to start the MCP server before registering it', (agent) => {
+    const md = buildAgentPrompt(baseCtx, agent);
+    const serverStart =
+      "PORT=8090 ARGUSLOG_API_URL='http://localhost:8081' node packages/mcp-server/dist/http.js";
+
+    expect(md).toContain('must be listening on `http://localhost:8090/mcp`');
+    expect(md).toContain('curl -fsS http://localhost:8090/healthz');
+    expect(md).toContain('`make dev`');
+    expect(md).toContain('SELF_HOSTING.md');
+    expect(md).toContain(serverStart);
+    expect(md).toContain(
+      'When you start the server on your own machine, it must be `http://localhost:8081`',
+    );
+    expect(md).toContain(
+      'The kind installation already sets it to the in-cluster API address; leave it as is.',
+    );
+    expect(md.indexOf(serverStart)).toBeLessThan(md.indexOf('Bearer arglog_pat_xyz789'));
+  });
+
+  it.each(ALL_AGENTS)('sets a user-supplied API address on the MCP server, not in %s', (agent) => {
+    const md = buildAgentPrompt({ ...baseCtx, apiUrl: 'https://arguslog.acme.internal' }, agent);
+
+    expect(md).toContain("ARGUSLOG_API_URL='https://arguslog.acme.internal' node");
+    expect(md).toContain('Set it on the MCP server process');
+    expect(md).toContain('http://localhost:8090/mcp');
+    expect(md).not.toMatch(/"ARGUSLOG_API_URL"|X-Arguslog-API-URL/);
   });
 });

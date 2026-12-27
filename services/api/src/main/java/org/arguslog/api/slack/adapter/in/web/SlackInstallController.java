@@ -40,9 +40,8 @@ import org.slf4j.LoggerFactory;
  *   <li>{@code GET /api/v1/orgs/{orgId}/integrations/slack/oauth/install} — JWT-protected. Returns
  *       {@code 200 {authorizeUrl}} as JSON so the dashboard can navigate the browser to Slack
  *       itself. We can't 302 directly because the dashboard and api live on different origins
- *       (app.arguslog.org vs api.arguslog.org) — a top-level browser navigation to this endpoint
- *       carries no {@code Authorization: Bearer} header and hits 401 before the controller can
- *       build the redirect.
+ *       — a top-level browser navigation to this endpoint carries no {@code Authorization: Bearer}
+ *       header and hits 401 before the controller can build the redirect.
  *   <li>{@code GET /api/v1/slack/oauth/callback} — anonymous, like everything under {@code
  *       /api/v1/slack/*}. The signed state IS the authentication; it carries the orgId + userId from
  *       the install step, so Slack callbacks for a different org can't sneak through.

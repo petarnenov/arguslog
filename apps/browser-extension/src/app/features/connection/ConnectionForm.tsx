@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
+import { DEFAULT_MCP_ENDPOINT } from '../../../shared/constants/local-addresses';
 import { connect, getConnectionStatus } from '../../../shared/domain/connection';
 import { useI18n } from '../../../shared/hooks/useI18n';
 import {
@@ -47,7 +48,7 @@ export function ConnectionForm(props: { compact?: boolean; onConnected?: () => v
   });
   const defaults = useMemo(
     () => ({
-      endpoint: data?.settings.endpoint ?? 'https://mcp.arguslog.org/mcp',
+      endpoint: data?.settings.endpoint ?? DEFAULT_MCP_ENDPOINT,
       persistenceMode: data?.settings.persistenceMode ?? 'persistent',
       debug: data?.settings.debug ?? false,
     }),
@@ -148,7 +149,7 @@ export function ConnectionForm(props: { compact?: boolean; onConnected?: () => v
                 setEndpointTouched(true);
                 setEndpoint(event.target.value);
               }}
-              placeholder="https://mcp.arguslog.org/mcp"
+              placeholder={DEFAULT_MCP_ENDPOINT}
             />
           </Field>
           <Field label="Persistence">

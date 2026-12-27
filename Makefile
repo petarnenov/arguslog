@@ -1,8 +1,8 @@
 # Arguslog — dev orchestration
 #
 # Single entry point: `make dev` brings up infra in a local kind cluster, then opens an mprocs TUI
-# with api, ingest, worker, and web panels. Quit mprocs with `q` to stop the
-# JVM services and web; infra keeps running until `make down`.
+# with api, ingest, worker, web, landing and mcp panels. Quit mprocs with `q` to stop the
+# dev servers; infra keeps running until `make down`.
 
 SHELL          := /bin/bash
 .SHELLFLAGS    := -eu -o pipefail -c
@@ -20,7 +20,6 @@ PNPM           := pnpm
         api ingest worker web build-sdks \
         install e2e-install e2e \
         build lint typecheck test python-test python-lint \
-        purge-keycloak-cache \
         self-host-test self-host-down \
         clean reset doctor seed demo
 
@@ -32,7 +31,7 @@ help: ## Show this help
 
 dev: doctor install build-sdks up ## Start the full stack: doctor → install → build-sdks → up → mprocs
 	@command -v mprocs >/dev/null || { echo "mprocs not installed. Run: brew install mprocs"; exit 1; }
-	@echo "▶ Starting api / ingest / worker / web (quit mprocs with 'q')"
+	@echo "▶ Starting api / ingest / worker / web / landing / mcp (quit mprocs with 'q')"
 	@# Source .env.local if present so each developer can keep personal env (e.g.
 	@# ARGUSLOG_PLATFORM_ADMINS) out of the committed mprocs.yaml. Gitignored.
 	@if [ -f .env.local ]; then \
@@ -51,9 +50,9 @@ up: ## Start Postgres/Redis/Keycloak/object storage/MailHog in kind and wait unt
 down: ## Stop the infra workloads in kind (data preserved)
 	@$(CLUSTER) down
 
-stop: down ## Stop EVERYTHING: infra + dev servers (5173/8080/8081/8082) + Gradle daemons + mprocs
-	@echo "▶ Killing dev servers on ports 5173/8080/8081/8082..."
-	@for port in 5173 8080 8081 8082; do \
+stop: down ## Stop EVERYTHING: infra + dev servers (5173/5174/8080/8081/8082/8090) + Gradle daemons + mprocs
+	@echo "▶ Killing dev servers on ports 5173/5174/8080/8081/8082/8090..."
+	@for port in 5173 5174 8080 8081 8082 8090; do \
 		pid=$$(lsof -ti tcp:$$port 2>/dev/null || true); \
 		if [ -n "$$pid" ]; then echo "  :$$port → pid $$pid"; kill $$pid 2>/dev/null || true; fi; \
 	done
@@ -155,37 +154,6 @@ preflight-fix: ## Auto-fix what `preflight` would flag: prettier --write, then r
 e2e: ## Run Playwright e2e suite
 	@$(PNPM) e2e
 
-## ─── CDN cache ─────────────────────────────────────────────────────────────
-
-purge-keycloak-cache: ## Purge Cloudflare cache for auth.arguslog.org (theme/CSS updates)
-	@# KC's resource URL hash is build-time-stable for a given KC version, so CF serves the
-	@# same URL for 30 days across multiple deploys (default Cache-Control: max-age=2592000).
-	@# `KC_SPI_THEME_STATIC_MAX_AGE=3600` in the Dockerfile drops that to 1h as a safety net,
-	@# but explicit purge here is the instant-feedback path so a deployer sees their changes
-	@# immediately. Purge-by-hostname is free-tier-supported (unlike purge-by-URL-prefix).
-	@command -v curl >/dev/null || { echo "✗ curl required"; exit 1; }
-	@command -v jq >/dev/null   || { echo "✗ jq required"; exit 1; }
-	@# Load CLOUDFLARE_API_TOKEN + CLOUDFLARE_ZONE_ID from .env if not already in env.
-	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; \
-	if [ -z "$$CLOUDFLARE_API_TOKEN" ]; then \
-	  echo "✗ CLOUDFLARE_API_TOKEN unset (add to .env — see .env.example for setup)"; exit 1; \
-	fi; \
-	if [ -z "$$CLOUDFLARE_ZONE_ID" ]; then \
-	  echo "✗ CLOUDFLARE_ZONE_ID unset (add to .env — see .env.example for setup)"; exit 1; \
-	fi; \
-	echo "▶ Purging auth.arguslog.org from Cloudflare cache..."; \
-	response=$$(curl -sS -X POST \
-	  "https://api.cloudflare.com/client/v4/zones/$$CLOUDFLARE_ZONE_ID/purge_cache" \
-	  -H "Authorization: Bearer $$CLOUDFLARE_API_TOKEN" \
-	  -H "Content-Type: application/json" \
-	  --data '{"hosts": ["auth.arguslog.org"]}'); \
-	success=$$(printf '%s' "$$response" | jq -r '.success // false'); \
-	if [ "$$success" = "true" ]; then \
-	  echo "✓ Cache purged for auth.arguslog.org"; \
-	else \
-	  echo "✗ Purge failed:"; printf '%s\n' "$$response" | jq .; exit 1; \
-	fi
-
 ## ─── Self-host ─────────────────────────────────────────────────────────────
 
 self-host-test: ## Install the whole chart in kind from local images + check every health endpoint
@@ -214,9 +182,6 @@ seed: ## Seed a demo Keycloak user + org + project + 8-12 synthetic events. Run 
 
 e2e-local: ## Run e2e suite against local stack (reads PAT from e2e/.local-runner-pat; auto-set by `make seed`).
 	@pnpm --filter @arguslog/e2e test:dev
-
-e2e-staging: ## Run e2e suite against staging (reads PAT from e2e/.staging-runner-pat; --workers=1 for regular-tier org cap).
-	@pnpm --filter @arguslog/e2e test:staging-headless
 
 demo: ## Full reset → fresh infra → start dev stack → auto-seed demo data
 	@$(MAKE) reset

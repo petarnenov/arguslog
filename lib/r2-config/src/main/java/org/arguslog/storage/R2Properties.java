@@ -1,9 +1,9 @@
 package org.arguslog.storage;
 
 /**
- * R2 / S3 connection config. {@code endpoint} points at the bundled object storage of the chart in
- * dev (path-style buckets) and at Cloudflare R2 in prod (also path-style — R2 uses a per-account
- * endpoint, no virtual-host).
+ * S3-compatible connection config. {@code endpoint} points at the bundled object storage of the
+ * chart in development, or at any S3-compatible storage the operator configures. Buckets are
+ * addressed path-style.
  *
  * <p>Shared between api (presigns uploads) and worker (fetches sourcemaps) so the env namespace
  * {@code arguslog.r2.*} resolves to the same bucket on both sides. Drift here would silently break

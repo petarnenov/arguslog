@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-nextjs.svg)](https://www.npmjs.com/package/@arguslog/sdk-nextjs)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-nextjs.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Next.js SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Next.js SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Wraps [`@arguslog/sdk-react`](https://www.npmjs.com/package/@arguslog/sdk-react) for the
 client and [`@arguslog/sdk-node`](https://www.npmjs.com/package/@arguslog/sdk-node) for
 the server, plus helpers for App Router route handlers, server actions, Pages Router API

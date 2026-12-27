@@ -46,7 +46,7 @@ snapshot, the MCP catalog and the Pact files are generated contracts. Read targe
 treating any scaffold as product-ready; never present a stub or demo as production-ready.
 
 Target authority: `AGENTS.md`, `CONTRIBUTING.md` and `.github/copilot-instructions.md` bind every run. Their
-architecture, tenancy, generated-contract, migration, branch (`dev`), Conventional Commits and Pull Request rules
+architecture, tenancy, generated-contract, migration, branch (`main`), Conventional Commits and Pull Request rules
 apply to this loop unchanged.
 
 ## Start and resume

@@ -72,8 +72,8 @@ done
 # pod's loopback interface, which is always exempt regardless of the master
 # realm's current setting.
 #
-# Strictly gated on KEYCLOAK_URL starting with http:// — staging and prod KC
-# instances are hit over HTTPS and their master realm MUST keep `external`.
+# Strictly gated on KEYCLOAK_URL starting with http:// — a remote Keycloak is
+# hit over HTTPS and its master realm MUST keep `external`.
 # The exec provides a second layer: it only reaches the local kind cluster and
 # silently fails where there is none.
 if [[ "$KEYCLOAK_URL" == http://* ]]; then
@@ -316,9 +316,9 @@ fi
 # demo user to platinum (effectively no cap) lets the suite run unchanged.
 #
 # Same scheme-gate as step 1b: only apply when KEYCLOAK_URL is http://, which is
-# our shorthand for "running against the local kind cluster". Staging/prod tiers
-# are managed manually by a platform admin — we never want this script to
-# silently elevate privileges on a remote env.
+# our shorthand for "running against the local kind cluster". On a remote
+# environment a platform admin manages tiers — we never want this script to
+# silently elevate privileges there.
 if [[ "$KEYCLOAK_URL" == http://* ]]; then
   step "Granting platinum tier to demo user (local-only, idempotent)"
   if kc exec "deployment/${RELEASE}-postgres" -- sh -c \

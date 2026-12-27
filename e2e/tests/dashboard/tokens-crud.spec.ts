@@ -12,7 +12,7 @@ import { TokensPage } from '../../pages/DashboardPages.js';
  * escalation — a leaked read-only PAT shouldn't be able to mint a write/admin PAT for
  * itself. JWT auth is therefore mandatory.
  *
- * On environments without a DAG-enabled KC client (staging/prod by default), the spec
+ * On environments without a DAG-enabled KC client (any remote target by default), the spec
  * skips itself rather than failing. Set ARGUSLOG_E2E_KC_PASSWORD_CLIENT +
  * ARGUSLOG_E2E_KC_USERNAME + ARGUSLOG_E2E_KC_PASSWORD to enable on remote.
  */

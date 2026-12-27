@@ -1,19 +1,18 @@
 /**
  * Derives the dashboard base URL + builds deep links into individual entities.
  *
- * The MCP endpoint and the dashboard share the same root domain but live on different
- * subdomains in production. The Arguslog production convention is:
+ * Locally the two services share a host and differ by port:
  *
- *   MCP endpoint    https://mcp.arguslog.org/mcp
- *   Dashboard       https://app.arguslog.org
+ *   MCP endpoint    http://localhost:8090/mcp
+ *   Dashboard       http://localhost:5173
  *
- * Self-hosters typically don't bother with the `mcp.` → `app.` split — they put both
- * services behind one origin (`https://my-instance.com/mcp` for MCP, the same root for
- * the dashboard). The derivation rule is:
+ * An operator's own address either splits the services by subdomain (`mcp.` and `app.`)
+ * or puts both behind one origin. The derivation rule is:
  *
  *   1. Strip the trailing `/mcp` if present (mirror of `endpointBase` in mcp-transport).
- *   2. If the host starts with `mcp.`, swap it for `app.`.
- *   3. Otherwise, return the trimmed base verbatim.
+ *   2. On a loopback host with the local MCP port, swap it for the dashboard port.
+ *   3. If the host starts with `mcp.`, swap it for `app.`.
+ *   4. Otherwise, return the trimmed base verbatim.
  *
  * The path builders all assume the canonical dashboard route shape:
  *   /orgs/{slug}/projects/{id}                       — project home
@@ -24,10 +23,18 @@
  * tagged `feat/v1` would otherwise collide with the path separator.
  */
 
+const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1']);
+const LOCAL_MCP_PORT = '8090';
+const LOCAL_DASHBOARD_PORT = '5173';
+
 export function getDashboardBaseUrl(mcpEndpoint: string): string {
   const trimmed = mcpEndpoint.endsWith('/mcp') ? mcpEndpoint.slice(0, -'/mcp'.length) : mcpEndpoint;
   try {
     const url = new URL(trimmed);
+    if (LOOPBACK_HOSTNAMES.has(url.hostname) && url.port === LOCAL_MCP_PORT) {
+      url.port = LOCAL_DASHBOARD_PORT;
+      return url.origin;
+    }
     if (url.host.startsWith('mcp.')) {
       url.host = 'app.' + url.host.slice('mcp.'.length);
       return url.toString().replace(/\/$/, ''); // URL serialization adds a trailing '/'

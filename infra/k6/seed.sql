@@ -1,7 +1,7 @@
 -- Bootstrap an org+project+DSN for k6 baseline runs.
 -- Idempotent (ON CONFLICT DO NOTHING) so re-running is safe.
 --
--- Apply against staging as the schema owner:
+-- Apply as the schema owner:
 --   psql -h <database-host> -U arguslog -d arguslog -f infra/k6/seed.sql
 
 INSERT INTO organizations (id, slug, name, plan)

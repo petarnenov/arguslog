@@ -8,7 +8,7 @@
 > self-hosted Arguslog, or when you want to know what the magic prompt is actually doing.
 
 Quick install + first-event snippets for every shipped SDK. Source for
-each lives under the path listed in the table; the marketing landing
+each lives under the path listed in the table; the landing
 page and the dashboard's project-create dropdown both render the same
 catalog from `/api/v1/platforms`.
 
@@ -367,7 +367,7 @@ app.use(argusErrorHandler());
 
 ```kotlin
 // build.gradle.kts
-implementation("org.arguslog:arguslog-java-sdk:1.0.0")
+implementation("org.arguslog:java-sdk:3.0.0")
 ```
 
 ```yaml
@@ -378,12 +378,33 @@ arguslog:
   release: ${BUILD_VERSION:dev}
 ```
 
-The autoconfiguration wires:
+Requires Java 25; tested with Spring Boot 3.5.16. The autoconfiguration initialises the client at
+startup and flushes it at shutdown. It does not capture exceptions by itself:
 
-- a global `@ControllerAdvice` that captures `5xx`-mapping exceptions
-- a Logback appender that forwards `ERROR`-level events with throwables
-- an `Arguslog.captureException(...)` static facade for hand-rolled
-  capture inside services / batch jobs
+- add `org.arguslog.sdk.logback.ArguslogLogbackAppender` to your Logback configuration to forward
+  `ERROR`-level events with throwables
+- call the `Arguslog.captureException(...)` static facade for hand-rolled capture inside services /
+  batch jobs
+
+## Java / Micronaut
+
+```kotlin
+// build.gradle.kts
+implementation("org.arguslog:java-sdk-micronaut:3.0.0")
+```
+
+```yaml
+# application.yml
+arguslog:
+  dsn: ${ARGUSLOG_DSN:}
+  environment: ${MICRONAUT_ENVIRONMENTS:default}
+  release: ${BUILD_VERSION:dev}
+```
+
+Requires Java 25. Unhandled exceptions are captured with no further setup: routes, WebSocket,
+scheduled and asynchronous methods, uncaught threads and startup failures. The configuration keys,
+the full list of captured paths and the limits are in
+[java-sdk/README.md](../java-sdk/README.md#micronaut).
 
 ## Python 3.9+
 

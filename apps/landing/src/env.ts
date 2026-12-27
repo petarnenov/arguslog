@@ -28,12 +28,12 @@ const envSchema = z.object({
   /** Optional dogfood DSN — when set, the landing emits its own errors back into Arguslog. */
   VITE_DOGFOOD_DSN: z.string().optional(),
   VITE_RELEASE: z.string().default('dev'),
-  /** Health endpoints probed by the public status page. */
-  VITE_STATUS_API_URL: z.string().url().default('https://api.arguslog.org/actuator/health'),
-  VITE_STATUS_INGEST_URL: z.string().url().default('https://ingest.arguslog.org/actuator/health'),
-  VITE_STATUS_MCP_URL: z.string().url().default('https://mcp.arguslog.org/healthz'),
-  VITE_STATUS_WEB_URL: z.string().url().default('https://app.arguslog.org/healthz'),
-  VITE_STATUS_LANDING_URL: z.string().url().default('https://www.arguslog.org/healthz'),
+  /** Health endpoints probed by the status page. */
+  VITE_STATUS_API_URL: z.string().url().default('http://localhost:8081/actuator/health'),
+  VITE_STATUS_INGEST_URL: z.string().url().default('http://localhost:8080/actuator/health'),
+  VITE_STATUS_MCP_URL: z.string().url().default('http://localhost:8090/healthz'),
+  VITE_STATUS_WEB_URL: z.string().url().default('http://localhost:5173/healthz'),
+  VITE_STATUS_LANDING_URL: z.string().url().default('http://localhost:5174/healthz'),
 });
 
 export const env = envSchema.parse({

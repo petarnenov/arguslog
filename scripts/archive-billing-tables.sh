@@ -3,24 +3,23 @@
 # OSS conversion Phase 1 — archival snapshot of billing data before V29+ destructive drops.
 #
 # Dumps plan_purchases / stripe_events / crypto_invoices from the connected Postgres and
-# uploads the compressed dump to R2 (S3-compatible) under arguslog-archive/. Retention on the
-# bucket should be configured at the R2 side to keep these for ~7 years (audit / accounting).
+# uploads the compressed dump to an S3-compatible bucket under billing/. Configure retention on
+# the bucket itself if the records must be kept for audit or accounting.
 #
-# This script is meant to be run BY THE OPERATOR (Petar) from his laptop against production
-# before merging the Phase 2 migrations that drop the tables. It is NOT wired into CI — the
-# pg_dump pulls the entire history of these tables and the credentials needed (DATABASE_URL +
-# R2 keys) should not live in CI for this one-shot operation.
+# Run it by hand, once, against an installation that still has these tables, before upgrading to
+# a version whose V31 migration drops them. It is NOT wired into CI: pg_dump pulls the entire
+# history of these tables, and its credentials should not live there.
 #
 # Usage:
 #   DATABASE_URL=postgres://… \
-#   R2_ENDPOINT=https://<account>.r2.cloudflarestorage.com \
+#   R2_ENDPOINT=http://localhost:9000 \
 #   R2_BUCKET=arguslog-archive \
-#   AWS_ACCESS_KEY_ID=<r2-access-key> \
-#   AWS_SECRET_ACCESS_KEY=<r2-secret-key> \
+#   AWS_ACCESS_KEY_ID=<access-key> \
+#   AWS_SECRET_ACCESS_KEY=<secret-key> \
 #   bash scripts/archive-billing-tables.sh
 #
-# After success, the script prints the S3 URI of the archive — record it in the Phase 2 PR
-# description as the rollback anchor.
+# After success, the script prints the S3 URIs of the archive. Keep them: they are the only way
+# back to the dropped data.
 
 set -euo pipefail
 
@@ -96,4 +95,4 @@ echo "✓ Archive complete"
 echo "  Dump:        s3://$R2_BUCKET/$S3_DUMP_KEY"
 echo "  Row counts:  s3://$R2_BUCKET/$S3_COUNTS_KEY"
 echo
-echo "Record the above two URIs in the Phase 2 PR description before merging the V29+ drops."
+echo "Record the above two URIs before upgrading to the version that drops the tables."

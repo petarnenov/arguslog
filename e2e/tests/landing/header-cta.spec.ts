@@ -11,8 +11,8 @@ test.describe('landing header CTAs', () => {
     await expect(signIn).toBeVisible();
     const href = await signIn.getAttribute('href');
     // Sign-in either goes directly to the dashboard root (which then redirects to
-    // Keycloak via RequireAuth) or to a hosted /signin route — both shapes acceptable.
+    // Keycloak via RequireAuth) or to a /signin route — both shapes acceptable.
     expect(href, 'sign-in CTA must point at the dashboard origin').toBeTruthy();
-    expect(href).toMatch(/app\.arguslog\.org|localhost:5173|\/$/);
+    expect(href).toMatch(/localhost:5173|\/$/);
   });
 });

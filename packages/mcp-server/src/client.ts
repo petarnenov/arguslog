@@ -6,9 +6,11 @@
  * <p>Reads config from environment so no secrets land in the MCP client config:
  * <ul>
  *   <li>{@code ARGUSLOG_PAT} — required, the bearer token (format {@code arglog_pat_<rest>})</li>
- *   <li>{@code ARGUSLOG_API_URL} — optional, defaults to {@code https://api.arguslog.org}</li>
+ *   <li>{@code ARGUSLOG_API_URL} — optional, defaults to {@link DEFAULT_API_URL}</li>
  * </ul>
  */
+
+export const DEFAULT_API_URL = 'http://localhost:8081';
 
 export interface ArguslogClientConfig {
   baseUrl: string;
@@ -43,10 +45,7 @@ export class ArguslogClient {
           'dashboard (/me/tokens) and pass it via the ARGUSLOG_PAT environment variable.',
       );
     }
-    const baseUrl = (process.env.ARGUSLOG_API_URL ?? 'https://api.arguslog.org').replace(
-      /\/+$/,
-      '',
-    );
+    const baseUrl = (process.env.ARGUSLOG_API_URL ?? DEFAULT_API_URL).replace(/\/+$/, '');
     return new ArguslogClient({ baseUrl, pat });
   }
 

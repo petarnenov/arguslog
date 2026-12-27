@@ -13,8 +13,8 @@ one platform-side step (Developer Dashboard account, if not already in place).
   `activeTab`), `minimum_chrome_version: 116` for the side-panel API.
 - ✅ **Privacy policy** drafted at `PRIVACY.md` covering every `chrome.storage`
   blob the extension writes.
-- ✅ **`homepage_url`** in the manifest points at
-  `https://arguslog.org/privacy/browser-extension`.
+- ✅ **`homepage_url`** in the manifest points at the
+  [GitHub copy of `PRIVACY.md`](https://github.com/petarnenov/arguslog/blob/main/apps/browser-extension/PRIVACY.md).
 - ✅ **Version `1.0.0`** in `package.json` (was `0.1.0`).
 - ✅ **Bundle size** under all guard budgets — sidepanel entry chunk 27 KB,
   background.js 287 KB, total `.output` 920 KB.
@@ -46,24 +46,19 @@ filenames (the listing copy and submission flow reference them by name):
 > ⚠️ Redact your own email / PAT / session-sensitive IDs before commit. The
 > screenshot is the cover art the Web Store renders to every reviewer and visitor.
 
-### 2. Host the privacy policy
+### 2. Check the privacy policy link
 
-`PRIVACY.md` is in the repo; the manifest's `homepage_url` already points at
-`https://arguslog.org/privacy/browser-extension`. Make sure that URL returns HTTP
-200 with the rendered policy before submission.
-
-Implementation options (pick whichever fits the landing-site stack):
-
-- New MDX page in `apps/landing/` rendering `PRIVACY.md`.
-- Static markdown-to-HTML build step in the landing pipeline.
-- Reverse-proxy redirect to the GitHub raw file (acceptable but less polished).
+The policy is served by GitHub from the `main` branch, and the manifest's
+`homepage_url` points there. Before submission, make sure the current `PRIVACY.md`
+is merged into `main` and that this URL shows it:
+<https://github.com/petarnenov/arguslog/blob/main/apps/browser-extension/PRIVACY.md>.
 
 ### 3. Finalise listing copy
 
 `apps/browser-extension/store-assets/listing.md` is a working starting point. Before
 submission, iterate it for:
 
-- Brand voice alignment with arguslog.org's landing copy.
+- Brand voice alignment with the project README.
 - Short description ≤ 132 characters (current draft: 131 chars).
 - Detailed description: 4-6 paragraphs is the sweet spot for Web Store reviewers —
   too long is skimmed, too short reads underdeveloped.
@@ -87,7 +82,7 @@ One-time setup (skip if already done):
 
 - Register at <https://chrome.google.com/webstore/devconsole>.
 - **One-time fee**: $5 USD.
-- Verify the developer email + domain ownership (`arguslog.org`).
+- Verify the developer email.
 - Optionally: link the developer profile to the GitHub source to surface the open-
   source badge on the listing.
 
@@ -118,7 +113,8 @@ In the [Developer Dashboard](https://chrome.google.com/webstore/devconsole):
    - Category: **Developer Tools**.
    - Language: **English** (more locales follow when translations land).
 3. **Privacy practices**:
-   - Privacy policy URL: `https://arguslog.org/privacy/browser-extension`.
+   - Privacy policy URL:
+     <https://github.com/petarnenov/arguslog/blob/main/apps/browser-extension/PRIVACY.md>.
    - For each permission, paste the matching justification from `listing.md`'s
      "Justification text" section.
    - Single-purpose statement: paste from `listing.md`'s "Single purpose" block.
@@ -135,7 +131,7 @@ In the [Developer Dashboard](https://chrome.google.com/webstore/devconsole):
 
 | Reason                                     | Status                                               |
 | ------------------------------------------ | ---------------------------------------------------- |
-| Missing privacy policy                     | ✅ Draft committed; awaits hosting                   |
+| Missing privacy policy                     | ✅ `PRIVACY.md` on GitHub                            |
 | Excessive permissions                      | ✅ Tightened in Phase A (no `tabs`, no `<all_urls>`) |
 | Single-purpose violation                   | ✅ Single purpose stated explicitly in listing       |
 | Insufficient metadata (icons, screenshots) | ⏳ Icons done; screenshots remain (item 1)           |

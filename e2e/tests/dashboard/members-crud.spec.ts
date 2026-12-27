@@ -10,7 +10,7 @@ import { MembersPage } from '../../pages/DashboardPages.js';
  *
  * Tier gate: the `regular` tier caps orgs at 1 member, which makes the invite return
  * 402 PaymentRequired and the modal stays open with an Alert. To keep the suite green
- * on a regular-tier runner (e.g. the staging demo user) we skip cleanly — the same
+ * on a regular-tier runner we skip cleanly — the same
  * pattern tokens-crud uses for its real-KC requirement.
  */
 test.describe('org members — invite', () => {
@@ -25,7 +25,7 @@ test.describe('org members — invite', () => {
 
     const members = new MembersPage(authedPage);
     await members.goto(seededOrg.slug);
-    // Generous timeout — staging cold-start + org-provision propagation can briefly
+    // Generous timeout — a cold start + org-provision propagation can briefly
     // delay the members query past the default 15s budget.
     await expect(members.membersList()).toBeVisible({ timeout: 30_000 });
 
@@ -44,7 +44,7 @@ test.describe('org members — invite', () => {
 
     // The invite mutation's `onSuccess` (a) invalidates the members query and (b) closes
     // the modal. Wait for the modal to close as the canonical "mutation completed" signal
-    // — on staging this round-trip takes longer than the table-render assertion timeout.
+    // — on a slow environment this round-trip takes longer than the table-render assertion timeout.
     await expect(inviteForm).toBeHidden({ timeout: 30_000 });
 
     // Pending row lands in the members table. The accessible row name interleaves invitee

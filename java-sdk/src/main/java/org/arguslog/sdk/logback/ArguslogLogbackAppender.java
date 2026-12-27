@@ -2,6 +2,7 @@ package org.arguslog.sdk.logback;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.UnsynchronizedAppenderBase;
 import org.arguslog.sdk.Arguslog;
@@ -40,14 +41,17 @@ public class ArguslogLogbackAppender extends UnsynchronizedAppenderBase<ILogging
 
     IThrowableProxy throwable = event.getThrowableProxy();
     if (throwable != null) {
-      // Reconstruct the original Throwable's message + stack — Logback strips the live
-      // reference by the time the appender fires, so we hand the SDK a synthetic with the
-      // same shape. The SDK turns this into the same JSON payload as a real captureException.
-      Throwable rebuilt = new ReconstructedThrowable(throwable);
-      Arguslog.captureException(rebuilt, ArguslogContext.empty().withLevel(mapLevel(event)));
+      Arguslog.captureUnhandled(
+          originalOf(throwable), ArguslogContext.empty().withLevel(mapLevel(event)));
     } else {
       Arguslog.captureMessage(event.getFormattedMessage(), mapLevel(event));
     }
+  }
+
+  private static Throwable originalOf(IThrowableProxy proxy) {
+    return proxy instanceof ThrowableProxy live
+        ? live.getThrowable()
+        : new ReconstructedThrowable(proxy);
   }
 
   private boolean shouldForward(ILoggingEvent event) {
@@ -75,8 +79,8 @@ public class ArguslogLogbackAppender extends UnsynchronizedAppenderBase<ILogging
   }
 
   /**
-   * Carries the message + Logback-rendered stack of a {@link IThrowableProxy} into the SDK's
-   * existing {@code captureException} path. We override {@code printStackTrace} so the SDK's
+   * Carries the message + Logback-rendered stack of a {@link IThrowableProxy} that has no live
+   * throwable into the SDK's capture path. We override {@code printStackTrace} so the SDK's
    * stack-string serializer reads the same text Logback would have rendered to the console.
    */
   private static final class ReconstructedThrowable extends RuntimeException {

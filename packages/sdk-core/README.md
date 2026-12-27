@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-core.svg)](https://www.npmjs.com/package/@arguslog/sdk-core)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-core.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Platform-agnostic foundation for the [Arguslog](https://arguslog.org) SDKs. Holds the
+Platform-agnostic foundation for the [Arguslog](https://github.com/petarnenov/arguslog) SDKs. Holds the
 event pipeline (DSN parsing, scope, breadcrumbs, scrubbing, transport, retry/backoff) so
 each platform package — `@arguslog/sdk-browser`, `@arguslog/sdk-node`, `@arguslog/sdk-react`,
 `@arguslog/sdk-vue`, `@arguslog/sdk-angular`, `@arguslog/sdk-react-native`,

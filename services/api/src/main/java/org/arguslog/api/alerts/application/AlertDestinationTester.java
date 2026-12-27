@@ -72,7 +72,7 @@ public class AlertDestinationTester {
             payload -> {
               payload.put("test", true);
               payload.put("message", TEST_TEXT);
-              payload.put("source", "https://arguslog.org/docs/alerts/webhook#test-payload");
+              payload.put("source", "https://github.com/petarnenov/arguslog");
             });
     HttpResponse<String> resp = post(url, "application/json", body);
     requireAccepted("Webhook", resp);

@@ -1,13 +1,11 @@
 name: Self-host smoke test
 
-# Install the whole Helm chart, built from this commit, in a kind cluster on every push to dev (so
-# the workflow actually fires — the previous PR-only trigger never ran because the repo flow is
-# dev→main FF, no PRs) plus on PRs that touch the chart, the cluster scripts, any Dockerfile or
-# Keycloak. Catches the "works in dev but the prod image won't start" class of regressions before
-# merge. The runner image ships kind, kubectl, helm and jq.
+# Install the whole Helm chart, built from this commit, in a kind cluster on pushes to main and on
+# PRs that touch the chart, the cluster scripts, any Dockerfile or Keycloak. Catches images that
+# build but do not start. The runner image ships kind, kubectl, helm and jq.
 on:
   push:
-    branches: [dev]
+    branches: [main]
     paths:
       - 'infra/helm/**'
       - 'infra/kind/**'

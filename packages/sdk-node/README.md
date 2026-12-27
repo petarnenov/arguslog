@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-node.svg)](https://www.npmjs.com/package/@arguslog/sdk-node)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-node.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Node.js SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Node.js SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Captures unhandled exceptions, unhandled promise rejections, and manually-reported errors
 from any Node 18.18+ app, then ships them to the Arguslog ingest endpoint where they're
 fingerprinted, stored, and surfaced on the dashboard.

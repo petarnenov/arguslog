@@ -19,7 +19,6 @@ in the reply.
 
 In scope for security reporting:
 
-- The hosted instance at `arguslog.org` and its public subdomains.
 - The code in this repository (when self-hosted with reasonable defaults).
 - The SDKs published under `@arguslog/*` and `org.arguslog:*`.
 
@@ -29,9 +28,6 @@ Out of scope:
 - Issues caused by self-hoster misconfiguration (e.g. running the dev-default
   master key in production, exposing Keycloak admin to the public internet
   without a reverse proxy).
-- Denial-of-service against the hosted instance via traffic volume — use
-  the API rate limits as documented; reach out via email if you've found
-  a way to evade them with a small request count.
 
 ## Hall of fame
 

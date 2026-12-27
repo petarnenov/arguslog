@@ -10,7 +10,7 @@ test.describe('projects page', () => {
     await projects.goto(seededProject.orgSlug);
     // No cached state on a fresh page mount — react-query refetches both useMyOrgs
     // and useProjects on first render. Just wait for the list to render (cold
-    // staging can take ~30s for two sequential authed fetches) instead of reload-
+    // environments can take ~30s for two sequential authed fetches) instead of reload-
     // spamming, which only adds more round-trips per retry.
     await expect(projects.list()).toBeVisible({ timeout: 60_000 });
     // name === slug for inputs without spaces, so the same string renders in both

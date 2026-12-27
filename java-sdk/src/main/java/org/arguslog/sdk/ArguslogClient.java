@@ -6,10 +6,12 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 public final class ArguslogClient implements AutoCloseable {
 
@@ -27,6 +29,8 @@ public final class ArguslogClient implements AutoCloseable {
   private final Scrubber scrubber;
   private final BlockingQueue<String> queue;
   private final Thread worker;
+  private final AtomicInteger undelivered = new AtomicInteger();
+  private final RecentCaptures recentCaptures = new RecentCaptures(System::nanoTime);
   private volatile boolean running = true;
 
   ArguslogClient(ArguslogOptions options) {
@@ -34,12 +38,40 @@ public final class ArguslogClient implements AutoCloseable {
     this.dsn = Dsn.parse(options.dsn());
     this.transport = new Transport(dsn, options.debug());
     this.scrubber = new Scrubber(options.scrubbingEnabled(), options.extraScrubPatterns());
-    this.queue = new ArrayBlockingQueue<>(options.maxQueueSize());
+    this.queue = new LinkedBlockingQueue<>(options.maxQueueSize());
     this.worker = FACTORY.newThread(this::pump);
     this.worker.start();
   }
 
+  /** For automatic hooks: skips an error that was captured moments ago. */
+  public String captureUnhandled(Throwable error, ArguslogContext context) {
+    if (error == null) return null;
+    return guarded(() -> recentCaptures.add(error) ? send(error, context) : null);
+  }
+
   public String captureException(Throwable error, ArguslogContext context) {
+    if (error == null) return null;
+    return guarded(
+        () -> {
+          recentCaptures.record(error);
+          return send(error, context);
+        });
+  }
+
+  private String guarded(Supplier<String> capture) {
+    try {
+      return capture.get();
+    } catch (Throwable failure) {
+      // Capturing runs application code (getMessage, getCause); even an Error from it must not
+      // replace the failure being reported.
+      if (options.debug()) {
+        System.err.println("[arguslog] capture failed: " + failure.getClass().getName());
+      }
+      return null;
+    }
+  }
+
+  private String send(Throwable error, ArguslogContext context) {
     if (!shouldSample()) return null;
     Map<String, Object> event = baseEvent(context == null ? Level.ERROR : context.level());
     event.put("exception", exceptionPayload(error));
@@ -62,7 +94,7 @@ public final class ArguslogClient implements AutoCloseable {
 
   public void flush() {
     long deadlineMillis = System.currentTimeMillis() + options.flushTimeout().toMillis();
-    while (!queue.isEmpty() && System.currentTimeMillis() < deadlineMillis) {
+    while (undelivered.get() > 0 && System.currentTimeMillis() < deadlineMillis) {
       try {
         Thread.sleep(20);
       } catch (InterruptedException ie) {
@@ -107,12 +139,14 @@ public final class ArguslogClient implements AutoCloseable {
             Map.of(
                 "type", error.getClass().getName(),
                 "value", scrubber.scrub(error.getMessage() == null ? "" : error.getMessage()),
-                "stacktrace", Map.of("raw", sw.toString()))));
+                "stacktrace", Map.of("raw", scrubber.scrub(sw.toString())))));
   }
 
   private void enqueue(Map<String, Object> event) {
     String body = JsonEncoder.encode(event);
+    undelivered.incrementAndGet();
     if (!queue.offer(body)) {
+      undelivered.decrementAndGet();
       // Drop on overflow — never block the host application
       if (options.debug()) {
         System.err.println("[arguslog] queue full, dropping event");
@@ -123,21 +157,28 @@ public final class ArguslogClient implements AutoCloseable {
   private void pump() {
     while (running) {
       try {
-        String body = queue.take();
-        transport.send(body);
+        deliver(queue.take());
       } catch (InterruptedException ie) {
         Thread.currentThread().interrupt();
         return;
       } catch (Throwable t) {
         if (options.debug()) {
-          System.err.println("[arguslog] pump error: " + t.getMessage());
+          System.err.println("[arguslog] pump error: " + t.getClass().getName());
         }
       }
     }
     // Drain on shutdown
     String remaining;
     while ((remaining = queue.poll()) != null) {
-      transport.send(remaining);
+      deliver(remaining);
+    }
+  }
+
+  private void deliver(String body) {
+    try {
+      transport.send(body);
+    } finally {
+      undelivered.decrementAndGet();
     }
   }
 }

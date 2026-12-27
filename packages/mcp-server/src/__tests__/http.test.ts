@@ -1,16 +1,15 @@
 /**
- * HTTP-layer security tests for {@code createApp}. Covers the three defense-in-depth
- * mitigations added on top of the per-request PAT auth model: no {@code X-Powered-By} leak,
- * a Cloudflare origin-token guard (closes the direct-to-origin bypass), and the
- * per-PAT rate limiter. {@code /healthz} must remain reachable without either gate so
- * the platform's health probes don't churn the service.
+ * HTTP-layer security tests for {@code createApp}. Covers the defense-in-depth
+ * mitigations added on top of the per-request PAT auth model: no {@code X-Powered-By} leak and
+ * the per-PAT rate limiter. {@code /healthz} must stay exempt from the limiter so the
+ * platform's health probes don't churn the service.
  */
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApp } from '../http.js';
+import { createApp, resolvePort } from '../http.js';
 
 function listen(): Promise<{ server: HttpServer; url: string }> {
   return new Promise((resolve) => {
@@ -26,7 +25,17 @@ function close(server: HttpServer): Promise<void> {
   return new Promise((resolve) => server.close(() => resolve()));
 }
 
-const ENV_KEYS = ['CF_ORIGIN_TOKEN', 'MCP_RATE_LIMIT_PER_MINUTE'] as const;
+describe('resolvePort', () => {
+  it('defaults to the local MCP port', () => {
+    expect(resolvePort(undefined)).toBe(8090);
+  });
+
+  it('uses the configured port', () => {
+    expect(resolvePort('9191')).toBe(9191);
+  });
+});
+
+const ENV_KEYS = ['MCP_RATE_LIMIT_PER_MINUTE'] as const;
 
 describe('createApp — security middleware', () => {
   const originalEnv: Record<string, string | undefined> = {};
@@ -77,7 +86,12 @@ describe('createApp — security middleware', () => {
       expect(body.service).toBe('@arguslog/mcp-server');
       expect(body.endpoints.mcp.path).toBe('/mcp');
       expect(body.endpoints.health.path).toBe('/healthz');
-      expect(body.links.dashboard).toMatch(/arguslog/);
+      expect(body.links).toEqual({
+        documentation:
+          'https://github.com/petarnenov/arguslog/blob/main/packages/mcp-server/README.md',
+        dashboard: 'http://localhost:5173',
+        repository: 'https://github.com/petarnenov/arguslog',
+      });
       // Same CORS stance as /healthz — public, no auth, identical body for everyone.
       expect(res.headers.get('access-control-allow-origin')).toBe('*');
     } finally {
@@ -85,87 +99,7 @@ describe('createApp — security middleware', () => {
     }
   });
 
-  it('GET / bypasses the CF origin guard (public discovery, no auth)', async () => {
-    process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
-    const { server, url } = await listen();
-    try {
-      const res = await fetch(`${url}/`);
-      expect(res.status).toBe(200);
-    } finally {
-      await close(server);
-    }
-  });
-
-  it('healthz works without CF origin token (health probes bypass the CDN)', async () => {
-    process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
-    const { server, url } = await listen();
-    try {
-      const res = await fetch(`${url}/healthz`);
-      expect(res.status).toBe(200);
-      const body = (await res.json()) as { ok: boolean };
-      expect(body.ok).toBe(true);
-    } finally {
-      await close(server);
-    }
-  });
-
-  it('rejects /mcp without origin token when CF_ORIGIN_TOKEN is set', async () => {
-    process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
-    const { server, url } = await listen();
-    try {
-      const res = await fetch(`${url}/mcp`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }),
-      });
-      expect(res.status).toBe(403);
-      const body = (await res.json()) as { error: { code: number } };
-      expect(body.error.code).toBe(-32000);
-    } finally {
-      await close(server);
-    }
-  });
-
-  it('rejects /mcp with a wrong origin token (constant-time mismatch)', async () => {
-    process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
-    const { server, url } = await listen();
-    try {
-      const res = await fetch(`${url}/mcp`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-origin-token': 'not-the-real-token',
-        },
-        body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }),
-      });
-      expect(res.status).toBe(403);
-    } finally {
-      await close(server);
-    }
-  });
-
-  it('lets /mcp through when origin token matches', async () => {
-    process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
-    const { server, url } = await listen();
-    try {
-      const res = await fetch(`${url}/mcp`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          accept: 'application/json, text/event-stream',
-          'x-origin-token': 'secret-token-value',
-        },
-        body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }),
-      });
-      // 200 with SSE body — the MCP transport accepted the request past the guard.
-      expect(res.status).toBe(200);
-    } finally {
-      await close(server);
-    }
-  });
-
-  it('CF guard is dormant when CF_ORIGIN_TOKEN is unset', async () => {
-    delete process.env.CF_ORIGIN_TOKEN;
+  it('serves tools/list on /mcp without a PAT', async () => {
     const { server, url } = await listen();
     try {
       const res = await fetch(`${url}/mcp`, {
@@ -176,7 +110,6 @@ describe('createApp — security middleware', () => {
         },
         body: JSON.stringify({ jsonrpc: '2.0', method: 'tools/list', id: 1 }),
       });
-      // No guard, no token needed — the MCP transport handles the request.
       expect(res.status).toBe(200);
     } finally {
       await close(server);
@@ -267,7 +200,6 @@ describe('createApp — security middleware', () => {
   });
 
   it('prompts/list returns the 4 Arguslog workflows over HTTP (no PAT required)', async () => {
-    delete process.env.CF_ORIGIN_TOKEN;
     const { server, url } = await listen();
     try {
       const res = await fetch(`${url}/mcp`, {
@@ -300,7 +232,6 @@ describe('createApp — security middleware', () => {
   });
 
   it('prompts/get renders a workflow body over HTTP', async () => {
-    delete process.env.CF_ORIGIN_TOKEN;
     const { server, url } = await listen();
     try {
       const res = await fetch(`${url}/mcp`, {

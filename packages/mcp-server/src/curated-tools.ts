@@ -211,7 +211,7 @@ SDK config goes here). No follow-up call needed; \`list_dsns\` returns metadata 
 Method: POST /api/v1/orgs/{orgId}/projects
 
 Required: \`orgId\`, \`body.name\` (2-100 chars), \`body.platform\` (one of: javascript, react,
-vue, angular, nextjs, react-native, node, java-spring, python).
+angular, vue, nextjs, web3, react-native, node, java-spring, java-micronaut, python).
 
 Optional Git link: \`body.gitProvider\` (\`"github"\` or \`"gitlab"\`) + \`body.gitRepo\`
 (canonical \`owner/repo\` for GitHub, or \`group/project\` / \`group/sub/project\` for GitLab).

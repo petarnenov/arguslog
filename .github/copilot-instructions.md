@@ -7,7 +7,7 @@ The repo is a polyglot monorepo: TypeScript workspaces via pnpm + Turbo, Java se
 ```bash
 pnpm install
 make doctor                  # checks Docker, kind, kubectl, helm, JDK 25 (Corretto), Node >=22, pnpm, mprocs, jq
-make                         # full local stack: dependencies in kind (infra/kind), then api + ingest + worker + web via mprocs
+make                         # full local stack: dependencies in kind (infra/kind), then api + ingest + worker + web + landing + mcp via mprocs
 
 make build                   # Gradle build + Turbo build
 pnpm lint                    # ESLint across TS workspaces
@@ -42,14 +42,14 @@ ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests org.arguslog.ap
 
 ## High-level architecture
 
-- `services/*` are Micronaut 5 applications on Java 25 (Amazon Corretto). `java-sdk` keeps Java 21 bytecode and its Spring Boot integration.
-- Local dependencies run in a kind cluster (`make up`); deployment is the Helm chart `infra/helm/arguslog` (`images.yml` publishes the images, `helm-deploy.yml` deploys manually).
+- `services/*` are Micronaut 5 applications on Java 25 (Amazon Corretto). The published `java-sdk` artifacts are compiled for Java 25 too and include Spring Boot and Micronaut integrations.
+- Local dependencies run in a kind cluster (`make up`), installed from the Helm chart `infra/helm/arguslog`.
 - `services/ingest` is the public event intake. It authenticates DSNs, applies quota/rate-limit checks, and writes accepted events to Redis Streams.
 - `services/worker` is the async pipeline. It consumes Redis Streams, scrubs and fingerprints events, persists issues/events into Postgres/Timescale, symbolicates via source maps from R2/S3-compatible storage, dispatches alerts, and runs retention/tier-expiry jobs.
 - `services/api` owns the authenticated REST/admin surface: orgs, projects, issues, PATs, DSNs, releases, alert rules/destinations, Slack integration, admin, and tier lookups. It is also the **only** service that owns Flyway migrations and the committed `services/api/openapi.json`.
 - `packages/mcp-server` is generated from the API contract: `scripts/generate-tools.mjs` reads `services/api/openapi.json` and emits `src/generated/openapi-tools.ts`, so REST changes usually require MCP catalog regeneration too.
 - `apps/web` is the authenticated dashboard. Route components live in `src/pages`, request wrappers in `src/api/*.ts`, and shared TanStack Query keys/hooks in `src/api/queries.ts`.
-- `apps/landing` is a separate Vite/Mantine marketing/catalog SPA, not a shell around `apps/web`.
+- `apps/landing` is a separate Vite/Mantine landing and SDK catalog SPA, not a shell around `apps/web`. It is not an officially supported site.
 - SDKs are first-class products in this repo: `packages/sdk-*`, `java-sdk`, `python-sdk`, and `cli`. Wire-format changes can affect ingest, MCP prompts, CLI upload flows, and cross-SDK parity.
 
 ## Key conventions

@@ -14,13 +14,13 @@ once against the target database. Running it again is a no-op.
 
 ```bash
 # Hot path (events POST). Defaults to 500 RPS for 1 minute.
-ARGUSLOG_INGEST_URL=https://ingest.staging.example.com \
+ARGUSLOG_INGEST_URL=http://localhost:8080 \
 ARGUSLOG_PROJECT_ID=101 \
 ARGUSLOG_DSN=k6_bench_pk_01HXYZK6BENCHPUBLIC0001 \
 k6 run infra/k6/ingest-hot-path.js
 
 # Dashboard reads.
-ARGUSLOG_API_URL=https://api.staging.example.com \
+ARGUSLOG_API_URL=http://localhost:8081 \
 k6 run infra/k6/dashboard-read.js
 ```
 
@@ -44,6 +44,7 @@ touches the ingest hot path or the api request pipeline and update if a regressi
   the row in `project_keys`.
 - **All requests 429.** Bucket4j burst limit kicked in (60 events / 10s default); lower
   `RATE` or set `RATE=10` to stay under the burst.
-- **Sustained 5xx.** Likely a real regression — pull the logs (`kubectl logs
-deployment/arguslog-ingest --namespace arguslog`, same for `arguslog-api`) and
-  bisect.
+- **Sustained 5xx.** Likely a real regression — pull the logs and bisect:
+  - With `make dev`, read the `ingest` or `api` panel in mprocs.
+  - With the kind installation, run `export KUBECONFIG="$PWD/infra/kind/.kubeconfig"` from the
+    repository root, then `kubectl logs deployment/arguslog-ingest` (same for `arguslog-api`).

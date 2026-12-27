@@ -8,9 +8,8 @@ import org.arguslog.billing.PlanTier;
 /**
  * Read-side port for the OSS-era tier model. Replaces the old per-org and per-user billing
  * repositories with a single port focused on "what tier does this principal currently hold + when
- * does any grant expire". The hosted instance still has the concept of admin-granted upgrades — V30
- * renamed the {@code bonus_*} columns into {@code tier_*}, and elevation is permanent unless {@code
- * tier_expires_at} is set.
+ * does any grant expire". Admin-granted upgrades still exist — V30 renamed the {@code bonus_*}
+ * columns into {@code tier_*}, and elevation is permanent unless {@code tier_expires_at} is set.
  *
  * <p>Quota checks (project / member / org cap, retention floor) come straight off the returned
  * {@link PlanTier}. Anything related to billing intervals, renewal dates, or payment grace is gone

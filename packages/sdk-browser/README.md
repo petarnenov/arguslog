@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-browser.svg)](https://www.npmjs.com/package/@arguslog/sdk-browser)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-browser.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Browser SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Browser SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Captures unhandled exceptions, promise rejections, and manually-reported errors from any
 JavaScript app, then ships them to the Arguslog ingest endpoint where they're fingerprinted,
 stored, and surfaced on the dashboard.

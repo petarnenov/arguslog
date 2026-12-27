@@ -17,11 +17,12 @@ documents win; where a document and the code disagree, the code is listed under 
 | `:services:api`                                           | authenticated REST/admin surface; the only owner of Flyway migrations and `services/api/openapi.json` (port 8081) |
 | `:services:worker`                                        | Redis Streams consumer: scrub, fingerprint, persist, symbolicate, alert, retention and tier expiry (port 8082)    |
 | `:java-sdk`                                               | published Java SDK (Maven Central)                                                                                |
+| `:java-sdk:micronaut`                                     | published Micronaut SDK (Maven Central)                                                                           |
 | `:lib:crypto-aes-gcm`, `:lib:plan-tier`, `:lib:r2-config` | shared Java libraries                                                                                             |
 | `:lib:service-operations`                                 | shared service beans: self-monitoring, readiness scope and actuator response format                               |
 
-- The three services are Micronaut applications on Java 25. `java-sdk` keeps Java 21 bytecode and its Spring Boot
-  integration.
+- The three services are Micronaut applications on Java 25. The published `java-sdk` artifacts are compiled for Java 25
+  too; `java-sdk` has the Spring Boot integration and `java-sdk/micronaut` the Micronaut one.
 - `services/keycloak` is a Docker image (theme, identity-provider patcher), not a Gradle project; the realm is
   `infra/helm/arguslog/files/realm.json`, mounted by the chart.
 - TypeScript workspaces (`pnpm-workspace.yaml`):
@@ -29,7 +30,7 @@ documents win; where a document and the code disagree, the code is listed under 
 | Package                       | Directory                | Role                                                                                 |
 | ----------------------------- | ------------------------ | ------------------------------------------------------------------------------------ |
 | `@arguslog/web`               | `apps/web`               | authenticated dashboard SPA (React, Mantine, TanStack Query)                         |
-| `@arguslog/landing`           | `apps/landing`           | separate marketing SPA (Vite, Mantine)                                               |
+| `@arguslog/landing`           | `apps/landing`           | separate landing page SPA (Vite, Mantine), local only                                |
 | `@arguslog/browser-extension` | `apps/browser-extension` | MV3 browser extension (WXT)                                                          |
 | `@arguslog/sdk-*`             | `packages/sdk-*`         | published SDKs: core, browser, node, react, react-native, nextjs, vue, angular, web3 |
 | `@arguslog/mcp-server`        | `packages/mcp-server`    | MCP server; tool catalog generated from `services/api/openapi.json`                  |
@@ -55,15 +56,15 @@ documents win; where a document and the code disagree, the code is listed under 
 | JDK                                          | 25 (Amazon Corretto)                                     | `gradle/libs.versions.toml`                         |
 | Gradle                                       | 9.8.2, wrapper `./gradlew`                               | `gradle/wrapper/gradle-wrapper.properties`          |
 | Micronaut platform / Gradle plugin           | 5.2.11 / 5.1.0                                           | `gradle/libs.versions.toml`                         |
-| Spring Boot (`java-sdk` integration only)    | 3.4.1                                                    | `gradle/libs.versions.toml`                         |
+| Spring Boot (`java-sdk` integration only)    | 3.5.16                                                   | `gradle/libs.versions.toml`                         |
 | Flyway / Lettuce / Testcontainers (services) | 12.11.0 / 7.6.0 / 2.0.5 (the catalog pins Flyway 11.1.0) | Micronaut platform BOM, `gradle/libs.versions.toml` |
 | Mockito / Pact                               | 5.15.2 / 4.6.16                                          | `gradle/libs.versions.toml`                         |
 | Spotless                                     | 8.12.0 (google-java-format 1.35.0, ktlint 1.5.0)         | `build.gradle.kts`                                  |
 | Python tooling                               | uv, pytest, ruff                                         | `python-sdk/pyproject.toml`, `Makefile`             |
 
 - Services compile with `-parameters -Xlint:all,-processing -Werror`
-  (`buildSrc/src/main/kotlin/arguslog.micronaut-service.gradle.kts`); `java-sdk` compiles without `-Werror`, to
-  release 21.
+  (`buildSrc/src/main/kotlin/arguslog.micronaut-service.gradle.kts`); `java-sdk` compiles without `-Werror`;
+  `java-sdk/micronaut` compiles with `-Xlint:all,-processing -Werror`.
 - Vite resolves workspace SDKs from their built outputs: run `make build-sdks` once in a fresh worktree.
 
 ## Commands
@@ -143,31 +144,28 @@ A gate result is reused while the fingerprint is unchanged.
   `pacts/*`.
 - No secrets, tokens, DSNs with secrets or customer event data in code, tests, fixtures or logs.
 
-## Runtime and deployment
+## Runtime
 
-- Helm and kind are the only deployment and local infrastructure. The chart is `infra/helm/arguslog`: `values.yaml`
-  holds the production defaults (external PostgreSQL, Redis, Keycloak database and object storage, existing Secrets),
-  `values-dev.yaml` the kind values.
+- Helm and kind are the only local infrastructure. The chart `infra/helm/arguslog` serves the local cluster and
+  self-hosting: `values.yaml` holds the defaults (external PostgreSQL, Redis, Keycloak database and object storage,
+  existing Secrets), `values-dev.yaml` the kind values.
 - api, ingest and worker expose Micronaut management health on `/actuator/health/readiness`. Java images build on
   `amazoncorretto:25-al2023-jdk` and run on `amazoncorretto:25-al2023-headless`; web is served by Caddy.
 - Local infrastructure is the kind cluster `arguslog` (`make up`, scripts in `infra/kind/`, kubeconfig
   `infra/kind/.kubeconfig`): PostgreSQL with Timescale, Redis, object storage, MailHog and Keycloak. One service runs
   with `./gradlew :services:<name>:run`, or `make api` and `make worker` with the host environment.
-- `images.yml` publishes the images on a push to `main` or a `v*` tag. `helm-deploy.yml` deploys manually
-  (`workflow_dispatch`, inputs `environment`, `image-tag`, `namespace`). Deploys belong to the user, never to the loop.
-- Flyway runs when api starts, so an api deploy is also a schema deploy; expand first and contract in a later release.
+- Flyway runs when api starts, so an api start is also a schema change; expand first and contract in a later release.
 - Self-hosting is supported: a new environment variable needs a default and an entry in `SELF_HOSTING.md`, and chart,
   kind script and Dockerfile changes are checked by `self-host-smoke.yml`.
 - SDKs, CLI, MCP server, Java SDK and Python SDK release on tags (`release-*.yml`); `scripts/verify-tag-version.mjs`
   compares tag and manifest. Releases and tags belong to the user.
-- CI (`pr.yml`) runs for Pull Requests and pushes on `main` only and ignores documentation changes, so a Pull Request to
-  `dev` relies on the local gates above.
+- CI (`pr.yml`) runs for Pull Requests and pushes on `main` only and ignores documentation changes, which
+  rely on the local gates above.
 
 ## Branches, commits and tracker
 
-- `CONTRIBUTING.md`: Pull Requests target `dev`; the maintainer fast-forwards `dev` into `main` (staging). Start changes
-  from the latest `origin/dev`. TODO(target): recent history merges `feat/*` directly into `main`; ask the user for the
-  base when `origin/dev` is behind `origin/main`.
+- `CONTRIBUTING.md`: `main` is the integration branch and Pull Requests target it. Start changes from the latest
+  `origin/main`.
 - Conventional Commits, usually with a project scope (`feat(landing): ...`, `fix(e2e): ...`). No ticket key, no commitlint.
 - Husky runs `make preflight` on push. The loop never uses `--no-verify`.
 - Pull Requests use `.github/pull_request_template.md` and the checklist in `CONTRIBUTING.md`.
@@ -175,15 +173,14 @@ A gate result is reused while the fingerprint is unchanged.
 
 ## Known contradictions
 
-- `CONTRIBUTING.md` says CI runs on every Pull Request; `pr.yml` covers only `main`.
+- `CONTRIBUTING.md` says CI runs on every Pull Request; `pr.yml` skips documentation-only changes.
 - `CONTRIBUTING.md` omits `ARGUSLOG_OPENAPI_WRITE=true` from the OpenAPI regeneration command; without it nothing is
   written.
 - `CONTRIBUTING.md` says no global stores; `apps/web/src/auth/useAuthStore.ts` uses Zustand for the auth session.
 
 ## Unknowns to preserve
 
-- TODO(target): the production database role, and so whether row-level security is effective there.
-- TODO(target): live cluster settings, GitHub environment values (`KUBECONFIG`, `HELM_VALUES`) and branch protection.
+- TODO(target): branch protection.
 - TODO(target): how `packages/*` and `cli` reach the public SDK mirror (`pnpm-public-mirror.yaml`).
 
 Do not invent commands, versions, environments, dates or readiness claims for these; record `TODO(target)` where a

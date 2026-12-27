@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 #
 # Build + runtime image for the @arguslog/mcp-server HTTP service. Hosts the MCP Streamable
-# HTTP endpoint at /mcp (mcp.arguslog.org for the public instance) so users don't need to install
+# HTTP endpoint at /mcp so users don't need to install
 # the npm package locally — they just point their MCP client at the URL with their PAT in the
 # Authorization header.
 #
@@ -58,8 +58,8 @@ RUN pnpm install --prod --frozen-lockfile --filter @arguslog/mcp-server... && \
     pnpm store prune
 
 ENV NODE_ENV=production
-ENV PORT=8080
-EXPOSE 8080
+ENV PORT=8090
+EXPOSE 8090
 # The image's "node" user; numeric so that Kubernetes runAsNonRoot can verify it.
 USER 1000
 

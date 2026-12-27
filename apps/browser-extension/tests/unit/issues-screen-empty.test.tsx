@@ -55,7 +55,7 @@ describe('IssuesScreen — empty state CTA', () => {
     // the bare EmptyState with no path forward; the CTA closes that dead end.
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://mcp.arguslog.org/mcp',
+        endpoint: 'http://localhost:8090/mcp',
         persistenceMode: 'persistent',
         debug: false,
         theme: 'system',
@@ -78,7 +78,7 @@ describe('IssuesScreen — empty state CTA', () => {
   it('surfaces an inline error banner when the issues query rejects', async () => {
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://mcp.arguslog.org/mcp',
+        endpoint: 'http://localhost:8090/mcp',
         persistenceMode: 'persistent',
         debug: false,
         theme: 'system',
@@ -100,7 +100,7 @@ describe('IssuesScreen — empty state CTA', () => {
   it('does NOT show the error banner on the happy path', async () => {
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://mcp.arguslog.org/mcp',
+        endpoint: 'http://localhost:8090/mcp',
         persistenceMode: 'persistent',
         debug: false,
         theme: 'system',

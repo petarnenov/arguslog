@@ -54,7 +54,7 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   // Two named projects so a test can opt into either origin via `test.use({ baseURL: …})`
-  // — used by landing specs that need to hit the public site, not the dashboard.
+  // — used by landing specs that need to hit the landing page, not the dashboard.
   projects: [
     {
       name: 'dashboard',

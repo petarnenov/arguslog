@@ -85,7 +85,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Build & test
-        run: ./gradlew :java-sdk:build --stacktrace -Pversion=${{ steps.tag.outputs.version }}
+        run: ./gradlew :java-sdk:build :java-sdk:micronaut:build --stacktrace -Pversion=${{ steps.tag.outputs.version }}
 
       - name: Publish
         env:
@@ -96,7 +96,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
              [ "${{ github.event.inputs.dry-run }}" = "true" ]; then
-            ./gradlew :java-sdk:publishToMavenLocal -Pversion=${{ steps.tag.outputs.version }}
+            ./gradlew :java-sdk:publishToMavenLocal :java-sdk:micronaut:publishToMavenLocal -Pversion=${{ steps.tag.outputs.version }}
           else
-            ./gradlew :java-sdk:publishToMavenCentral -Pversion=${{ steps.tag.outputs.version }}
+            ./gradlew :java-sdk:publishToMavenCentral :java-sdk:micronaut:publishToMavenCentral -Pversion=${{ steps.tag.outputs.version }}
           fi

@@ -860,13 +860,30 @@ process.on('unhandledRejection', (err) => captureException(err));`,
   {
     slug: 'java-spring',
     pkg: 'org.arguslog:java-sdk',
-    version: '2.0.0',
+    version: '3.0.0',
     installCmd:
-      'add to build.gradle (implementation "org.arguslog:java-sdk:2.0.0") or pom.xml dependency block',
+      'add to build.gradle (implementation "org.arguslog:java-sdk:3.0.0") or pom.xml dependency block',
     detect: 'build.gradle / build.gradle.kts / pom.xml with Spring Boot starter',
     entryFile: 'src/main/resources/application.yml (arguslog.dsn property)',
     lang: 'yaml',
     initSnippet: `# src/main/resources/application.yml — Spring Boot autoconfig picks this up at startup.
+arguslog:
+  dsn: "<DSN>"
+  environment: production
+  release: \${GIT_SHA:dev}`,
+    wrapSnippet: null,
+  },
+  {
+    slug: 'java-micronaut',
+    pkg: 'org.arguslog:java-sdk-micronaut',
+    version: '3.0.0',
+    installCmd:
+      'add to build.gradle (implementation "org.arguslog:java-sdk-micronaut:3.0.0") or pom.xml dependency block',
+    detect: 'build.gradle / build.gradle.kts / pom.xml with io.micronaut dependencies',
+    entryFile: 'src/main/resources/application.yml (arguslog.dsn property)',
+    lang: 'yaml',
+    initSnippet: `# build.gradle.kts (Java 25): implementation("org.arguslog:java-sdk-micronaut:3.0.0")
+# src/main/resources/application.yml — no code needed, unhandled exceptions are captured.
 arguslog:
   dsn: "<DSN>"
   environment: production
@@ -935,8 +952,10 @@ export interface SnippetContext {
   dsn: string | null;
   /** Personal Access Token plaintext, visible exactly once after creation. Null until minted. */
   pat: string | null;
-  /** API base URL the consumer should hit. Self-hosted setups override the default. */
+  /** Base URL of the API that the MCP server and the CLI call. */
   apiUrl: string;
+  /** Origin of the dashboard that renders the snippets. */
+  dashboardUrl: string;
 }
 
 /**
@@ -980,6 +999,8 @@ function dissectDsn(dsn: string | null): {
 
 const DSN_PLACEHOLDER = '<GENERATE_DSN_FIRST>';
 const PAT_PLACEHOLDER = '<GENERATE_PAT_FIRST>';
+const LOCAL_MCP_URL = 'http://localhost:8090/mcp';
+const LOCAL_MCP_HEALTH_URL = 'http://localhost:8090/healthz';
 
 function v(value: string | null, placeholder: string): string {
   return value ?? placeholder;
@@ -1011,7 +1032,7 @@ Read these files at the repo root (whichever exist) and decide which SDK applies
 
 - \`package.json\` — inspect \`dependencies\` + \`devDependencies\`.
 - \`pyproject.toml\` / \`requirements.txt\` / \`setup.py\` — Python project.
-- \`build.gradle\` / \`build.gradle.kts\` / \`pom.xml\` — JVM project (Spring Boot if you see spring-boot-starter).
+- \`build.gradle\` / \`build.gradle.kts\` / \`pom.xml\` — JVM project (Spring Boot if you see spring-boot-starter; Micronaut if you see io.micronaut).
 
 If the repo is a monorepo (workspaces / pnpm-workspace.yaml / turbo.json), apply the detection per workspace and pick the right SDK for each.`;
 }
@@ -1080,25 +1101,34 @@ function mcpHygieneReminder(path: string): string {
 > instead — same effect, no diff for teammates to review.`;
 }
 
-function agentMcpInstructions(
-  agent: AgentTarget,
-  pat: string,
-  isSelfHosted: boolean,
-  apiUrl: string,
-): string {
+function mcpServerPrerequisite(apiUrl: string): string {
+  return `## Step 3 — register the Arguslog MCP server
+
+The MCP server must be listening on \`${LOCAL_MCP_URL}\` before you register it. Check with \`curl -fsS ${LOCAL_MCP_HEALTH_URL}\`. If nothing answers, ask the user to start it in one of these ways:
+
+- **Local development** — \`make dev\` in the Arguslog repository starts it in the \`mcp\` panel, connected to the local API.
+- **On its own** — from the root of the Arguslog repository:
+
+\`\`\`bash
+pnpm --filter '@arguslog/mcp-server...' build
+PORT=8090 ARGUSLOG_API_URL='${apiUrl}' node packages/mcp-server/dist/http.js
+\`\`\`
+
+- **Kind self-host installation** — forward port 8090 of the \`arguslog-mcp\` service, as described in \`SELF_HOSTING.md\`.
+
+The server sends every request to the API in its own \`ARGUSLOG_API_URL\` environment variable (default \`http://localhost:8081\`). When you start the server on your own machine, it must be \`${apiUrl}\` for this project. Set it on the MCP server process, not in the client configuration. The kind installation already sets it to the in-cluster API address; leave it as is.`;
+}
+
+function agentMcpInstructions(agent: AgentTarget, pat: string, apiUrl: string): string {
   const target = AGENT_MCP_TARGETS[agent];
-  const envBlock = isSelfHosted ? `,\n        "ARGUSLOG_API_URL": "${apiUrl}"` : '';
-  const httpUrl = isSelfHosted
-    ? '<self-hosted MCP URL — run `npx @arguslog/mcp-server@^2.3.1` locally and point this at it>'
-    : 'https://mcp.arguslog.org/mcp';
 
   if (agent === 'claude-code') {
-    return `## Step 3 — register the Arguslog MCP server
+    return `${mcpServerPrerequisite(apiUrl)}
 
 **Preferred (Claude Code CLI)** — run from the project root:
 
 \`\`\`bash
-claude mcp add arguslog ${httpUrl} \\
+claude mcp add arguslog ${LOCAL_MCP_URL} \\
   --transport http \\
   --header "Authorization: Bearer ${pat}"
 \`\`\`
@@ -1112,9 +1142,9 @@ ${mcpHygieneReminder('.mcp.json')}
   "mcpServers": {
     "arguslog": {
       "type": "http",
-      "url": "${httpUrl}",
+      "url": "${LOCAL_MCP_URL}",
       "headers": {
-        "Authorization": "Bearer ${pat}"${envBlock}
+        "Authorization": "Bearer ${pat}"
       }
     }
   }
@@ -1125,7 +1155,7 @@ ${mcpHygieneReminder('.mcp.json')}
   }
 
   if (agent === 'cursor') {
-    return `## Step 3 — register the Arguslog MCP server
+    return `${mcpServerPrerequisite(apiUrl)}
 
 Write \`${target.configPath}\` (create the file if missing):
 
@@ -1135,9 +1165,9 @@ ${mcpHygieneReminder('.cursor/mcp.json')}
 {
   "mcpServers": {
     "arguslog": {
-      "url": "${httpUrl}",
+      "url": "${LOCAL_MCP_URL}",
       "headers": {
-        "Authorization": "Bearer ${pat}"${envBlock}
+        "Authorization": "Bearer ${pat}"
       }
     }
   }
@@ -1150,8 +1180,7 @@ Restart Cursor (or click "Reload MCP" in Settings → MCP) so the server is pick
   }
 
   if (agent === 'codex') {
-    const apiUrlHeader = isSelfHosted ? `, "X-Arguslog-API-URL" = "${apiUrl}"` : '';
-    return `## Step 3 — register the Arguslog MCP server
+    return `${mcpServerPrerequisite(apiUrl)}
 
 Codex stores MCP configuration in **TOML**, not JSON. Append the following block to \`${target.configPath}\` (create the file and the \`.codex/\` directory if missing — Codex auto-creates them on first run):
 
@@ -1159,8 +1188,8 @@ ${mcpHygieneReminder('.codex/config.toml')}
 
 \`\`\`toml
 [mcp_servers.arguslog]
-url = "${httpUrl}"
-http_headers = { "Authorization" = "Bearer ${pat}"${apiUrlHeader} }
+url = "${LOCAL_MCP_URL}"
+http_headers = { "Authorization" = "Bearer ${pat}" }
 enabled = true
 startup_timeout_sec = 10
 tool_timeout_sec = 60
@@ -1172,7 +1201,7 @@ Restart Codex (or run \`codex mcp list\`) so the new server is registered.
   }
 
   if (agent === 'copilot') {
-    return `## Step 3 — register the Arguslog MCP server
+    return `${mcpServerPrerequisite(apiUrl)}
 
 GitHub Copilot has two surfaces that each read a different MCP config file. Write **both** so the install works whether the user is in VS Code (Copilot Chat extension) or running the \`gh copilot\` CLI:
 
@@ -1185,9 +1214,9 @@ ${mcpHygieneReminder('.vscode/mcp.json')}
   "servers": {
     "arguslog": {
       "type": "http",
-      "url": "${httpUrl}",
+      "url": "${LOCAL_MCP_URL}",
       "headers": {
-        "Authorization": "Bearer ${pat}"${envBlock}
+        "Authorization": "Bearer ${pat}"
       }
     }
   }
@@ -1203,9 +1232,9 @@ ${mcpHygieneReminder('.mcp.json')}
   "mcpServers": {
     "arguslog": {
       "type": "http",
-      "url": "${httpUrl}",
+      "url": "${LOCAL_MCP_URL}",
       "headers": {
-        "Authorization": "Bearer ${pat}"${envBlock}
+        "Authorization": "Bearer ${pat}"
       }
     }
   }
@@ -1218,7 +1247,7 @@ Reload the VS Code window (Chat) and/or re-run \`gh copilot\` (CLI) so the new s
   }
 
   if (agent === 'windsurf') {
-    return `## Step 3 — register the Arguslog MCP server
+    return `${mcpServerPrerequisite(apiUrl)}
 
 Write \`${target.configPath}\` (create the file and parent directories if missing). **Windsurf uses \`serverUrl\` (not \`url\`)** for HTTP-transport MCP servers:
 
@@ -1229,9 +1258,9 @@ Write \`${target.configPath}\` (create the file and parent directories if missin
 {
   "mcpServers": {
     "arguslog": {
-      "serverUrl": "${httpUrl}",
+      "serverUrl": "${LOCAL_MCP_URL}",
       "headers": {
-        "Authorization": "Bearer ${pat}"${envBlock}
+        "Authorization": "Bearer ${pat}"
       }
     }
   }
@@ -1244,8 +1273,7 @@ Reload Windsurf (or click "Refresh" in the MCP plugin panel) so the new server i
   }
 
   // continue — YAML in .continue/mcpServers/<name>.yaml (1.0+ schema)
-  const apiUrlHeader = isSelfHosted ? `\n    X-Arguslog-API-URL: "${apiUrl}"` : '';
-  return `## Step 3 — register the Arguslog MCP server
+  return `${mcpServerPrerequisite(apiUrl)}
 
 Continue 1.0+ reads each MCP server from its own YAML file under \`.continue/mcpServers/\` in the workspace root (the legacy \`experimental.modelContextProtocolServers\` array in \`~/.continue/config.json\` is deprecated).
 
@@ -1256,10 +1284,10 @@ ${mcpHygieneReminder('.continue/mcpServers/')}
 \`\`\`yaml
 name: arguslog
 type: streamable-http
-url: ${httpUrl}
+url: ${LOCAL_MCP_URL}
 requestOptions:
   headers:
-    Authorization: "Bearer ${pat}"${apiUrlHeader}
+    Authorization: "Bearer ${pat}"
 \`\`\`
 
 Reload Continue (Command Palette → "Continue: Reload providers") so the new server is picked up.
@@ -1267,12 +1295,12 @@ Reload Continue (Command Palette → "Continue: Reload providers") so the new se
 > ${target.note}`;
 }
 
-function agentVerifyStep(): string {
+function agentVerifyStep(dashboardUrl: string): string {
   return `## Step 4 — verify
 
 1. Run the project's normal build/test command (\`npm run build\`, \`pnpm test\`, \`pytest -q\`, \`./gradlew build\` — pick what fits, skip if no obvious command exists).
 2. Call the MCP server: invoke the \`list_projects\` Arguslog tool. A successful response means the PAT and MCP wiring work end-to-end. If MCP isn't available in this session yet, note that the user needs to reload their editor / agent for the new config to take effect — this is expected, not a failure.
-3. Trigger a synthetic error (throw + catch in JS, \`raise\` in Python) and confirm the event reaches the dashboard at https://app.arguslog.org. If you can't run the project from here, leave this as a quick verification step for the user.
+3. Trigger a synthetic error (throw + catch in JS, \`raise\` in Python) and confirm the event reaches the dashboard at ${dashboardUrl}. If you can't run the project from here, leave this as a quick verification step for the user.
 
 ## Step 5 — report
 
@@ -1283,7 +1311,7 @@ Summarise:
 - List the files you changed. If \`.git/\` exists in the repo root, \`git status --short\` is the most concise way; otherwise just enumerate the paths you edited. Don't fail the report if \`git status\` errors — fall back to the plain file list.`;
 }
 
-function agentCredentialsBlock(dsn: string, pat: string): string {
+function agentCredentialsBlock(dsn: string, pat: string, dashboardUrl: string): string {
   return `## Credentials (auto-provisioned by Arguslog)
 
 - **DSN** (for the SDK): \`${dsn}\` — already inlined in every SDK snippet above.
@@ -1321,21 +1349,20 @@ teammates), add the same paths to \`.git/info/exclude\` instead — same effect,
 
 If the user wants different credentials at any point:
 
-- **Via dashboard**: revoke the PAT at https://app.arguslog.org/me/tokens and the DSN on the project's Keys page. Then revisit the Connect page; a "Rotate" button mints new ones and refills every snippet.
+- **Via dashboard**: revoke the PAT at ${dashboardUrl}/me/tokens and the DSN on the project's Keys page. Then revisit the Connect page; a "Rotate" button mints new ones and refills every snippet.
 - **Via MCP** (after this install is done and the server is registered): the agent itself can call \`delete_me_tokens\` / \`revoke_dsn\` to invalidate the current pair, then \`create_me_tokens\` / \`create_dsn\` to mint replacements, and write the new values back into the config files touched above. End-to-end rotation without leaving the editor.`;
 }
 
 export function buildAgentPrompt(ctx: SnippetContext, agent: AgentTarget): string {
   const dsn = v(ctx.dsn, DSN_PLACEHOLDER);
   const pat = v(ctx.pat, PAT_PLACEHOLDER);
-  const isSelfHosted = ctx.apiUrl !== 'https://arguslog.org';
   return [
     agentRoleHeader(agent),
     agentDetectionInstructions(),
     agentSdkInstallTable(),
-    agentMcpInstructions(agent, pat, isSelfHosted, ctx.apiUrl),
-    agentVerifyStep(),
-    agentCredentialsBlock(dsn, pat),
+    agentMcpInstructions(agent, pat, ctx.apiUrl),
+    agentVerifyStep(ctx.dashboardUrl),
+    agentCredentialsBlock(dsn, pat, ctx.dashboardUrl),
   ].join('\n\n');
 }
 
@@ -1343,7 +1370,6 @@ export function buildSnippets(ctx: SnippetContext): ConnectSnippet[] {
   const dsn = v(ctx.dsn, DSN_PLACEHOLDER);
   const pat = v(ctx.pat, PAT_PLACEHOLDER);
   const apiUrl = ctx.apiUrl;
-  const isSelfHosted = apiUrl !== 'https://arguslog.org';
 
   return [
     // ─── Agent group ──────────────────────────────────────────────────────────
@@ -1568,7 +1594,7 @@ arguslog.init(
       client: 'Java / Spring Boot',
       language: 'java',
       description:
-        'Maven coordinate: org.arguslog:arguslog-java-sdk. Configure in application.yml; auto-config picks it up.',
+        'Maven coordinate: org.arguslog:java-sdk. Configure in application.yml; auto-config picks it up.',
       code: `# application.yml
 arguslog:
   dsn: ${dsn}
@@ -1590,7 +1616,8 @@ arguslog:
       "command": "npx",
       "args": ["-y", "@arguslog/mcp-server"],
       "env": {
-        "ARGUSLOG_PAT": "${pat}"${isSelfHosted ? `,\n        "ARGUSLOG_API_URL": "${apiUrl}"` : ''}
+        "ARGUSLOG_PAT": "${pat}",
+        "ARGUSLOG_API_URL": "${apiUrl}"
       }
     }
   }
@@ -1608,7 +1635,8 @@ arguslog:
       "command": "npx",
       "args": ["-y", "@arguslog/mcp-server"],
       "env": {
-        "ARGUSLOG_PAT": "${pat}"${isSelfHosted ? `,\n        "ARGUSLOG_API_URL": "${apiUrl}"` : ''}
+        "ARGUSLOG_PAT": "${pat}",
+        "ARGUSLOG_API_URL": "${apiUrl}"
       }
     }
   }
@@ -1622,7 +1650,8 @@ arguslog:
       description:
         'CLI add command. Re-running with the same name updates the existing entry instead of duplicating.',
       code: `claude mcp add arguslog \\
-  --env ARGUSLOG_PAT='${pat}' ${isSelfHosted ? `\\\n  --env ARGUSLOG_API_URL='${apiUrl}' ` : ''}\\
+  --env ARGUSLOG_PAT='${pat}' \\
+  --env ARGUSLOG_API_URL='${apiUrl}' \\
   -- npx -y @arguslog/mcp-server`,
     },
     {
@@ -1640,7 +1669,8 @@ arguslog:
         "command": "npx",
         "args": ["-y", "@arguslog/mcp-server"],
         "env": {
-          "ARGUSLOG_PAT": "${pat}"${isSelfHosted ? `,\n          "ARGUSLOG_API_URL": "${apiUrl}"` : ''}
+          "ARGUSLOG_PAT": "${pat}",
+          "ARGUSLOG_API_URL": "${apiUrl}"
         }
       }
     ]
@@ -1659,15 +1689,19 @@ arguslog:
       code: `# Install (Node 18+)
 npm install -g @arguslog/cli
 
-# Authenticate (writes to ~/.arguslog/config.json)
-export ARGUSLOG_PAT='${pat}'${isSelfHosted ? `\nexport ARGUSLOG_API_URL='${apiUrl}'` : ''}
+# Authenticate (the CLI reads these environment variables)
+export ARGUSLOG_TOKEN='${pat}'
+export ARGUSLOG_API_URL='${apiUrl}'
 
 # Verify and use
 arguslog version
 arguslog ping --project ${(() => dissectDsn(ctx.dsn).projectId)()}
 arguslog releases new "v1.4.2" --project <projectId>
-arguslog sourcemaps upload dist/assets/*.js.map \\
-  --project <projectId> --release "v1.4.2" --path /assets`,
+
+# <releaseId> is the numeric id from the list
+arguslog releases list --project <projectId>
+arguslog sourcemaps upload dist/assets/<file>.js.map \\
+  --project <projectId> --release <releaseId> --name <originalPath>`,
     },
     {
       id: 'curl-test',

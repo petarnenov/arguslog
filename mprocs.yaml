@@ -23,10 +23,13 @@ procs:
     autostart: true
 
   landing:
-    # Public marketing site on :5174 (Vite auto-picks because :5173 is taken by web).
-    # Required by the e2e landing/* specs and by manual smoke-tests of the marketing
-    # surface against a local stack — not strictly needed for the dashboard flow.
+    # Landing page on :5174 (fixed in apps/landing/vite.config.ts). Required by the
+    # e2e landing/* specs, not needed for the dashboard flow.
     shell: 'pnpm --filter @arguslog/landing dev'
+    autostart: true
+
+  mcp:
+    shell: 'pnpm --filter @arguslog/mcp-server build && PORT=8090 ARGUSLOG_API_URL=http://localhost:8081 node packages/mcp-server/dist/http.js'
     autostart: true
 
   infra-logs:

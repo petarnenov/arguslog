@@ -21,6 +21,7 @@ include(
     ":services:worker",
     ":services:api",
     ":java-sdk",
+    ":java-sdk:micronaut",
     ":lib:crypto-aes-gcm",
     ":lib:plan-tier",
     ":lib:r2-config",

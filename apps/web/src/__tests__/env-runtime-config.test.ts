@@ -78,7 +78,7 @@ describe('env runtime-config resolution', () => {
     }
 
     it('throws at module load when served from a non-dev host without overrides', async () => {
-      stubLocation('app.arguslog.org');
+      stubLocation('app.example.com');
       window.__ARGUSLOG_CONFIG__ = {};
       // The error fires inside zod's .default() when it evaluates the missing field.
       // Importing env.ts is what triggers the parse — wrap in a rejecting expect.
@@ -86,16 +86,16 @@ describe('env runtime-config resolution', () => {
     });
 
     it('does not throw when the runtime config supplies all required URLs on a public host', async () => {
-      stubLocation('app.arguslog.org');
+      stubLocation('app.example.com');
       window.__ARGUSLOG_CONFIG__ = {
-        apiBaseUrl: 'https://api.arguslog.org',
-        ingestBaseUrl: 'https://ingest.arguslog.org',
-        keycloakUrl: 'https://auth.arguslog.org',
+        apiBaseUrl: 'https://api.example.com',
+        ingestBaseUrl: 'https://ingest.example.com',
+        keycloakUrl: 'https://auth.example.com',
       };
       const { env } = await import('../env');
-      expect(env.VITE_API_BASE_URL).toBe('https://api.arguslog.org');
-      expect(env.VITE_INGEST_BASE_URL).toBe('https://ingest.arguslog.org');
-      expect(env.VITE_KEYCLOAK_URL).toBe('https://auth.arguslog.org');
+      expect(env.VITE_API_BASE_URL).toBe('https://api.example.com');
+      expect(env.VITE_INGEST_BASE_URL).toBe('https://ingest.example.com');
+      expect(env.VITE_KEYCLOAK_URL).toBe('https://auth.example.com');
     });
 
     it('still allows LAN IPs as dev hosts (cross-device dev)', async () => {

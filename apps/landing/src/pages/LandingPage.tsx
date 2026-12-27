@@ -54,6 +54,7 @@ const PLATFORM_README_PATH: Record<string, string> = {
   vue: 'packages/sdk-vue/README.md',
   web3: 'packages/sdk-web3/README.md',
   'java-spring': 'java-sdk/README.md',
+  'java-micronaut': 'java-sdk/README.md',
   python: 'python-sdk/README.md',
 };
 
@@ -98,7 +99,7 @@ const AGENT_INSTALL_LIST = [
  * "Install in 3 seconds" pitch shown right under the hero. The dashboard auto-provisions
  * DSN + PAT on first Connect-page visit, and a single magic prompt covers SDK install,
  * init() wiring, and MCP server registration. This section turns that UX into landing
- * copy so visitors see the value before signing up.
+ * copy so visitors see the value before starting Arguslog.
  */
 function AgentInstallSection({ onboardingUrl }: { onboardingUrl: string }) {
   const { t } = useTranslation();
@@ -447,7 +448,10 @@ function McpSection() {
     "arguslog": {
       "command": "npx",
       "args": ["-y", "@arguslog/mcp-server"],
-      "env": { "ARGUSLOG_PAT": "arglog_pat_xxx" }
+      "env": {
+        "ARGUSLOG_PAT": "arglog_pat_xxx",
+        "ARGUSLOG_API_URL": "${env.VITE_API_BASE_URL}"
+      }
     }
   }
 }`;

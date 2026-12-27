@@ -38,7 +38,7 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 - **§K3.2 (P1)** Bind every data value as a query parameter; take sort columns and identifiers from an allowlist, never from the caller.
 - **§K3.3 (P1)** Only `services/api` owns the schema: forward-only `services/api/src/main/resources/db/migration/V<N>__<description>.sql` with the next free number. Never edit an applied migration. Expand first (additive, nullable or defaulted) and contract in a later release, because ingest and worker deploy separately.
 - **§K3.4 (P1)** A new tenant table gets a row-level security policy, and every tenant query in `services/api` runs in a transaction that pins `arguslog.org_id` (pattern: `JdbcIssueRepository`).
-- **§K3.5 (P2)** Check index and hypertable impact of new queries on event tables; long or destructive migrations are tested on a staging clone first (`CONTRIBUTING.md`).
+- **§K3.5 (P2)** Check index and hypertable impact of new queries on event tables; long or destructive migrations are tested on a local database with data first (`CONTRIBUTING.md`).
 
 ## §K4. Security, privacy and tenancy
 
@@ -68,7 +68,7 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 
 ## §K7. Java and Micronaut implementation
 
-- **§K7.1 (P1)** Use Java 25 (Amazon Corretto; the published `java-sdk` keeps Java 21 bytecode and its Spring Boot integration) and the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
+- **§K7.1 (P1)** Use Java 25 (Amazon Corretto), also for the published `java-sdk` artifacts, keep the `java-sdk` Spring Boot integration, and use the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
 - **§K7.2 (P1)** Services compile without warnings (`-Xlint:all,-processing -Werror`). Never relax the flag or suppress a warning globally.
 - **§K7.3 (P1)** Java and Kotlin build files pass `./gradlew spotlessCheck`; fix with `spotlessApply`, not by hand.
 - **§K7.4 (P1)** Never change a published version (SDK, CLI, MCP server) or create a release tag unless the task is that release. A `java-sdk` version bump also updates `R__platforms_catalog.sql`.
@@ -104,7 +104,7 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 
 ## §K12. Documentation
 
-- **§K12.1 (P2)** Update the document that owns the fact: `SELF_HOSTING.md` for configuration, `docs/operations/` for runbooks, `docs/sdks.md` for SDK behavior, the package README for its public API. The user decides on `CHANGELOG.md` entries.
+- **§K12.1 (P2)** Update the document that owns the fact: `SELF_HOSTING.md` for configuration, `docs/sdks.md` for SDK behavior, the package README for its public API. The user decides on `CHANGELOG.md` entries.
 - **§K12.2 (P2)** Plans in `docs/` record what was decided at that time; do not rewrite them to match new code.
 
 ## §K13. Design: Clean Code, SOLID and OOP

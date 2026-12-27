@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import { CURATED_TOOLS } from '../curated-tools.js';
@@ -24,4 +26,22 @@ describe('curated tools — openapi drift', () => {
       expect(openApiEndpoints).toContain(endpointKey);
     });
   }
+});
+
+describe('curated tools — platform catalog drift', () => {
+  it('create_project lists every platform of the catalog in catalog order', () => {
+    const catalogSql = readFileSync(
+      new URL(
+        '../../../../services/api/src/main/resources/db/migration/R__platforms_catalog.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const catalogSlugs = [...catalogSql.matchAll(/^ {2}\('([^']+)'/gm)].map((row) => row[1]);
+    const listed = /`body\.platform` \(one of: ([^)]+)\)/.exec(
+      CURATED_TOOLS.create_project!.description,
+    )?.[1];
+
+    expect(listed?.split(/,\s+/)).toEqual(catalogSlugs);
+  });
 });

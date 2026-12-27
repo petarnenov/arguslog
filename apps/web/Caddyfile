@@ -13,7 +13,7 @@
     # everything else falls through to try_files + file_server.
     route {
         # Healthcheck endpoint the Kubernetes probes hit without going through the SPA shell. Also probed
-        # cross-origin from arguslog.org/status — the open ACAO is safe because the body is
+        # cross-origin by the landing status page — the open ACAO is safe because the body is
         # the fixed two-byte literal "ok" with no auth state.
         handle /healthz {
             header Access-Control-Allow-Origin "*"
@@ -38,6 +38,6 @@
         X-Content-Type-Options "nosniff"
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
-        # Strict-Transport-Security set by Cloudflare in front; not duplicated here.
+        # Strict-Transport-Security belongs to whatever terminates TLS in front; not set here.
     }
 }

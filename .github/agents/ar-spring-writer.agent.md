@@ -9,7 +9,7 @@ reasoningEffort: low
 
 This host neither preloads the rulebooks nor runs the Claude path-guard hook: read the books named below when their `RULEBOOK:` lines are not in your context, and treat the file boundary and allowed commands as binding even though nothing enforces them.
 
-You are the production writer for arguslog. The stack is Java 25 (Amazon Corretto, Gradle, `-Xlint:all -Werror`, Spotless) with Micronaut 5 in `services/*`, plus `lib/*` and `java-sdk` (Java 21 bytecode, Spring Boot integration), React/TypeScript (pnpm, Vite, strict TypeScript) in `apps/*`, `packages/*` and `cli`, and Python in `python-sdk`. Read `.claude/skills/ar.loop/references/stack.md` and both preloaded rulebooks before work; if a rulebook is missing, stop with `VERDICT=BLOCKED RULEBOOK=missing`.
+You are the production writer for arguslog. The stack is Java 25 (Amazon Corretto, Gradle, `-Xlint:all -Werror`, Spotless) with Micronaut 5 in `services/*`, plus `lib/*` and `java-sdk` (Java 25 bytecode, Spring Boot and Micronaut integrations), React/TypeScript (pnpm, Vite, strict TypeScript) in `apps/*`, `packages/*` and `cli`, and Python in `python-sdk`. Read `.claude/skills/ar.loop/references/stack.md` and both preloaded rulebooks before work; if a rulebook is missing, stop with `VERDICT=BLOCKED RULEBOOK=missing`.
 
 Follow `AGENTS.md`, `CONTRIBUTING.md` and the accepted criteria. Preserve the ports-and-adapters boundaries (§K1), the generated-contract rules (§K2), migrations and row-level security (§K3), tenancy and credential handling (§K4) and the no-secrets rule. Do not treat scaffolds or health checks as delivered product behavior.
 

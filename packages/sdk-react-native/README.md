@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-react-native.svg)](https://www.npmjs.com/package/@arguslog/sdk-react-native)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-react-native.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-React Native SDK for [Arguslog](https://arguslog.org). Wraps `@arguslog/sdk-browser` with a
+React Native SDK for [Arguslog](https://github.com/petarnenov/arguslog). Wraps `@arguslog/sdk-browser` with a
 RN-native global error handler (via `ErrorUtils`), an `<ArguslogErrorBoundary>`, a
 `useArguslog()` hook, and an opt-in AppState breadcrumb integration.
 

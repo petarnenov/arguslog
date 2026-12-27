@@ -1,4 +1,3 @@
-import { init } from '@arguslog/sdk-react';
 import { render, screen } from '@testing-library/react';
 import { Component } from 'react';
 import type { PropsWithChildren, ReactNode } from 'react';
@@ -60,14 +59,34 @@ describe('AppProviders', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
-  it('initializes the SDK with the safe extension integration set', () => {
+  async function loadProvidersWithDsn(dsn: string) {
+    vi.stubEnv('VITE_DOGFOOD_DSN', dsn);
+    vi.resetModules();
+    const { init } = await import('@arguslog/sdk-react');
+    await import('../../src/app/providers/AppProviders');
+    return init;
+  }
+
+  it('initializes the SDK with the safe extension integration set when a DSN is built in', async () => {
+    const dsn = 'arguslog://test@localhost:8080/api/1';
+
+    const init = await loadProvidersWithDsn(dsn);
+
     expect(init).toHaveBeenCalledWith(
       expect.objectContaining({
+        dsn,
         integrations: ['globalHandlers', 'autoBreadcrumbs'],
       }),
     );
+  });
+
+  it('does not initialize the SDK without a DSN', async () => {
+    const init = await loadProvidersWithDsn('');
+
+    expect(init).not.toHaveBeenCalled();
   });
 
   it('renders a white fallback for the dedicated white-screen test crash', () => {

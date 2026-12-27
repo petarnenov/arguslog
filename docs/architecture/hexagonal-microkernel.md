@@ -5,14 +5,14 @@ This document defines where the Java services are going and in which order they 
 
 ## Decisions
 
-| Topic       | Decision                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Services    | `ingest`, `api` and `worker` stay separate and roll out independently.                                                     |
-| Layering    | Ports and adapters, packaged by feature.                                                                                   |
-| Microkernel | Plugins are chosen at build time: each is a Gradle module behind a common SPI. Helm values enable them.                    |
-| Framework   | Micronaut 5 on Amazon Corretto 25. `java-sdk` keeps Java 21 bytecode for its consumers.                                    |
-| Platform    | Kubernetes first. The Helm chart in `infra/helm/arguslog` is the only deployment path.                                     |
-| Data        | Production uses external Postgres/Timescale, Redis and object storage. The chart can bundle them for kind and development. |
+| Topic       | Decision                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| Services    | `ingest`, `api` and `worker` stay separate and roll out independently.                                           |
+| Layering    | Ports and adapters, packaged by feature.                                                                         |
+| Microkernel | Plugins are chosen at build time: each is a Gradle module behind a common SPI. Helm values enable them.          |
+| Framework   | Micronaut 5 on Amazon Corretto 25. `java-sdk` is compiled for Java 25 too.                                       |
+| Platform    | Kubernetes first. The Helm chart in `infra/helm/arguslog` runs Arguslog in the local kind cluster.               |
+| Data        | The chart takes external Postgres/Timescale, Redis and object storage, or bundles them for kind and development. |
 
 ## Storage
 
@@ -110,7 +110,7 @@ There is no dynamic class loading. A new plugin is a new image and a normal roll
 
 ### Stage 1: Kubernetes
 
-Done. The result has been verified in a local kind cluster; it has not been deployed to production.
+Done. The result has been verified in a local kind cluster.
 
 1. Move the build to Corretto 25 and record today's behaviour in HTTP-level characterisation tests.
 2. Move packages to the feature layout above.
@@ -135,7 +135,7 @@ Each step can be released on its own.
 
 ### Order and rollback
 
-- Stage 2 starts only when Stage 1 runs in production.
+- Stage 2 starts only when Stage 1 is verified in the local kind cluster.
 - Within a stage, api rolls out before worker when a step changes the database.
 - A step is rolled back with `helm rollback`. No step removes a column, an enum value or a contract field that the
   previous version still uses.

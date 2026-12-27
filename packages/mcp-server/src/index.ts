@@ -7,8 +7,8 @@
  *
  * <p>Hidden config:
  * <ul>
- *   <li>{@code ARGUSLOG_API_URL} — base URL, defaults to {@code https://api.arguslog.org}.
- *       Override for self-hosted Arguslog or a staging environment.</li>
+ *   <li>{@code ARGUSLOG_API_URL} — base URL, defaults to {@code http://localhost:8081}.
+ *       Override when the API runs at another address.</li>
  *   <li>{@code ARGUSLOG_PAT} — required PAT bearer token.</li>
  * </ul>
  *
@@ -24,7 +24,7 @@ import {
   ListToolsRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 
-import { ArguslogApiError, ArguslogClient } from './client.js';
+import { ArguslogApiError, ArguslogClient, DEFAULT_API_URL } from './client.js';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './generated/version.js';
 import { getMcpPrompt, listMcpPrompts } from './prompts.js';
 import { buildToolResult, executeTool, listMcpTools } from './tools.js';
@@ -41,7 +41,7 @@ async function main(): Promise<void> {
   }
   if (process.env.ARGUSLOG_PAT && process.env.ARGUSLOG_PAT.trim().length > 0) {
     process.stderr.write(
-      `[${PACKAGE_NAME}] starting; base URL = ${process.env.ARGUSLOG_API_URL ?? 'https://api.arguslog.org'}\n`,
+      `[${PACKAGE_NAME}] starting; base URL = ${process.env.ARGUSLOG_API_URL ?? DEFAULT_API_URL}\n`,
     );
   } else {
     process.stderr.write(

@@ -10,8 +10,8 @@ import { z } from 'zod';
  * non-dev hostname (anything outside localhost / RFC1918 / loopback) AND no runtime or
  * build-time override is set, this throws at module load. The previous "always return
  * &lt;host&gt;:&lt;port&gt;" behavior shipped users a plausible-looking but unreachable URL
- * (e.g. `https://app.arguslog.org:8080/api/9/events` — DNS resolves, port 8080 is closed
- * over Cloudflare, browser reports a mystery `Failed to fetch`) — exactly the failure mode
+ * (e.g. `https://arguslog.example.com:8080/api/9/events` — DNS resolves, port 8080 is closed
+ * at the proxy, browser reports a mystery `Failed to fetch`) — exactly the failure mode
  * this guard prevents from sneaking past the operator.
  */
 function devDefault(

@@ -5,12 +5,12 @@ import { deriveIngestUrl } from '../commands/ping.js';
 
 const FAKE_CONFIG = {
   token: 'arglog_pat_FAKE',
-  apiBaseUrl: 'https://api.arguslog.org',
+  apiBaseUrl: 'http://localhost:8081',
 };
 
 describe('deriveIngestUrl', () => {
   it('swaps api.<host> → ingest.<host>', () => {
-    expect(deriveIngestUrl('https://api.arguslog.org')).toBe('https://ingest.arguslog.org');
+    expect(deriveIngestUrl('https://api.acme.internal')).toBe('https://ingest.acme.internal');
   });
 
   it('swaps 8081 → 8080 for local dev', () => {
@@ -82,7 +82,7 @@ describe('arguslog ping', () => {
     // Verify the actual HTTP calls:
     expect(calls).toHaveLength(2);
     expect(calls[0]!.url).toContain('/api/v1/projects/42/keys');
-    expect(calls[1]!.url).toBe('https://ingest.arguslog.org/api/42/events');
+    expect(calls[1]!.url).toBe('http://localhost:8080/api/42/events');
     const ingestHeaders = new Headers(calls[1]!.init.headers ?? {});
     expect(ingestHeaders.get('X-Arguslog-Auth')).toBe('Arguslog DSN PUBKEY123');
   });

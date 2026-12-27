@@ -13,8 +13,6 @@ const BOOKS = ['ar-spring-conventions', 'ar-spring-test-conventions'];
 const LOOP_FILES = ['ar.loop/SKILL.md', 'ar.loop/lessons.md', 'ar.loop/references/cost-controls.md',
     'ar.loop/references/stack.md', 'ar.merge/SKILL.md', 'ar.commit/SKILL.md',
     'ar.jira.comment/SKILL.md', 'ar.jira.retro/SKILL.md', 'ar.jira.estimate.hh/SKILL.md',
-    'ar.deploy/SKILL.md', 'ar.deploy/scripts/deploy.mjs', 'ar.deploy/scripts/deploy.test.mjs',
-    'ar.deployed/SKILL.md', 'ar.deployed/scripts/deployed.mjs', 'ar.deployed/scripts/deployed.test.mjs',
     'ar.sync/SKILL.md', 'ar.sync/scripts/sync-ar.mjs', 'ar.sync/scripts/sync-ar.test.mjs',
     'ar.sync/assets/lessons.template.md', 'ar.incremental.review/SKILL.md'];
 const HOOK_FILES = ['.claude/hooks/path-guard.py', '.claude/skills/ar.loop/scripts/g1-spec-review-hook.mjs',
@@ -36,8 +34,8 @@ const HOST_FILES = {
     codex: ['AGENTS.md', '.codex/config.toml', '.codex/hooks.json', ...AGENTS.map((a) => `.codex/agents/${a}.toml`),
         ...BOOKS.map((b) => `.agents/skills/${b}/SKILL.md`), '.agents/skills/ar.loop/SKILL.md',
         '.agents/skills/ar.merge/SKILL.md', '.agents/skills/ar.commit/SKILL.md', '.agents/skills/ar.jira.comment/SKILL.md',
-        '.agents/skills/ar.jira.retro/SKILL.md', '.agents/skills/ar.jira.estimate.hh/SKILL.md', '.agents/skills/ar.deploy/SKILL.md',
-        '.agents/skills/ar.deployed/SKILL.md', '.agents/skills/ar.sync/SKILL.md',
+        '.agents/skills/ar.jira.retro/SKILL.md', '.agents/skills/ar.jira.estimate.hh/SKILL.md',
+        '.agents/skills/ar.sync/SKILL.md',
         '.agents/skills/ar.incremental.review/SKILL.md'],
     copilot: ['AGENTS.md', '.github/hooks/ar-loop.json', ...AGENTS.map((a) => `.github/agents/${a}.agent.md`)],
 };

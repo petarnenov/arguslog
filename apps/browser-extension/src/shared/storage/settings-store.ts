@@ -1,5 +1,6 @@
 import browser from 'webextension-polyfill';
 
+import { DEFAULT_MCP_ENDPOINT } from '../constants/local-addresses';
 import { type ExtensionSettings, ExtensionSettingsSchema } from '../validation/models';
 
 import { readVersioned, writeVersioned } from './schema-version';
@@ -14,7 +15,7 @@ const SETTINGS_KEY = 'settings';
 const CURRENT_SCHEMA_VERSION = 1;
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
-  endpoint: 'https://mcp.arguslog.org/mcp',
+  endpoint: DEFAULT_MCP_ENDPOINT,
   persistenceMode: 'persistent',
   debug: false,
   theme: 'system',

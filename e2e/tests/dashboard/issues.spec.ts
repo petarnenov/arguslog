@@ -10,7 +10,7 @@ test.describe('issues list', () => {
     await issues.goto(seededDsn.project.orgSlug, seededDsn.project.id);
 
     // Ingest → fingerprint → issue creation runs through the worker; first-write
-    // cold-start can be 5–15s on staging. One generous wait beats reload-spam,
+    // cold-start can be 5–15s on a slow environment. One generous wait beats reload-spam,
     // which would force fresh useMyOrgs/useProjects fetches every cycle.
     await expect(authedPage.getByText(/E2EFixtureError|e2e issues happy path/i)).toBeVisible({
       timeout: 90_000,

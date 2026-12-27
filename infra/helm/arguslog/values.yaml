@@ -5,7 +5,7 @@
 image:
   registry: ''
   tag: ''
-  # [{name: <secret>}]; needed while the registry packages are private, as new GHCR packages are.
+  # [{name: <secret>}]; needed when the registry is private.
   pullSecrets: []
 
 ingress:

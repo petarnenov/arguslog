@@ -27,7 +27,7 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return url.toString();
 }
 
-// Retry transient 5xx errors (deploy churn / cold-start) with exponential
+// Retry transient 5xx errors (service restart / cold start) with exponential
 // back-off. 4xx stays surfaced — those are real test-data problems we want to see.
 const RETRY_STATUS = new Set([502, 503, 504]);
 const RETRY_DELAYS_MS = [500, 1500, 4000];

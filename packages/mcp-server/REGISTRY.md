@@ -50,7 +50,7 @@ PR adding a row to the README. The PR gets review + merge from the MCP maintaine
 PR template:
 
 ```markdown
-- **[Arguslog](https://arguslog.org)** ([source](packages/mcp-server)) - error tracking
+- **[Arguslog](https://github.com/petarnenov/arguslog)** ([source](packages/mcp-server)) - error tracking
   designed for agents — full CRUD over issues, events, alerts, releases, source maps, and
   the admin surface as MCP tools, plus a built-in synthetic test-event ingest probe
   (`send_test_event`) so an agent can verify the wire path end-to-end in one tool call.

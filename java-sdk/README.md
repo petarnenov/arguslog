@@ -3,26 +3,32 @@
 [![Maven Central](https://img.shields.io/maven-central/v/org.arguslog/java-sdk.svg)](https://central.sonatype.com/artifact/org.arguslog/java-sdk)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-Java SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Java SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Captures exceptions and messages from any JVM application and ships them asynchronously to
 the Arguslog ingest endpoint.
 
-Three integration paths, pick what matches your stack:
+Four integration paths, pick what matches your stack:
 
 1. **Plain Java** — call the static `Arguslog` facade directly.
 2. **Spring Boot** — drop in the JAR, add a property, autoconfig handles the rest.
-3. **Logback** — register the appender once and every `log.error(…)` call ships its throwable.
+3. **Micronaut** — add `java-sdk-micronaut` and configure `arguslog.*`; unhandled exceptions are
+   captured automatically.
+4. **Logback** — register the appender once and every `log.error(…)` call ships its throwable.
 
-Java 21 is the supported baseline. No required runtime dependencies; Spring Boot and Logback
-integrations are activated only when those libraries are already on the classpath.
+Java 25 is the supported baseline. `java-sdk` has no required runtime dependencies; its Spring Boot
+and Logback integrations are activated only when those libraries are already on the classpath.
 
 ## Install
+
+Micronaut applications depend on `org.arguslog:java-sdk-micronaut` instead, which brings
+`java-sdk` with it.
 
 ### Gradle (Kotlin DSL)
 
 ```kotlin
 dependencies {
-    implementation("org.arguslog:java-sdk:1.0.1")
+    implementation("org.arguslog:java-sdk:3.0.0")
+    // Micronaut: implementation("org.arguslog:java-sdk-micronaut:3.0.0")
 }
 ```
 
@@ -30,7 +36,8 @@ dependencies {
 
 ```groovy
 dependencies {
-    implementation 'org.arguslog:java-sdk:1.0.1'
+    implementation 'org.arguslog:java-sdk:3.0.0'
+    // Micronaut: implementation 'org.arguslog:java-sdk-micronaut:3.0.0'
 }
 ```
 
@@ -39,8 +46,8 @@ dependencies {
 ```xml
 <dependency>
   <groupId>org.arguslog</groupId>
-  <artifactId>java-sdk</artifactId>
-  <version>1.0.1</version>
+  <artifactId>java-sdk</artifactId> <!-- Micronaut: java-sdk-micronaut -->
+  <version>3.0.0</version>
 </dependency>
 ```
 
@@ -72,7 +79,7 @@ Arguslog.close();
 ### Spring Boot
 
 Add the dependency, set one property, done. The autoconfig wires the client at
-`@PostConstruct` and flushes at `@PreDestroy`.
+`@PostConstruct` and flushes at `@PreDestroy`. Tested with Spring Boot 3.5.16.
 
 ```yaml
 arguslog:
@@ -101,6 +108,60 @@ class CheckoutController {
     }
 }
 ```
+
+### Micronaut
+
+Add `org.arguslog:java-sdk-micronaut` and configure the DSN. No bean, appender or other code is
+needed.
+
+```yaml
+arguslog:
+  dsn: ${ARGUSLOG_DSN:} # empty value → SDK is a no-op
+  environment: ${MICRONAUT_ENVIRONMENTS:dev}
+  release: ${ARGUSLOG_RELEASE:0.0.1-SNAPSHOT}
+```
+
+If you wrote an `ArguslogSetup` class that calls `Arguslog.init` yourself, delete it.
+
+| Key                             | Default | Notes                                                        |
+| ------------------------------- | ------- | ------------------------------------------------------------ |
+| `arguslog.enabled`              | `true`  | `false` switches the SDK off.                                |
+| `arguslog.dsn`                  | _none_  | See "DSN format". Without it the SDK is a no-op.             |
+| `arguslog.environment`          | _none_  | E.g. `production`, `staging`.                                |
+| `arguslog.release`              | _none_  | Free-form version tag.                                       |
+| `arguslog.sample-rate`          | `1.0`   | Fraction of events kept, 0.0–1.0.                            |
+| `arguslog.max-queue-size`       | `256`   | Bounded queue size; dropped on overflow.                     |
+| `arguslog.flush-timeout`        | `2s`    | Max wait for queued events on shutdown.                      |
+| `arguslog.scrubbing`            | `true`  | Built-in scrubbing on messages and stacks.                   |
+| `arguslog.extra-scrub-patterns` | _empty_ | Additional regexes applied alongside the built-ins.          |
+| `arguslog.debug`                | `false` | Logs send attempts to `System.err`. Never use in production. |
+
+A blank value counts as absent, so the default applies. `enabled`, `scrubbing` and `debug` accept
+`true`, `yes`, `y`, `on`, `false`, `no`, `n` and `off`, in any letter case. An invalid value leaves the
+SDK off and logs one warning; the application still starts.
+
+**Captured**
+
+- Unhandled route, filter, serialization and lazy-bean errors.
+- Errors of reactive and `CompletionStage` results returned by a route.
+- Errors after the response has started (JSON stream, SSE, file, HTTP/2).
+- WebSocket, `@Scheduled`, `@Async void`, `@Async` `Mono` and asynchronous event listener errors.
+- Uncaught exceptions on platform and virtual threads, `executor.execute` and the Netty event loop.
+- Startup and `@PreDestroy` failures.
+
+**Not captured**
+
+- Failures that stay in a `Future`: `submit`, `runAsync`, `publishEventAsync`, `@Async` returning a
+  `CompletableFuture`, and `execute` on the scheduled pool.
+- Errors handled by your application, including a catch-all `ExceptionHandler<Throwable>`.
+- Without Logback: startup failures and other errors that are only logged by the framework. HTTP and
+  uncaught-thread capture still work.
+- Errors from a framework logger that is set to `OFF`.
+
+The automatic hooks report one failure once: repeats of the same throwable, or of a wrapper around
+it, within 1 s are merged. So a reused exception object or a shared cause is counted once per window.
+Explicit `Arguslog.captureException` calls always send, and each one starts that window again. If you also put the Arguslog appender on the
+root logger, its event can win and then carries no request tags.
 
 ### Logback (no manual capture calls)
 
@@ -197,7 +258,6 @@ on the builder. Disable entirely with `scrubbingEnabled(false)` when you control
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/petarnenov/arguslog/blob/main/LICENSE) and
-[NOTICE](https://github.com/petarnenov/arguslog/blob/main/NOTICE) for attribution. Apache-2.0
+Apache-2.0 — see the [license text](https://www.apache.org/licenses/LICENSE-2.0). Apache-2.0
 was chosen specifically for the Java SDK to provide an explicit patent grant; the JS SDKs
 ship under MIT.

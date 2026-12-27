@@ -19,7 +19,7 @@ java {
 
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.boot:spring-boot-dependencies:3.4.1")
+        mavenBom("org.springframework.boot:spring-boot-dependencies:${libs.versions.springBoot.get()}")
     }
 }
 
@@ -54,8 +54,6 @@ dependencies {
 
 tasks.withType<JavaCompile> {
     options.encoding = "UTF-8"
-    // Published artifact: consumers may still run Java 21.
-    options.release.set(21)
     options.compilerArgs.addAll(listOf("-parameters"))
 }
 
@@ -125,7 +123,7 @@ mavenPublishing {
         name.set("Arguslog Java SDK")
         description.set(
             """
-            Java SDK for Arguslog (https://arguslog.org), a multi-tenant error tracking platform.
+            Java SDK for Arguslog (https://github.com/petarnenov/arguslog), a multi-tenant error tracking platform.
 
             Three integration paths in one artifact:
               1. Plain Java — Arguslog.init(...) + captureException / captureMessage facade.
@@ -137,7 +135,9 @@ mavenPublishing {
                  high-volume loggers don't serialize on it; the SDK's bounded queue is the
                  back-pressure boundary.
 
-            Java 21 baseline. Logback and Spring Boot are compileOnly — only pulled in when the
+            Micronaut applications use org.arguslog:java-sdk-micronaut.
+
+            Java 25 baseline. Logback and Spring Boot are compileOnly — only pulled in when the
             consumer already has them. Non-blocking captures (single daemon worker thread,
             bounded queue, drop-on-overflow). Built-in PII scrubbing (emails, IPs, JWT-ish
             tokens) on messages and stack traces; extra patterns supplied via builder.
@@ -162,7 +162,7 @@ mavenPublishing {
             developer {
                 id.set("arguslog")
                 name.set("Arguslog team")
-                url.set("https://arguslog.org")
+                url.set("https://github.com/petarnenov/arguslog")
             }
         }
         scm {

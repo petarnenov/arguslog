@@ -1,12 +1,12 @@
 // k6 — ingest hot path baseline.
 //
-// Measures the steady-state throughput of POST /api/{projectId}/events against the staging
+// Measures the steady-state throughput of POST /api/{projectId}/events against the
 // ingest service. The seed script (infra/k6/seed.sql) bootstraps a project + DSN that this
 // script reads from env vars; nothing in the schema is mutated by this run beyond the events
 // table itself.
 //
 // Run:
-//   ARGUSLOG_INGEST_URL=https://ingest.staging.example.com \
+//   ARGUSLOG_INGEST_URL=http://localhost:8080 \
 //   ARGUSLOG_PROJECT_ID=101 \
 //   ARGUSLOG_DSN=k6_bench_pk_01HXYZK6BENCHPUBLIC0001 \
 //   k6 run infra/k6/ingest-hot-path.js
@@ -45,8 +45,8 @@ export const options = {
     // Target — the README explains why these numbers; failing one fails the run, which is what
     // we want for a regression baseline.
     http_req_failed: ['rate<0.05'], // < 5% errors
-    // Targets capture p95/p99 measured against staging from EU → us-west1. Round-trip floor is
-    // ~180 ms; anything past p99 = 500 ms is the app actually doing real work on top.
+    // Targets capture p95/p99 measured against a remote host with a ~180 ms round trip, so a
+    // local run should stay well below them.
     http_req_duration: ['p(99)<500', 'p(95)<250'],
   },
 };

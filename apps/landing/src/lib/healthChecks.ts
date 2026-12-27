@@ -1,5 +1,5 @@
 /**
- * Service health probes for the public status page. Pure JS — no React, no Mantine — so the
+ * Service health probes for the status page. Pure JS — no React, no Mantine — so the
  * page renders a deterministic snapshot at any moment and tests can drive it without a DOM.
  *
  * Each {@link ServiceCheck} owns a single network call. Failures (CORS, network, non-2xx) all
@@ -12,7 +12,7 @@ import { env } from '../env';
 
 export type ServiceStatus = 'up' | 'down' | 'unknown';
 
-/** Shown on the public status page, so it never carries the text of a fetch error. */
+/** Shown on the status page, so it never carries the text of a fetch error. */
 export type ProbeFailure = 'Unreachable' | `HTTP ${number}`;
 
 export interface ServiceCheck {
@@ -37,7 +37,7 @@ export interface ProbeResult {
 }
 
 /**
- * The 5 publicly-reachable Arguslog services. Worker has no public port (consumes Redis
+ * The 5 Arguslog services a browser can reach. Worker has no exposed port (consumes Redis
  * Streams internally) — Kubernetes probes watch it on its internal
  * /actuator/health endpoints, not the browser. The status page calls out that limitation in the UI
  * copy rather than pretending the worker is unknown.
@@ -52,7 +52,7 @@ export const SERVICES: ServiceCheck[] = [
   {
     id: 'ingest',
     name: 'Ingest',
-    description: 'Public event endpoint — SDKs POST here',
+    description: 'Event endpoint — SDKs POST here',
     url: env.VITE_STATUS_INGEST_URL,
   },
   {
@@ -64,7 +64,7 @@ export const SERVICES: ServiceCheck[] = [
   {
     id: 'web',
     name: 'Dashboard',
-    description: 'app.arguslog.org — where you sign in to triage issues',
+    description: 'Web app — where you sign in to triage issues',
     // Probes the Caddy /healthz route (open CORS) rather than the SPA root — fetching the
     // index.html document from a different origin is blocked by CORS even though Caddy returns
     // 200, so the page would render the dashboard as DOWN even when it's actually up.
@@ -72,8 +72,8 @@ export const SERVICES: ServiceCheck[] = [
   },
   {
     id: 'landing',
-    name: 'Marketing site',
-    description: 'arguslog.org / www.arguslog.org — public pages + docs',
+    name: 'Landing page',
+    description: 'Project overview and this status page',
     url: env.VITE_STATUS_LANDING_URL,
   },
 ];

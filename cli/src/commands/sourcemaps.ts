@@ -69,7 +69,7 @@ export async function sourcemapsUpload(
 
   if (!putRes.ok) {
     throw new Error(
-      `Sourcemap upload to R2 failed with HTTP ${putRes.status}. ` +
+      `Sourcemap upload to object storage failed with HTTP ${putRes.status}. ` +
         `The api row was created but the bytes did not land — re-run the upload to retry.`,
     );
   }

@@ -43,13 +43,13 @@ No agents or hooks are required. The procedure and the rules are the same on eve
 
 1. `git rev-parse --is-inside-work-tree` — not a repository? Say so and stop.
 2. `git status --porcelain=v1 -uall` — the full picture, untracked files individually listed.
-3. `git branch --show-current`. Per `CONTRIBUTING.md`, `dev` is the integration branch and `main` is staging: a
-   push to `main` deploys to staging. Work happens on a topic branch such as `feat/<name>`.
+3. `git branch --show-current`. Per `CONTRIBUTING.md`, `main` is the integration branch. Work happens
+   on a topic branch such as `feat/<name>`.
 4. `git diff` and `git diff --staged` — read the actual change. You cannot write an honest message
    from file names alone.
 5. **Find the GitHub issue number**, if the user or the conversation names one. It is optional: the history
    carries no ticket keys. Never invent one.
-6. On an integration branch (`dev`, `main`), flag it and ask once whether to commit
+6. On `main`, the integration branch, flag it and ask once whether to commit
    here or branch first.
 7. Nothing to commit? Say so and stop. Do not manufacture a change.
 
@@ -163,7 +163,7 @@ Examples from this repository's history:
 
 ```
 feat(alerts): per-user routing overrides + manual Slack connect + universal destination test
-fix(e2e): retry 5xx in apiRequest — staging deploy churn surfaces 502s
+fix(e2e): retry 5xx in apiRequest while services restart
 test(sdk-nextjs): cover server.edge no-op shims to clear 75% threshold
 ```
 

@@ -26,7 +26,8 @@ INSERT INTO platforms (slug, name, sdk_package, sdk_version, sort_order) VALUES
   ('web3',         'Web3 (EVM + Solana)',  '@arguslog/sdk-web3',         '2.0.0', 27),
   ('react-native', 'React Native',         '@arguslog/sdk-react-native', '2.0.0', 30),
   ('node',         'Node.js',              '@arguslog/sdk-node',         '2.0.1', 35),
-  ('java-spring',  'Java / Spring Boot',   'org.arguslog:java-sdk',      '2.0.0', 40),
+  ('java-spring',  'Java / Spring Boot',   'org.arguslog:java-sdk',      '3.0.0', 40),
+  ('java-micronaut', 'Java / Micronaut',   'org.arguslog:java-sdk-micronaut', '3.0.0', 45),
   ('python',       'Python',               'arguslog',                   '2.0.2', 50)
 ON CONFLICT (slug) DO UPDATE SET
   name        = EXCLUDED.name,

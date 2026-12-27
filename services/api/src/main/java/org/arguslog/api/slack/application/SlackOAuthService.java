@@ -52,8 +52,8 @@ public class SlackOAuthService {
 
   /**
    * Builds the URL the install controller 302s the user to. {@code redirectUri} is whatever the
-   * controller derived from the request (so dev / staging / prod each get their own callback URL
-   * without an env-var per environment).
+   * controller derived from the request (so each installation gets its own callback URL without an
+   * env-var for it).
    */
   public String buildAuthorizeUrl(String state, String redirectUri) {
     return props.authorizeUrl()

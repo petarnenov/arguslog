@@ -17,6 +17,18 @@ describe('ArguslogClient', () => {
     expect(() => ArguslogClient.fromEnv()).toThrow(/ARGUSLOG_PAT/);
   });
 
+  it('calls the local API when ARGUSLOG_API_URL is unset', async () => {
+    process.env.ARGUSLOG_PAT = 'arglog_pat_test';
+    const fetchMock = vi.fn(
+      async (_url: URL | string, _opts?: RequestInit) => new Response(null, { status: 204 }),
+    );
+    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+
+    await ArguslogClient.fromEnv().request({ method: 'GET', path: '/api/v1/orgs' });
+
+    expect(fetchMock.mock.calls[0]![0].toString()).toBe('http://localhost:8081/api/v1/orgs');
+  });
+
   it('builds an authenticated request with query params', async () => {
     process.env.ARGUSLOG_PAT = 'arglog_pat_test';
     process.env.ARGUSLOG_API_URL = 'https://api.example.com';

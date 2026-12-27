@@ -12,7 +12,7 @@ test.describe('issue detail', () => {
     const issues = new IssuesPage(authedPage);
     await issues.goto(seededDsn.project.orgSlug, seededDsn.project.id);
 
-    // Cold-start ingest + worker materialisation can take 5–15s on staging — wait
+    // Cold-start ingest + worker materialisation can take 5–15s on a slow environment — wait
     // generously rather than reload-spam.
     await authedPage
       .getByText(/E2EFixtureError/i)

@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * HTTP entry point for {@code @arguslog/mcp-server}. Lets the same MCP tool catalog be hosted
- * publicly on {@code mcp.arguslog.org} instead of every user installing the npm package
- * locally. Per-request PAT auth means one shared deployment serves any number of users — each
- * one sends their own Bearer token, the server uses it to fan out to the Arguslog API on
- * their behalf.
+ * HTTP entry point for {@code @arguslog/mcp-server}. Lets the same MCP tool catalog be served
+ * from one shared server instead of every user installing the npm package locally. Per-request
+ * PAT auth means that server handles any number of users — each one sends their own Bearer
+ * token, the server uses it to fan out to the Arguslog API on their behalf.
  *
  * <p>Speaks MCP Streamable HTTP (the post-1.0 transport): one POST endpoint accepting JSON-RPC
  * requests, optionally upgrading to SSE for server-initiated messages. We run in
@@ -19,16 +18,11 @@
  * error from {@code tools/call}; metadata methods like {@code initialize} and
  * {@code tools/list} work unauthenticated so discovery probes succeed.
  *
- * <p>Defense in depth: {@link helmet} for default secure response headers,
- * {@link rateLimit per-PAT rate limiting} so a leaked or abusive PAT can't exhaust the
- * process, and an optional Cloudflare origin-token check (header {@code X-Origin-Token},
- * since CF reserves the {@code X-CF-*} namespace for its own internal headers) that closes
- * the direct-to-origin bypass when {@code CF_ORIGIN_TOKEN} is configured.
+ * <p>Defense in depth: {@link helmet} for default secure response headers and
+ * {@link rateLimit per-PAT rate limiting} so a leaked or abusive PAT can't exhaust the process.
  *
  * <p>Health: {@code GET /healthz} returns 200 OK for the platform's health probes. It is
- * intentionally excluded from the Cloudflare guard (the probes don't traverse the CDN) and
- * from rate limiting. Everything else under {@code /} returns
- * 404.
+ * intentionally excluded from rate limiting. Everything else under {@code /} returns 404.
  */
 import crypto from 'node:crypto';
 
@@ -49,13 +43,15 @@ import express, {
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 
-import { ArguslogApiError, ArguslogClient } from './client.js';
+import { ArguslogApiError, ArguslogClient, DEFAULT_API_URL } from './client.js';
 import { PACKAGE_NAME, PACKAGE_VERSION } from './generated/version.js';
 import { getMcpPrompt, listMcpPrompts } from './prompts.js';
 import { buildToolResult, executeTool, listMcpTools } from './tools.js';
 
-const PORT = Number(process.env.PORT ?? 8080);
-const ARGUSLOG_API_URL = process.env.ARGUSLOG_API_URL ?? 'https://api.arguslog.org';
+const DEFAULT_PORT = 8090;
+const ARGUSLOG_API_URL = process.env.ARGUSLOG_API_URL ?? DEFAULT_API_URL;
+const REPOSITORY_URL = 'https://github.com/petarnenov/arguslog';
+const DASHBOARD_URL = 'http://localhost:5173';
 
 function extractPat(req: Request): string | null {
   const header = req.header('authorization') ?? req.header('Authorization');
@@ -72,15 +68,6 @@ function extractPat(req: Request): string | null {
   // Raw PAT — must look like one (starts with "arglog_pat_") so we don't accept random junk.
   if (trimmed.startsWith('arglog_pat_')) return trimmed;
   return null;
-}
-
-/** Constant-time string equality. Plain {@code ===} would let an attacker probe the secret
- * one byte at a time off response latency; {@link crypto.timingSafeEqual} does not. */
-function timingSafeEq(a: string, b: string): boolean {
-  const ab = Buffer.from(a, 'utf8');
-  const bb = Buffer.from(b, 'utf8');
-  if (ab.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ab, bb);
 }
 
 /** Hash a PAT into a stable, non-reversible key for the rate-limit store. We never want the
@@ -180,37 +167,8 @@ async function handleMcpRequest(req: Request, res: Response): Promise<void> {
   await transport.handleRequest(req, res, req.body);
 }
 
-/** Cloudflare origin-token middleware. Closes the direct-to-origin bypass: when
- * {@code CF_ORIGIN_TOKEN} is set, a Cloudflare Transform Rule injects the same value into
- * {@code X-Origin-Token} on every request that traverses the CDN. Requests that don't
- * carry the token (i.e. direct origin hits) get 403. Returns {@code null} when the env
- * var is unset — local dev and the first deployment of this change skip the guard.
- *
- * <p>Header is {@code X-Origin-Token} (not {@code X-CF-Origin-Token}) because CF blocks
- * Transform Rules from setting {@code X-CF-*} headers — that prefix is reserved for its
- * own internal headers. */
-function makeCfOriginGuard(): RequestHandler | null {
-  const expected = (process.env.CF_ORIGIN_TOKEN ?? '').trim();
-  if (!expected) return null;
-  return (req, res, next) => {
-    const provided = req.header('x-origin-token') ?? '';
-    if (!provided || !timingSafeEq(provided, expected)) {
-      res.status(403).json({
-        jsonrpc: '2.0',
-        error: {
-          code: -32000,
-          message: 'Forbidden: origin token missing or invalid.',
-        },
-        id: null,
-      });
-      return;
-    }
-    next();
-  };
-}
-
 /** Per-PAT (or per-IP when no PAT) rate limiter. Default 120 req/min; tunable via env so we
- * can dial it without a redeploy. Healthz is NOT routed through this — it's mounted
+ * can dial it without a rebuild. Healthz is NOT routed through this — it's mounted
  * before the limiter binds. */
 function makeRateLimiter(): RequestHandler {
   const perMinute = Number(process.env.MCP_RATE_LIMIT_PER_MINUTE ?? 120);
@@ -256,13 +214,12 @@ export function createApp(): Application {
 
   app.use(express.json({ limit: '1mb' }));
 
-  // Healthz first, before any auth-ish middleware — health probes don't traverse
-  // Cloudflare and can't send the origin token. Keeping it out of rate-limiting prevents a
-  // dependency between a misconfigured limiter and uptime reporting.
+  // Healthz stays out of rate limiting so that a misconfigured limiter cannot break uptime
+  // reporting.
   //
   // Access-Control-Allow-Origin is wide-open by design: the response body is identical for
-  // every caller (uptime + version), there's no auth state, and the public status page on
-  // arguslog.org needs to read it cross-origin from the browser to surface health.
+  // every caller (uptime + version), there's no auth state, and the landing status page
+  // needs to read it cross-origin from the browser to surface health.
   app.get('/healthz', (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.status(200).json({ ok: true, service: PACKAGE_NAME, version: PACKAGE_VERSION });
@@ -284,20 +241,16 @@ export function createApp(): Application {
         health: { method: 'GET', path: '/healthz', auth: 'none' },
       },
       links: {
-        documentation: 'https://arguslog.org/docs/mcp',
-        dashboard: 'https://app.arguslog.org',
-        repository: 'https://github.com/petarnenov/arguslog',
+        documentation: `${REPOSITORY_URL}/blob/main/packages/mcp-server/README.md`,
+        dashboard: DASHBOARD_URL,
+        repository: REPOSITORY_URL,
       },
     });
   });
 
-  // /mcp gets the full security stack: optional CF origin guard → rate limiter → handler.
-  const mcpStack: RequestHandler[] = [];
-  const cfGuard = makeCfOriginGuard();
-  if (cfGuard) mcpStack.push(cfGuard);
-  mcpStack.push(makeRateLimiter());
+  const rateLimiter = makeRateLimiter();
 
-  app.post('/mcp', ...mcpStack, (req, res) => {
+  app.post('/mcp', rateLimiter, (req, res) => {
     handleMcpRequest(req, res).catch((err) => {
       process.stderr.write(`[${PACKAGE_NAME}] handler error: ${err}\n`);
       if (!res.headersSent) {
@@ -311,9 +264,8 @@ export function createApp(): Application {
   });
 
   // Streamable HTTP also defines GET /mcp for resumable SSE streams. We're stateless so we
-  // refuse — clients fall back to single-shot POST which is what we support. Guarded so the
-  // 405 surfaces even when the CF token is missing (no info leak; method/transport is public).
-  app.get('/mcp', ...mcpStack, (_req, res) => {
+  // refuse — clients fall back to single-shot POST which is what we support.
+  app.get('/mcp', rateLimiter, (_req, res) => {
     res.status(405).json({
       jsonrpc: '2.0',
       error: {
@@ -327,12 +279,17 @@ export function createApp(): Application {
   return app;
 }
 
+export function resolvePort(configuredPort: string | undefined): number {
+  return Number(configuredPort ?? DEFAULT_PORT);
+}
+
 function main(): void {
   const app = createApp();
+  const port = resolvePort(process.env.PORT);
 
-  app.listen(PORT, () => {
+  app.listen(port, () => {
     process.stderr.write(
-      `[${PACKAGE_NAME}] HTTP listening on :${PORT}, upstream = ${ARGUSLOG_API_URL}\n`,
+      `[${PACKAGE_NAME}] HTTP listening on :${port}, upstream = ${ARGUSLOG_API_URL}\n`,
     );
   });
 }

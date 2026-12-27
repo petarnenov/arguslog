@@ -126,6 +126,9 @@ test('extension manifest is MV3 with only the documented permissions', async () 
       new Set(['storage', 'activeTab', 'clipboardWrite', 'downloads', 'sidePanel']),
     );
     expect(manifest.permissions).not.toContain('tabs');
+    expect(new Set(manifest.host_permissions)).toEqual(
+      new Set(['http://localhost:8090/*', 'http://localhost:5173/*']),
+    );
   } finally {
     await context.close();
   }

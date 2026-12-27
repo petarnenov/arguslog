@@ -78,7 +78,7 @@ class EnvironmentBindingTest {
                   "http://localhost:9000", "arguslog-sourcemaps", "minioadmin", "minioadmin"));
       assertThat(context.getBean(AlertsProperties.class).dashboardBaseUrl())
           .isEqualTo("http://localhost:5173");
-      assertThat(context.getBean(EmailProperties.class).from()).isEqualTo("alerts@arguslog.org");
+      assertThat(context.getBean(EmailProperties.class).from()).isEqualTo("alerts@arguslog.local");
 
       ArguslogSettings settings = context.getBean(ArguslogSettings.class);
       assertThat(settings.dsn()).isNull();

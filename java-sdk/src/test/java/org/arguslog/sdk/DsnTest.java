@@ -50,6 +50,15 @@ class DsnTest {
   }
 
   @Test
+  void invalidDsnMessageDoesNotEchoTheDsn() {
+    String malformed = "arguslog://fake-key@sink.invalid/1";
+
+    assertThatIllegalArgumentException()
+        .isThrownBy(() -> Dsn.parse(malformed))
+        .withMessage("Invalid DSN");
+  }
+
+  @Test
   void rejectsMissingPublicKey() {
     assertThatIllegalArgumentException().isThrownBy(() -> Dsn.parse("arguslog://@host/api/1"));
   }

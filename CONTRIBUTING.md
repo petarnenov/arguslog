@@ -20,11 +20,8 @@ service runbooks.
 
 ## Branch model
 
-- `dev` is the integration branch. Open PRs against `dev`.
-- `main` is staging — the maintainer fast-forward-merges `dev` into `main`
-  after green CI, which publishes the container images (`Images` workflow).
-- Deployment is manual for every environment: the `Helm deploy` workflow is
-  started by hand.
+- `main` is the integration branch. Branch from it and open PRs against `main`.
+- The maintainer merges a PR after green CI.
 
 ## Quality gates
 
@@ -77,8 +74,8 @@ because CI runs the same gates and will reject the push anyway.
   Mirror existing patterns in the same module before inventing a new shape.
 - **Migrations**: live in `services/api/src/main/resources/db/migration/`
   as `V<N>__<description>.sql`. Flyway is forward-only — there are no
-  down migrations. Test destructive changes against a staging clone of
-  prod before merging.
+  down migrations. Test destructive changes against a local
+  database with data before merging.
 - **Frontend**: Mantine v7 is the component library. TanStack Query for
   server state, no global stores. Pages live in `apps/web/src/pages/`,
   per-route API helpers in `apps/web/src/api/`.

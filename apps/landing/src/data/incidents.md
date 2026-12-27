@@ -15,9 +15,8 @@ fixing it. Subsequent lines are concatenated into the description. Sub-bullets r
 The status page parses the headings + the first non-empty paragraph as the description. Sub-fields
 (`Affected:`, `Status:`, `Duration:`) are optional and rendered as a small metadata strip.
 
-When something breaks, add a new section at the very top, push to `main`, and the landing
-deploy will pick it up within a few minutes. There's no admin UI on purpose — the markdown is
-the audit trail.
+When something breaks, add a new section at the very top. There's no admin UI on purpose — the
+markdown is the audit trail.
 
 ---
 

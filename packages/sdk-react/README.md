@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-react.svg)](https://www.npmjs.com/package/@arguslog/sdk-react)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-react.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-React 19 bindings for [Arguslog](https://arguslog.org) error tracking. Adds an
+React 19 bindings for [Arguslog](https://github.com/petarnenov/arguslog) error tracking. Adds an
 `<ArguslogErrorBoundary>` that captures render-time errors plus a `useArguslog()` hook for
 imperative reporting from inside components.
 
