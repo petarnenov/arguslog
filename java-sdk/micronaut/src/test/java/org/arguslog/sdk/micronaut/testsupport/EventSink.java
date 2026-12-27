@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import org.arguslog.sdk.Arguslog;
 import tools.jackson.databind.JsonNode;
@@ -23,6 +24,7 @@ public final class EventSink implements AutoCloseable {
 
   private final List<Event> events = new ArrayList<>();
   private final String key = "fake-key-" + UUID.randomUUID();
+  private final AtomicInteger markers = new AtomicInteger();
   private final Duration latency;
   private final HttpServer server;
 
@@ -87,10 +89,11 @@ public final class EventSink implements AutoCloseable {
 
   /**
    * Every event captured so far. A marker event is sent last; the client delivers in order, so
-   * whatever was queued before it has arrived when it does.
+   * whatever was queued before it has arrived when it does. Markers are numbered because the SDK
+   * can mask a random UUID as a card number.
    */
   public List<Event> settledEvents() {
-    String marker = "marker-" + UUID.randomUUID();
+    String marker = "marker-" + markers.incrementAndGet();
     Arguslog.captureException(new IllegalStateException(marker));
     await(event -> event.message().equals(marker));
     return events().stream().filter(event -> !event.message().startsWith("marker-")).toList();
