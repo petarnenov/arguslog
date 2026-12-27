@@ -4,19 +4,19 @@ const ENDPOINTS = [
   {
     id: 'api',
     runtimeKey: 'statusApiUrl',
-    publicUrl: 'https://api.arguslog.org/actuator/health',
+    localUrl: 'http://localhost:8081/actuator/health',
   },
   {
     id: 'ingest',
     runtimeKey: 'statusIngestUrl',
-    publicUrl: 'https://ingest.arguslog.org/actuator/health',
+    localUrl: 'http://localhost:8080/actuator/health',
   },
-  { id: 'mcp', runtimeKey: 'statusMcpUrl', publicUrl: 'https://mcp.arguslog.org/healthz' },
-  { id: 'web', runtimeKey: 'statusWebUrl', publicUrl: 'https://app.arguslog.org/healthz' },
+  { id: 'mcp', runtimeKey: 'statusMcpUrl', localUrl: 'http://localhost:8090/healthz' },
+  { id: 'web', runtimeKey: 'statusWebUrl', localUrl: 'http://localhost:5173/healthz' },
   {
     id: 'landing',
     runtimeKey: 'statusLandingUrl',
-    publicUrl: 'https://www.arguslog.org/healthz',
+    localUrl: 'http://localhost:5174/healthz',
   },
 ] as const;
 
@@ -49,7 +49,7 @@ describe('status probe', () => {
   });
 
   it.each(ENDPOINTS)(
-    'probes the run-time URL for $id and leaves the other public URLs',
+    'probes the run-time URL for $id and leaves the other local URLs',
     async ({ id, runtimeKey }) => {
       const override = `https://${id}.example.test/health`;
       window.__ARGUSLOG_CONFIG__ = { [runtimeKey]: override };
@@ -60,16 +60,16 @@ describe('status probe', () => {
       await probeAll();
 
       expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(
-        ENDPOINTS.map((endpoint) => (endpoint.id === id ? override : endpoint.publicUrl)),
+        ENDPOINTS.map((endpoint) => (endpoint.id === id ? override : endpoint.localUrl)),
       );
     },
   );
 
-  it('keeps the five public URLs when nothing is configured', async () => {
+  it('probes the five local URLs when nothing is configured', async () => {
     const { SERVICES } = await loadHealthChecks();
 
     expect(SERVICES.map(({ id, url }) => ({ id, url }))).toEqual(
-      ENDPOINTS.map(({ id, publicUrl }) => ({ id, url: publicUrl })),
+      ENDPOINTS.map(({ id, localUrl }) => ({ id, url: localUrl })),
     );
   });
 

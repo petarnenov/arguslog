@@ -54,7 +54,7 @@
     "url": "https://github.com/petarnenov/arguslog-sdks",
     "directory": "packages/sdk-browser"
   },
-  "homepage": "https://arguslog.org",
+  "homepage": "https://github.com/petarnenov/arguslog",
   "bugs": {
     "url": "https://github.com/petarnenov/arguslog-sdks/issues"
   }

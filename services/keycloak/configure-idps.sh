@@ -12,8 +12,8 @@
 # natively, and accepts `-s key=value` flags so we don't need JSON construction either.
 #
 # Idempotent — safe to run on every container start. Realm import (--import-realm) only
-# happens on first boot, so this script is the authoritative way to keep long-running prod
-# realms in sync with the env-var-supplied credentials.
+# happens on first boot, so this script is the authoritative way to keep already
+# imported realms in sync with the env-var-supplied credentials.
 
 set -u -o pipefail
 

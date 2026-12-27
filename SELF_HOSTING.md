@@ -1,8 +1,8 @@
 # Self-hosting Arguslog
 
-Run the full Arguslog stack on your own infrastructure. Arguslog is deployed to
-Kubernetes with the Helm chart in [`infra/helm/arguslog`](infra/helm/arguslog).
-The chart runs seven workloads:
+Run the full Arguslog stack on your own machine, in a local kind cluster, with
+the Helm chart in [`infra/helm/arguslog`](infra/helm/arguslog). The chart runs
+seven workloads:
 
 | Workload   | What it is                                                  | Port |
 | ---------- | ----------------------------------------------------------- | ---- |
@@ -10,15 +10,15 @@ The chart runs seven workloads:
 | `api`      | Dashboard REST API, runs the database migrations            | 8081 |
 | `worker`   | Background processing (no Service, not reachable from HTTP) | 8082 |
 | `web`      | Dashboard (static site served by Caddy)                     | 8080 |
-| `landing`  | Marketing site (static site served by Caddy)                | 8080 |
-| `mcp`      | Hosted MCP server                                           | 8090 |
+| `landing`  | Landing page (static site served by Caddy)                  | 8080 |
+| `mcp`      | MCP server over HTTP                                        | 8090 |
 | `keycloak` | Sign-in (Keycloak 26.1)                                     | 8080 |
 
 It needs PostgreSQL with TimescaleDB, Redis, a second database for Keycloak,
 S3-compatible object storage for source maps and an SMTP relay.
 
-**Status:** the chart has been verified in a local kind cluster only. A
-production deployment has not been run.
+**Status:** the chart has been verified in a local kind cluster only. No hosted
+instance is maintained.
 
 ## Quick start (local kind cluster)
 
@@ -48,14 +48,16 @@ kubectl port-forward service/arguslog-landing 5175:8080
 kubectl port-forward service/arguslog-mcp 8090:8090
 ```
 
-| What                   | URL                     | Development credentials                          |
-| ---------------------- | ----------------------- | ------------------------------------------------ |
-| Dashboard              | `http://localhost:5173` | `demo@arguslog.local` / `demo` after `make seed` |
-| API                    | `http://localhost:8081` |                                                  |
-| Ingest                 | `http://localhost:8080` |                                                  |
-| Keycloak admin console | `http://localhost:8180` | `admin` / `admin`                                |
-| MailHog (caught mail)  | `http://localhost:8025` |                                                  |
-| Object storage (S3)    | `http://localhost:9000` |                                                  |
+| What                   | URL                         | Development credentials                          |
+| ---------------------- | --------------------------- | ------------------------------------------------ |
+| Dashboard              | `http://localhost:5173`     | `demo@arguslog.local` / `demo` after `make seed` |
+| API                    | `http://localhost:8081`     |                                                  |
+| Ingest                 | `http://localhost:8080`     |                                                  |
+| Landing page           | `http://localhost:5175`     |                                                  |
+| MCP server             | `http://localhost:8090/mcp` |                                                  |
+| Keycloak admin console | `http://localhost:8180`     | `admin` / `admin`                                |
+| MailHog (caught mail)  | `http://localhost:8025`     |                                                  |
+| Object storage (S3)    | `http://localhost:9000`     |                                                  |
 
 These credentials exist only in the development mode. Never expose such an
 installation.
@@ -64,202 +66,35 @@ installation.
 the data of the development dependencies that `make up` started (it is the same
 release).
 
-## Development dependencies vs production
+## Changing chart values
 
-`values-dev.yaml` turns on the `bundled.*` section of the chart. The production
-defaults in [`values.yaml`](infra/helm/arguslog/values.yaml) leave it off.
-
-| Topic          | Bundled development mode                                           | Production                                 |
-| -------------- | ------------------------------------------------------------------ | ------------------------------------------ |
-| PostgreSQL     | One pod, `timescale/timescaledb:latest-pg16`, 2 GiB volume         | External, managed or self-run              |
-| Redis          | One pod, `redis:7-alpine`, 1 GiB volume                            | External                                   |
-| Object storage | SeaweedFS, 2 GiB volume                                            | External S3-compatible store               |
-| Mail           | MailHog catches everything                                         | A real SMTP relay                          |
-| Secrets        | `bundled.secrets.create` writes fixed development credentials      | Existing Secrets that you create           |
-| Ingress        | Disabled; port forwards                                            | Ingress with TLS                           |
-| Realm          | Includes the password-grant client `arguslog-seed` for `make seed` | `keycloak.realm.seedClient.enabled: false` |
-
-## Production installation
-
-### 1. Prerequisites
-
-- A Kubernetes cluster with an ingress controller. The chart does not install one.
-- DNS records and TLS certificates for the hosts of api, ingest, web, landing,
-  mcp and keycloak.
-- PostgreSQL 16 with TimescaleDB, Redis, an S3-compatible bucket and an SMTP relay.
-- Container images. The `Images` workflow publishes all seven to
-  `ghcr.io/<owner>/arguslog/<name>` on pushes to `main` (tag: commit SHA) and on
-  version tags.
-
-### 2. Prepare the databases
-
-`ingest` and `worker` use a role with `BYPASSRLS`; `api` uses the owner role and
-runs the migrations. Keycloak has a database of its own and never shares the
-application database. The pipeline role and its default privileges must exist
-**before** the first migration. Run as a database superuser, with your own
-passwords:
-
-```sql
-CREATE ROLE arguslog LOGIN PASSWORD '<owner-password>';
-CREATE ROLE arguslog_pipeline LOGIN BYPASSRLS PASSWORD '<pipeline-password>';
-CREATE DATABASE arguslog OWNER arguslog;
-\c arguslog
-CREATE EXTENSION IF NOT EXISTS timescaledb;
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-CREATE EXTENSION IF NOT EXISTS citext;
-GRANT USAGE ON SCHEMA public TO arguslog_pipeline;
-ALTER DEFAULT PRIVILEGES FOR ROLE arguslog IN SCHEMA public
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO arguslog_pipeline;
-ALTER DEFAULT PRIVILEGES FOR ROLE arguslog IN SCHEMA public
-  GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO arguslog_pipeline;
-CREATE ROLE keycloak LOGIN PASSWORD '<keycloak-password>';
-CREATE DATABASE keycloak OWNER keycloak;
-```
-
-The bundled development database makes the owner a superuser; an owner without
-superuser rights has not been verified.
-
-Create the object storage bucket as well, with credentials scoped to that bucket
-only. Use a separate bucket and separate credentials for every environment.
-
-### 3. Create the Secrets
-
-The chart only reads existing Secrets. You choose their names; the key names are
-fixed.
-
-| Values key                                  | Keys in the Secret                                                                                                                                  |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `database.existingSecret`                   | `username`, `password` (owner role)                                                                                                                 |
-| `database.pipeline.existingSecret`          | `username`, `password` (`BYPASSRLS` role)                                                                                                           |
-| `redis.existingSecret`                      | `url` (`redis://[user:password@]host:port`)                                                                                                         |
-| `objectStorage.existingSecret`              | `accessKey`, `secretKey`                                                                                                                            |
-| `secrets.existingSecret`                    | environment variable names, see [Application Secret](#application-secret). `ARGUSLOG_ALERTS_SECRET_KEY` is mandatory                                |
-| `keycloak.database.existingSecret`          | `username`, `password`                                                                                                                              |
-| `keycloak.admin.existingSecret`             | `username`, `password` (bootstrap administrator)                                                                                                    |
-| `keycloak.smtp.existingSecret`              | `username`, `password` (required when `keycloak.smtp.auth` is true; the pod gets them as `KEYCLOAK_SMTP_USER` and `KEYCLOAK_SMTP_PASSWORD`)         |
-| `keycloak.identityProviders.existingSecret` | optional: any of `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` |
-
-For example, keeping the values out of the repository:
+Put the values you change in a file of your own, for example `my-values.yaml`,
+and run from the repository root:
 
 ```bash
-kubectl create namespace arguslog
-kubectl create secret generic arguslog-database --namespace arguslog \
-  --from-literal=username="$DB_USER" --from-literal=password="$DB_PASSWORD"
-kubectl create secret generic arguslog-app --namespace arguslog \
-  --from-env-file=/path/outside/the/repository/arguslog-app.env
+export KUBECONFIG="$PWD/infra/kind/.kubeconfig"
+helm upgrade arguslog infra/helm/arguslog \
+  --values infra/helm/arguslog/values-dev.yaml \
+  --values my-values.yaml
 ```
 
-While the GHCR packages are private, also create a registry pull Secret
-(`kubectl create secret docker-registry`) and name it in `image.pullSecrets`.
+Every `helm upgrade` below means this command. The `kubectl` commands below need
+the same `KUBECONFIG`.
 
-### 4. Write the values file
+## Development dependencies
 
-Every empty value that an enabled workload needs stops the rendering with a
-message that names it. A starting point:
+`values-dev.yaml` turns on the `bundled.*` section of the chart. The defaults in
+[`values.yaml`](infra/helm/arguslog/values.yaml) leave it off.
 
-```yaml
-image:
-  registry: ghcr.io/<owner>/arguslog
-  tag: <commit-sha-or-version-tag>
-  pullSecrets:
-    - name: ghcr-pull
-
-ingress:
-  className: nginx
-  hosts:
-    api: api.example.com
-    ingest: ingest.example.com
-    web: app.example.com
-    landing: example.com
-    mcp: mcp.example.com
-    keycloak: auth.example.com
-  tls:
-    - secretName: arguslog-tls
-      hosts:
-        - api.example.com
-        - ingest.example.com
-        - app.example.com
-        - example.com
-        - mcp.example.com
-        - auth.example.com
-
-database:
-  url: jdbc:postgresql://db.example.internal:5432/arguslog
-  existingSecret: arguslog-database
-  pipeline:
-    existingSecret: arguslog-pipeline-database
-redis:
-  existingSecret: arguslog-redis
-objectStorage:
-  endpoint: https://s3.example.com
-  bucket: arguslog-sourcemaps
-  existingSecret: arguslog-object-storage
-secrets:
-  existingSecret: arguslog-app
-oidc:
-  issuerUrl: https://auth.example.com/realms/arguslog
-
-api:
-  env:
-    ARGUSLOG_ENVIRONMENT: production
-    ARGUSLOG_PLATFORM_ADMINS: you@example.com
-
-keycloak:
-  database:
-    url: jdbc:postgresql://db.example.internal:5432/keycloak
-    existingSecret: arguslog-keycloak-database
-  admin:
-    existingSecret: arguslog-keycloak-admin
-  smtp:
-    host: smtp.example.com
-    port: 587
-    from: noreply@example.com
-    existingSecret: arguslog-smtp
-```
-
-Set `objectStorage.uploadEndpoint` only when the CLI and browsers reach the
-storage under another address than the pods do; presigned upload URLs are then
-signed for it.
-
-### 5. Install
-
-```bash
-helm upgrade --install arguslog infra/helm/arguslog \
-  --namespace arguslog \
-  --values my-values.yaml \
-  --rollback-on-failure --timeout 10m
-kubectl get pods --namespace arguslog
-```
-
-Point the DNS records of the `ingress.hosts` entries at the ingress controller.
-The `Helm deploy` workflow (`.github/workflows/helm-deploy.yml`, started by
-hand) runs the same command. It needs the secret `KUBECONFIG` and the variable
-`HELM_VALUES` in the GitHub environment, and an existing namespace and Secrets.
-
-## TLS and ingress
-
-With `ingress.enabled: true` (the default) the chart creates one Ingress with a
-host per enabled component. TLS comes from the standard `ingress.tls` entries;
-create the certificate Secret yourself (for example with `kubectl create secret
-tls`) or with your certificate manager. An empty `publicUrls.<name>` means
-`https://<ingress.hosts.name>`. The issuer in `oidc.issuerUrl` must be exactly
-the URL browsers use.
-
-The chart sets `CORS_ORIGINS` of the api to the public web and landing URLs.
-
-### Cloudflare in front of the ingress
-
-- Proxy the dashboard, api and Keycloak hosts; leave the ingest host unproxied
-  (DNS only), so that events do not take a second hop.
-- Use SSL/TLS mode **Full** or stricter; "Flexible" breaks the connection to the
-  origin.
-- Keep the DKIM, SPF, DMARC and MX records of your mail provider when you edit
-  the zone.
-- To keep clients from reaching the MCP server around Cloudflare, put
-  `CF_ORIGIN_TOKEN` into the application Secret and add a Cloudflare Transform
-  Rule that sends the same value in the `x-origin-token` header.
-- After a change of the Keycloak theme, purge the Cloudflare cache of the
-  Keycloak host. `make purge-keycloak-cache` does that for `auth.arguslog.org`.
+| Topic          | Bundled development mode                                           |
+| -------------- | ------------------------------------------------------------------ |
+| PostgreSQL     | One pod, `timescale/timescaledb:latest-pg16`, 2 GiB volume         |
+| Redis          | One pod, `redis:7-alpine`, 1 GiB volume                            |
+| Object storage | SeaweedFS, 2 GiB volume                                            |
+| Mail           | MailHog catches everything                                         |
+| Secrets        | `bundled.secrets.create` writes fixed development credentials      |
+| Ingress        | Disabled; port forwards                                            |
+| Realm          | Includes the password-grant client `arguslog-seed` for `make seed` |
 
 ## First sign-in
 
@@ -277,7 +112,7 @@ imported **only on the first start** of Keycloak. Later changes of
 them in the admin console.
 
 The `arguslog-seed` client (public, Direct Access Grants enabled) is left out
-unless `keycloak.realm.seedClient.enabled` is true. Keep it false in production.
+unless `keycloak.realm.seedClient.enabled` is true. Keep it false outside local development.
 The browser client `arguslog-web` keeps Direct Access Grants **off**.
 
 ## Social login (GitHub / Google / GitLab)
@@ -289,11 +124,11 @@ the providers without one.
 
 ### Register the OAuth apps
 
-| Provider | Where                                                                                                            | Notes                                                                                                                                                                                                                           |
-| -------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub   | <https://github.com/settings/developers> → **New OAuth App**                                                     | One callback URL per app — register a **separate OAuth App per environment** if you run multiple (local + staging + prod). Set Homepage URL = your dashboard origin; Authorization callback URL = the row from the table below. |
-| Google   | <https://console.cloud.google.com/apis/credentials> → **Create Credentials → OAuth client ID** (Web application) | Supports multiple Authorized redirect URIs — **one app covers every environment**.                                                                                                                                              |
-| GitLab   | <https://gitlab.com/-/user_settings/applications> → **Add new application**                                      | Confidential = yes; scopes = `openid`, `email`, `profile`, `read_user`. Supports multiple Redirect URIs — **one app covers every environment**.                                                                                 |
+| Provider | Where                                                                                                            | Notes                                                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GitHub   | <https://github.com/settings/developers> → **New OAuth App**                                                     | One callback URL per app — register a **separate OAuth App per environment** if you run multiple. Set Homepage URL = your dashboard origin; Authorization callback URL = the row from the table below. |
+| Google   | <https://console.cloud.google.com/apis/credentials> → **Create Credentials → OAuth client ID** (Web application) | Supports multiple Authorized redirect URIs — **one app covers every environment**.                                                                                                                     |
+| GitLab   | <https://gitlab.com/-/user_settings/applications> → **Add new application**                                      | Confidential = yes; scopes = `openid`, `email`, `profile`, `read_user`. Supports multiple Redirect URIs — **one app covers every environment**.                                                        |
 
 ### Callback URLs
 
@@ -306,10 +141,12 @@ Substitute your Keycloak host; the path is identical across providers:
 
 ### Configure the providers
 
-Create a Secret with the keys listed above, name it in
-`keycloak.identityProviders.existingSecret`, run `helm upgrade`, and after every
-later change of the Secret run
-`kubectl rollout restart deployment/arguslog-keycloak --namespace arguslog`.
+Create a Secret with the client ID and secret of each provider you use
+(`GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`,
+`GOOGLE_CLIENT_SECRET`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET`), name it in
+`keycloak.identityProviders.existingSecret`, run [`helm upgrade`](#changing-chart-values),
+and after every later change of the Secret run
+`kubectl rollout restart deployment/arguslog-keycloak`.
 `make up` does not configure any provider in the local cluster.
 
 ### Auto-link by email
@@ -385,8 +222,8 @@ To enable it:
 5. Generate a separate `SLACK_OAUTH_STATE_SECRET` (`openssl rand -hex 32`) —
    never reuse the signing secret; leaking one must not let an attacker
    forge the other. It goes into the application Secret.
-6. Run `helm upgrade` for the changed values, then restart the api:
-   `kubectl rollout restart deployment/arguslog-api --namespace arguslog`.
+6. Run [`helm upgrade`](#changing-chart-values) for the changed values, then restart
+   the api: `kubectl rollout restart deployment/arguslog-api`.
 
 The chart sets `SLACK_OAUTH_REDIRECT_URI` to
 `<public api URL>/api/v1/slack/oauth/callback`.
@@ -434,7 +271,6 @@ Keys of `secrets.existingSecret`. Only the first is mandatory.
 | `TELEGRAM_BOT_TOKEN`                                                                                                 | worker              | Telegram alerts. Empty: logged and dropped                       |
 | `SLACK_SIGNING_SECRET`                                                                                               | api                 | Empty: `/api/v1/slack/commands` rejects everything               |
 | `SLACK_CLIENT_SECRET`, `SLACK_OAUTH_STATE_SECRET`                                                                    | api                 | See [Slack](#slack-workspace-integration)                        |
-| `CF_ORIGIN_TOKEN`                                                                                                    | mcp                 | See [Cloudflare](#cloudflare-in-front-of-the-ingress)            |
 | `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_PUBLIC_KEY` | api                 | Declared for the removed payment features; leave unset           |
 
 ### Optional variables (`api.env`, `ingest.env`, `worker.env`, `mcp.env`)
@@ -443,7 +279,7 @@ Keys of `secrets.existingSecret`. Only the first is mandatory.
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------- |
 | `ARGUSLOG_ENVIRONMENT`                                                                                                                        | Java        | `production` in the chart                                                                                      |
 | `ARGUSLOG_PLATFORM_ADMINS`                                                                                                                    | api         | comma-separated e-mails of platform administrators; empty means none                                           |
-| `RESEND_FROM`                                                                                                                                 | api, worker | `noreply@arguslog.local` (api), `alerts@arguslog.org` (worker): set your own                                   |
+| `RESEND_FROM`                                                                                                                                 | api, worker | `noreply@arguslog.local` (api), `alerts@arguslog.local` (worker): set your own                                 |
 | `INVITE_EMAIL_API_URL`                                                                                                                        | api         | `https://api.resend.com`                                                                                       |
 | `SLACK_CLIENT_ID`                                                                                                                             | api         | Slack OAuth client ID                                                                                          |
 | `SLACK_OAUTH_SCOPES`, `SLACK_AUTHORIZE_URL`, `SLACK_API_BASE_URL`                                                                             | api         | `commands,chat:write,incoming-webhook` and the public Slack endpoints                                          |
@@ -470,7 +306,7 @@ longer read.
 The dashboard and the landing page read `/runtime-config.js`
 (`window.__ARGUSLOG_CONFIG__`) when the page loads. The chart renders it from
 `publicUrls`, the ingress hosts and `web.dogfoodDsn` / `landing.dogfoodDsn`, so
-a changed URL needs a `helm upgrade`, not a new image.
+a changed URL needs a [`helm upgrade`](#changing-chart-values), not a new image.
 
 | Site      | Keys                                                                                                                                                                                     |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -485,8 +321,7 @@ Kubernetes does not restart pods when an external Secret changes. After a change
 restart the workloads that read it, for example:
 
 ```bash
-kubectl rollout restart deployment/arguslog-api deployment/arguslog-worker \
-  --namespace arguslog
+kubectl rollout restart deployment/arguslog-api deployment/arguslog-worker
 ```
 
 `ARGUSLOG_ALERTS_SECRET_KEY` encrypts `alert_destinations.config_encrypted` and
@@ -509,7 +344,7 @@ Keep a copy of the key with your backups.
 2. For the services, add it as `ARGUSLOG_DSN` to the application Secret and
    restart them.
 3. For the browser applications, set `web.dogfoodDsn` and `landing.dogfoodDsn`
-   and run `helm upgrade`. The browser DSN is visible to every visitor.
+   and run [`helm upgrade`](#changing-chart-values). The browser DSN is visible to every visitor.
 
 ## Data retention
 
@@ -517,74 +352,6 @@ The worker purges events beyond the retention of the owner's tier.
 `RETENTION_DRY_RUN` is `true` by default: read the log of one run, then set it to
 `false` under `worker.env`. Independently of that, a TimescaleDB retention policy
 drops `events` chunks older than 365 days.
-
-## Backups
-
-Back up:
-
-1. **The application database**, with
-   [`scripts/backup-postgres.sh`](scripts/backup-postgres.sh). See
-   [Postgres backups and restore](docs/operations/backup-restore.md).
-2. **The Keycloak database** — accounts, rotated passwords and SMTP settings live
-   there, and the realm import cannot recreate them. The script does not cover
-   it by default; use `pg_dump` / `pg_restore` with a client of the server's
-   major version.
-3. **The object storage bucket** — losing source maps leaves issues with minified
-   frames, but loses no events.
-4. **The application Secret**, above all `ARGUSLOG_ALERTS_SECRET_KEY`.
-
-## Upgrades and rollback
-
-`api` runs the Flyway migrations when it starts. Take a backup first, then run
-the install command with the new `image.tag`:
-
-```bash
-helm upgrade arguslog infra/helm/arguslog --namespace arguslog \
-  --values my-values.yaml --rollback-on-failure --timeout 10m
-```
-
-The chart takes one `image.tag` for every workload. Check the schema version with
-`SELECT version FROM flyway_schema_history ORDER BY installed_rank DESC LIMIT 3;`.
-
-To go back to an earlier release:
-
-```bash
-helm history arguslog --namespace arguslog
-helm rollback arguslog <revision> --namespace arguslog --wait
-```
-
-A rollback does not undo database migrations. If the older version cannot work
-with the newer schema, restore the backup taken before the upgrade.
-
-## Moving from the earlier single-host container installation
-
-The volumes of that installation are **not** migrated automatically. The
-application database can be moved with the backup scripts; they need
-`pg_dump`, `pg_restore`, `psql`, `gzip`, the `aws` CLI and an S3-compatible
-bucket to pass the dump through.
-
-1. With the old PostgreSQL still running and the old services stopped, run
-   `scripts/backup-postgres.sh` against it.
-2. [Prepare the new databases](#2-prepare-the-databases).
-3. Before installing the chart, run `scripts/restore-postgres.sh` with a
-   `TARGET_DATABASE_URL` that connects as the owner role, so that the pipeline
-   role gets its privileges on the restored tables.
-4. Install the chart.
-5. Compare the row counts with the `row-counts-*.txt` file of the backup.
-
-The variables of both scripts are described in
-[Postgres backups and restore](docs/operations/backup-restore.md). The weekly
-restore check covers an ordinary table only; a restore of the TimescaleDB
-`events` hypertable has not been verified, so keep the old volumes until you have
-checked the result.
-
-Not automated at all:
-
-- Keycloak users and settings. Users who register again with the same e-mail
-  address get their existing dashboard account.
-- Source maps: copy the bucket contents with an S3 tool.
-- Encrypted alert destinations and Slack connections, if the old installation
-  ran without `ARGUSLOG_ALERTS_SECRET_KEY`: create them again.
 
 ## Tier model
 
@@ -606,12 +373,8 @@ grant for each user.
 
 `.github/workflows/self-host-smoke.yml` builds the images, installs the chart in
 kind, sends an event through it (`infra/kind/smoke.sh`) and removes it. It runs
-on pushes to `dev` and on pull requests that touch the chart, the cluster
+on pushes to `main` and on pull requests that touch the chart, the cluster
 scripts, a Dockerfile or Keycloak.
-
-For your own deployment pipelines, the only contract is "Flyway must succeed
-before the API reports ready". Waiting for `/actuator/health/readiness` to return
-`UP` is sufficient.
 
 ## Troubleshooting
 
@@ -622,7 +385,8 @@ before the API reports ready". Waiting for `/actuator/health/readiness` to retur
   install to v2.x without running the V29 backfill. Run `flyway migrate`
   manually before starting the new api.
 - **Web shows a blank page** — open `https://<web-host>/runtime-config.js` and
-  check the URLs; correct `publicUrls` or `ingress.hosts` and run `helm upgrade`.
+  check the URLs; correct `publicUrls` or `ingress.hosts` and run
+  [`helm upgrade`](#changing-chart-values).
 - **Admin grants don't take effect** — the daily cron downgrades expired
   grants; if a user complains their tier dropped, check `users.tier_expires_at`
   vs `NOW()` in Postgres. A grant with `months=0` has

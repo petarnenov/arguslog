@@ -4,7 +4,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/arguslog.svg)](https://pypi.org/project/arguslog/)
 [![License](https://img.shields.io/pypi/l/arguslog.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Python SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Python SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Captures unhandled exceptions, manually-reported errors, and `logging` records from
 Python 3.9+ apps, then ships them to the Arguslog ingest endpoint where they're
 fingerprinted, stored, and surfaced on the dashboard.

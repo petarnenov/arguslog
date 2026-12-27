@@ -37,7 +37,7 @@ function renderCard(props: { orgId?: number; orgSlug?: string }) {
 function mockCapabilitySnapshot(toolNames: string[]) {
   vi.mocked(getConnectionStatus).mockResolvedValue({
     settings: {
-      endpoint: 'https://mcp.arguslog.org/mcp',
+      endpoint: 'http://localhost:8090/mcp',
       persistenceMode: 'session',
       debug: false,
       theme: 'system',

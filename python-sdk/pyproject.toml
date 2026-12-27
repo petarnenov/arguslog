@@ -25,7 +25,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://arguslog.org"
+Homepage = "https://github.com/petarnenov/arguslog"
 Source = "https://github.com/petarnenov/arguslog"
 
 [project.optional-dependencies]

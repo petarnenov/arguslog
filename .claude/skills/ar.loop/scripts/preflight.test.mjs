@@ -10,10 +10,9 @@ const script = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
 const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
 const BOOKS = ['ar-spring-conventions', 'ar-spring-test-conventions'];
 const SKILLS = ['ar.loop', 'ar.merge', 'ar.commit', 'ar.jira.comment', 'ar.jira.retro', 'ar.jira.estimate.hh',
-    'ar.deploy', 'ar.deployed', 'ar.sync', 'ar.incremental.review'];
+    'ar.sync', 'ar.incremental.review'];
 const SUPPORT_FILES = ['ar.loop/lessons.md', 'ar.loop/references/cost-controls.md', 'ar.loop/references/stack.md',
-    'ar.deploy/scripts/deploy.mjs', 'ar.deploy/scripts/deploy.test.mjs', 'ar.deployed/scripts/deployed.mjs',
-    'ar.deployed/scripts/deployed.test.mjs', 'ar.sync/scripts/sync-ar.mjs', 'ar.sync/scripts/sync-ar.test.mjs',
+    'ar.sync/scripts/sync-ar.mjs', 'ar.sync/scripts/sync-ar.test.mjs',
     'ar.sync/assets/lessons.template.md'];
 const HOOK_FILES = ['.claude/hooks/path-guard.py', '.claude/skills/ar.loop/scripts/g1-spec-review-hook.mjs',
     '.claude/skills/ar.loop/scripts/run-close-hook.mjs'];

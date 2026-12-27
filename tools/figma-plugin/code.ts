@@ -626,7 +626,7 @@ function buildLogin(): FrameNode {
   );
 
   const title = txt('Arguslog', { size: 32, weight: 'Bold', lineHeight: 38 });
-  const tagline = txt("Error tracking that doesn't break the bank.", {
+  const tagline = txt('Less dashboard. More dialogue.', {
     size: 16,
     color: C.textSub,
     lineHeight: 24,
@@ -637,8 +637,8 @@ function buildLogin(): FrameNode {
   const badgeRow = frame(
     'perks',
     { dir: 'V', gap: 10, cross: 'CENTER' },
-    pillBadge('FREE 5K EVENTS / MONTH', C.success, C.successBg),
-    pillBadge('EU HOSTED · OPEN SOURCE', C.primary, C.primarySoft),
+    pillBadge('RUNS LOCALLY', C.success, C.successBg),
+    pillBadge('SELF-HOSTED · OPEN SOURCE', C.primary, C.primarySoft),
   );
 
   const heroBlock = frame(
@@ -667,7 +667,7 @@ function buildLogin(): FrameNode {
       color: C.textMute,
       align: 'CENTER',
     }),
-    txt('Self-hosted? You own your data.', {
+    txt('Runs on your machine. You own your data.', {
       size: 12,
       color: C.textMute,
       align: 'CENTER',
@@ -1453,7 +1453,7 @@ function buildAlerts(): FrameNode {
     { dir: 'V', gap: 10, w: 'FILL' },
     destination('Slack', '#alerts-prod · 2 rules', true, 'S'),
     destination('Discord', 'Connect your server', false, 'D'),
-    destination('Email', 'ops@arguslog.org', true, '@'),
+    destination('Email', 'ops@example.com', true, '@'),
     destination('Webhook', 'Custom HTTP endpoint', false, '{'),
   );
 

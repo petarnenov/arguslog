@@ -29,7 +29,7 @@ function renderFlow(slug: string, overrides: Partial<Parameters<typeof Onboardin
   const onPing = vi.fn();
   const props: Parameters<typeof OnboardingFlow>[0] = {
     slug,
-    dsn: 'arguslog://abc@arguslog.org/api/42',
+    dsn: 'arguslog://abc@localhost:8080/api/42',
     pingState: {
       onPing,
       isPending: false,

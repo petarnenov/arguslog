@@ -133,7 +133,7 @@ describe('sourcemaps upload', () => {
     });
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('upload to R2 failed');
+    expect(result.stderr).toContain('upload to object storage failed');
     expect(result.stderr).toContain('403');
   });
 });

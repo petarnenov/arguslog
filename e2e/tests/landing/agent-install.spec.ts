@@ -22,7 +22,7 @@ test.describe('landing — Agent Install section', () => {
     ).toBeVisible();
 
     // 3 step cards — assert each step number-prefixed title is visible.
-    await expect(page.getByText(/^1\.\s*sign up/i)).toBeVisible();
+    await expect(page.getByText(/^1\.\s*run arguslog locally/i)).toBeVisible();
     await expect(page.getByText(/^2\.\s*open connect/i)).toBeVisible();
     await expect(page.getByText(/^3\.\s*paste into your agent/i)).toBeVisible();
 

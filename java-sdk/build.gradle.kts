@@ -123,7 +123,7 @@ mavenPublishing {
         name.set("Arguslog Java SDK")
         description.set(
             """
-            Java SDK for Arguslog (https://arguslog.org), a multi-tenant error tracking platform.
+            Java SDK for Arguslog (https://github.com/petarnenov/arguslog), a multi-tenant error tracking platform.
 
             Three integration paths in one artifact:
               1. Plain Java — Arguslog.init(...) + captureException / captureMessage facade.
@@ -162,7 +162,7 @@ mavenPublishing {
             developer {
                 id.set("arguslog")
                 name.set("Arguslog team")
-                url.set("https://arguslog.org")
+                url.set("https://github.com/petarnenov/arguslog")
             }
         }
         scm {

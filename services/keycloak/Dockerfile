@@ -32,7 +32,7 @@ COPY --from=builder --chown=1000:0 /tmp/keycloak-home/ /home/keycloak/
 
 # Social-login (GitHub / Google) IdP patcher — runs from the entrypoint AFTER kc.sh starts.
 # Realm imports only happen on first boot; this script is the authoritative way to keep
-# long-running prod realms in sync with the env-var-supplied OAuth credentials. See
+# already imported realms in sync with the env-var-supplied OAuth credentials. See
 # SELF_HOSTING.md for the env-var contract.
 #
 # The script uses /opt/keycloak/bin/kcadm.sh (bundled with the image) instead of curl + jq —
@@ -55,11 +55,9 @@ ENV KC_METRICS_ENABLED=true
 
 # Theme static-resource Cache-Control max-age. Default is 2592000s (30 days) which is great
 # for performance but disastrous for theme updates: the resource URL hash (`/resources/{ver}/`)
-# is build-time-stable for a given KC version, so CDNs (Cloudflare in front of arguslog.org)
-# cache the SAME URL for 30 days across multiple deploys → users keep seeing the old CSS.
-# 3600s (1 hour) is a safety net: even if an operator skips the explicit `make
-# purge-keycloak-cache` step, every browser/CDN auto-refreshes within an hour. The Makefile
-# target stays the primary path for instant-feedback theme updates.
+# is build-time-stable for a given KC version, so browsers and proxies cache the SAME URL for
+# 30 days across image rebuilds → users keep seeing the old CSS. With 3600s (1 hour) every
+# cache refreshes within an hour.
 ENV KC_SPI_THEME_STATIC_MAX_AGE=3600
 
 EXPOSE 8080

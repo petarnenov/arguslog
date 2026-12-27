@@ -21,8 +21,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Spends one token of {@link ApiRateLimiter} per request. The bucket key is the user for an
  * authenticated request and the client address otherwise; {@code X-Forwarded-For} is trusted
- * because Cloudflare is the first hop on app/api/auth subdomains. Public webhooks use the strict
- * tier.
+ * because the ingress is the first hop in front of the api. Public webhooks use the strict tier.
  */
 @ServerFilter("/api/**")
 @Requires(property = "arguslog.ratelimit.enabled", value = "true", defaultValue = "true")

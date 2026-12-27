@@ -34,9 +34,8 @@ type DsnListResponse = DsnSummary[];
  *   1. ARGUSLOG_INGEST_URL env override (set this for self-hosted)
  *   2. Derive from the api base URL by swapping the api subdomain → ingest
  *
- * The derive is heuristic but matches every deployment shape we ship — single-host monorepo
- * (api.arguslog.org → ingest.arguslog.org), self-host (api.acme.internal → ingest.acme.internal),
- * local dev (localhost:8081 → localhost:8080). Operators with a custom layout point to
+ * The derive is heuristic but covers local dev (localhost:8081 → localhost:8080) and
+ * self-host (api.acme.internal → ingest.acme.internal). Operators with a custom layout point to
  * ARGUSLOG_INGEST_URL explicitly.
  */
 export async function ping(

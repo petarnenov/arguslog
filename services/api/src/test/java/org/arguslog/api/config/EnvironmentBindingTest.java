@@ -67,6 +67,17 @@ class EnvironmentBindingTest {
   }
 
   @Test
+  void nowPaymentsCallbackDefaultsToTheLocalApi() {
+    try (ApiWebServer api = ApiWebServer.start()) {
+      assertThat(
+              api.bean(ApplicationContext.class)
+                  .getEnvironment()
+                  .getProperty("arguslog.nowpayments.ipn-callback-url", String.class))
+          .contains("http://localhost:8081/api/v1/webhooks/nowpayments");
+    }
+  }
+
+  @Test
   void platformAdminsComeFromACommaSeparatedList() {
     try (ApiWebServer api =
         ApiWebServer.start(

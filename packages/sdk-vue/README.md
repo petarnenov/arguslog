@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-vue.svg)](https://www.npmjs.com/package/@arguslog/sdk-vue)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-vue.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Vue 3 SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Vue 3 SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Ships a Vue plugin that initialises the underlying browser SDK, hooks into
 `app.config.errorHandler` to capture component errors automatically, and exposes a
 `useArguslog()` composable plus an `ArguslogErrorBoundary` component for opt-in

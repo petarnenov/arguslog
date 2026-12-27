@@ -24,7 +24,7 @@ function renderBadge() {
 function mockStatus(authSession: Partial<ConnectionStatus['authSession']>) {
   vi.mocked(getConnectionStatus).mockResolvedValue({
     settings: {
-      endpoint: 'https://mcp.arguslog.org/mcp',
+      endpoint: 'http://localhost:8090/mcp',
       persistenceMode: 'session',
       debug: false,
       theme: 'system',

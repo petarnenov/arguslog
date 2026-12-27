@@ -7,11 +7,10 @@
 // path uses.
 //
 // Run:
-//   ARGUSLOG_API_URL=https://api.staging.example.com \
+//   ARGUSLOG_API_URL=http://localhost:8081 \
 //   k6 run infra/k6/dashboard-read.js
 //
-// Once Keycloak is on staging (#6), an authed variant lands here to hit the BillingPage poll
-// directly. Until then we benchmark the unauthenticated endpoints to detect throughput
+// There is no authed variant that hits the BillingPage poll directly, so we benchmark the unauthenticated endpoints to detect throughput
 // regressions in the api's request handling.
 import http from 'k6/http';
 import { check } from 'k6';
@@ -32,9 +31,8 @@ export const options = {
   },
   thresholds: {
     http_req_failed: ['rate<0.05'],
-    // Targets are floor + headroom. Round-trip from EU to staging in us-west1 is ~180 ms,
-    // so anything well past 250 ms means actual application work. Bump these once production
-    // moves to a closer region.
+    // Targets are floor + headroom. The baseline was measured against a remote host with a
+    // ~180 ms round trip, so a local run should stay well below them.
     'http_req_duration{endpoint:health}': ['p(95)<250'],
     'http_req_duration{endpoint:openapi}': ['p(95)<400'],
   },

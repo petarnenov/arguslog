@@ -1,9 +1,8 @@
 # P5 — k6 baseline numbers
 
-First baseline captured **2026-05-06** against the freshly-deployed staging environment
-(`arguslog-*-staging.up.railway.app`, Railway us-west1, free tier). Runner was the developer
-laptop on home broadband from EU — round-trip floor is **~180 ms**, so all latency targets
-inherit that as a baked-in tax until production moves to a closer region.
+Historical baseline, captured **2026-05-06** against a remote environment in us-west1 that is
+no longer maintained. Runner was the developer laptop on home broadband from EU — round-trip
+floor is **~180 ms**, so all latency targets below inherit that as a baked-in tax.
 
 ## Ingest hot path — `infra/k6/ingest-hot-path.js`
 

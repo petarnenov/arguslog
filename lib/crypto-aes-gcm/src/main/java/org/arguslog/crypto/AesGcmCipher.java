@@ -18,9 +18,8 @@ import javax.crypto.spec.SecretKeySpec;
  * </pre>
  *
  * <p>The leading version byte makes master-key rotation a config bump + a background re-encrypt of
- * rows whose first byte is the old version — no schema migration. Real KMS integration (Cloudflare
- * Workers Secrets, AWS KMS, etc.) is a separate adapter; this class is the local fast-path used by
- * both services in production today.
+ * rows whose first byte is the old version — no schema migration. A real KMS integration is a
+ * separate adapter; this class is the local implementation used by both services.
  *
  * <p>Stateless after construction: instances are thread-safe (the underlying {@link Cipher} is
  * created fresh per call). One {@link SecureRandom} per instance for IV generation.

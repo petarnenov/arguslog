@@ -166,7 +166,7 @@ export function ConnectProjectPage() {
   // magic-prompt-inline-secrets). PAT plaintext is gone after navigation, so on every
   // fresh mount where freshPat is null we mint a new one — even if a prior "Connect
   // quickstart" PAT exists in /me/tokens. The user can revoke stale tokens at
-  // app.arguslog.org/me/tokens or via the delete_me_tokens MCP tool; we choose token
+  // /me/tokens or via the delete_me_tokens MCP tool; we choose token
   // churn over a broken paste-and-go UX. DSN is treated differently: existing active
   // DSNs are reconstructed into the prompt (the SDK only needs the public part), so we
   // only mint a new DSN when none exists. The ref guard keeps this strictly one-shot
@@ -231,9 +231,8 @@ export function ConnectProjectPage() {
       buildSnippets({
         dsn: dsnString,
         pat: patString,
-        // Production runs at arguslog.org; self-hosters override via VITE_API_BASE_URL and the
-        // snippet builder emits ARGUSLOG_API_URL automatically when the value differs.
-        apiUrl: deriveApiUrl(env.VITE_API_BASE_URL),
+        apiUrl: env.VITE_API_BASE_URL,
+        dashboardUrl: window.location.origin,
       }),
     [dsnString, patString],
   );
@@ -594,16 +593,4 @@ function groupSnippets(all: ConnectSnippet[]): Record<SnippetGroup, ConnectSnipp
     mcp: all.filter((s) => s.group === 'mcp'),
     cli: all.filter((s) => s.group === 'cli'),
   };
-}
-
-/**
- * The API base URL the user's tooling should hit. Production is the canonical arguslog.org
- * host (snippets stay clean); self-hosted deployments differ and the snippet builder picks
- * that up to emit ARGUSLOG_API_URL automatically.
- */
-function deriveApiUrl(viteApiBaseUrl: string): string {
-  // Heuristic: if the dashboard is running against the canonical prod api, we don't need to
-  // splash ARGUSLOG_API_URL into every snippet. Self-host overrides surface as-is.
-  if (viteApiBaseUrl.includes('arguslog.org')) return 'https://arguslog.org';
-  return viteApiBaseUrl;
 }

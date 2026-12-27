@@ -65,7 +65,7 @@ mavenPublishing {
     pom {
         name.set("Arguslog Micronaut SDK")
         description.set(
-            "Reports unhandled errors of Micronaut applications to Arguslog (https://arguslog.org). " +
+            "Reports unhandled errors of Micronaut applications to Arguslog (https://github.com/petarnenov/arguslog). " +
                 "Configured with arguslog.* properties.",
         )
         url.set("https://github.com/petarnenov/arguslog/tree/main/java-sdk")
@@ -81,7 +81,7 @@ mavenPublishing {
             developer {
                 id.set("arguslog")
                 name.set("Arguslog team")
-                url.set("https://arguslog.org")
+                url.set("https://github.com/petarnenov/arguslog")
             }
         }
         scm {

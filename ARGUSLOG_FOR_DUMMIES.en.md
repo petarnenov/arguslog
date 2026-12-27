@@ -16,7 +16,7 @@ _The little book that explains how the whole Arguslog works as if to a 6-year-ol
 8. [Inside the Library](#8-inside-the-library)
 9. [The Police: Rate Limits & Quotas](#9-the-police-rate-limits--quotas)
 10. [Releases and Source Maps — The Translation Magic](#10-releases-and-source-maps--the-translation-magic)
-11. [Where Everything Lives: Deployment](#11-where-everything-lives-deployment)
+11. [Where Everything Lives](#11-where-everything-lives)
 12. [Tests: The Four Tiers](#12-tests-the-four-tiers)
 13. [MCP — The Bridge for AI Friends](#13-mcp--the-bridge-for-ai-friends)
 14. [The Public Mirror](#14-the-public-mirror)
@@ -35,7 +35,7 @@ The problem is: if you're playing and the game breaks on **your** phone — **th
 
 **Arguslog** is a big city that helps programmers see **all** the breakages from **all** the players around the world — in one place. Like big eyes everywhere. 👀
 
-Arguslog is an **open-source**, **multi-tenant** error-tracking platform — like Sentry, but yours. You can host it on your own infrastructure (self-host), or use the hosted version at `arguslog.org` for free.
+Arguslog is an **open-source**, **multi-tenant** error-tracking platform — like Sentry, but yours. You start it locally, on your own infrastructure (self-host).
 
 **What it does concretely:**
 
@@ -126,7 +126,7 @@ When the programmer wants something, they don't walk into the library themselves
 
 ### 🖥️ Web — the pretty reading room
 
-The site you open — `arguslog.org`. React + Mantine + Vite. Here you see:
+The site you open — `http://localhost:5173`. React + Mantine + Vite. Here you see:
 
 - 📊 The list of errors
 - 📈 Charts
@@ -147,10 +147,9 @@ Before you enter the Web room, **Keycloak**, the bouncer:
 
 For big things (sourcemaps):
 
-- In production — **R2** (Cloudflare)
 - Locally — **SeaweedFS**
 
-Both speak the same S3 language, and the code only knows the door (a port), not the product.
+It speaks the S3 language, and the code only knows the door (a port), not the product.
 
 ### 🤖 MCP — the bridge for AI helpers
 
@@ -190,9 +189,9 @@ Let's follow **one error** from start to finish:
    ↓
 🧙‍♂️ SDK helper (sdk-browser) sees the error, writes a letter:
    "Cannot read property 'price' of undefined
-    checkout.js:42, DSN: arguslog://MFAQ...@ingest.arguslog.org/api/17"
+    checkout.js:42, DSN: arguslog://MFAQ...@localhost:8080/api/17"
    ↓
-🌐 The letter flies over the internet to ingest.arguslog.org
+🌐 The letter flies over the network to http://localhost:8080
    ↓
 📮 Ingest the postman:
    ✓ Checks the DSN — OK
@@ -217,7 +216,7 @@ Let's follow **one error** from start to finish:
    ↓
 📱 The programmer sees the notification
    ↓
-💻 Opens arguslog.org/issues/123
+💻 Opens http://localhost:5173/issues/123
    ↓
 🌐 Web → GET /api/v1/issues/123
    ↓
@@ -281,7 +280,7 @@ Like a hospital: ER (ingest), operating theatre (worker), and reception (api). Y
 ### Step-by-step sign-in
 
 ```
-1. 👤 Petar opens arguslog.org
+1. 👤 Petar opens http://localhost:5173
 2. 🌐 Web: "Do you have a valid badge?" Nope!
 3. 🔀 Redirects to the Keycloak login page
 4. 👤 Petar types email + password
@@ -484,7 +483,7 @@ The developer understands instantly. 🎯
 
 ---
 
-## 11. Where Everything Lives: Deployment
+## 11. Where Everything Lives
 
 ### 🏠 Life 1: Local dev
 
@@ -495,7 +494,7 @@ make dev
 Starts:
 
 - ☸️ A local Kubernetes (kind) cluster — Postgres+Timescale, Redis, Keycloak, SeaweedFS (S3), MailHog
-- 🟢 mprocs TUI — panels: ingest (8080), api (8081), worker (8082), web (5173), landing (5174), plus infra logs on demand
+- 🟢 mprocs TUI — panels: ingest (8080), api (8081), worker (8082), web (5173), landing (5174), mcp (8090), plus infra logs on demand
 
 ### 🧪 Life 2: The whole town in kind
 
@@ -503,25 +502,7 @@ Starts:
 make self-host-test
 ```
 
-Builds every image, installs the Helm chart in the local cluster and checks that every service answers.
-
-### 🌍 Life 3: Kubernetes with Helm
-
-1. The `Images` GitHub workflow builds the Docker images and publishes them to the registry
-2. A person starts the `Helm deploy` workflow **by hand** (no auto-deploy)
-3. Helm installs the chart from `infra/helm/arguslog`
-
-So far the chart has only been checked in kind — a production deploy has not been run. More in [SELF_HOSTING.md](SELF_HOSTING.md).
-
-### Cloudflare in front
-
-```
-A user in Japan
-    ↓
-🌐 Cloudflare (CDN caches + DDoS protection + DNS)
-    ↓
-☸️ Kubernetes (your services)
-```
+Builds every image, installs the Helm chart in the local cluster and checks that every service answers. More in [SELF_HOSTING.md](SELF_HOSTING.md).
 
 ---
 
@@ -556,7 +537,7 @@ Guarantees that SDK ↔ Ingest never drift out of sync.
 
 ### 4. E2E tests (Playwright, 10%)
 
-Real browser → arguslog.org → login → creates an org → sends an event → verifies it in the dashboard.
+Real browser → http://localhost:5173 → login → creates an org → sends an event → verifies it in the dashboard.
 
 The slowest tier but the most realistic.
 
@@ -698,7 +679,7 @@ async function executeTool(client, name, args) {
 `ArguslogClient` makes the HTTP request:
 
 ```ts
-fetch('https://api.arguslog.org/api/v1/orgs/8', {
+fetch('http://localhost:8081/api/v1/orgs/8', {
   method: 'PATCH',
   headers: {
     Authorization: `Bearer ${ARGUSLOG_PAT}`,
@@ -734,16 +715,16 @@ fetch('https://api.arguslog.org/api/v1/orgs/8', {
 
 Arguslog has **two** GitHub repos:
 
-### Repo 1: `petarnenov/arguslog` (PRIVATE)
+### Repo 1: `petarnenov/arguslog` (PUBLIC)
 
 - `apps/web`, `apps/landing` — sources
 - `services/api`, `ingest`, `worker` — Java backend
 - `packages/sdk-*` — SDK source
-- `infra/` — deployment configs
+- `infra/` — Helm chart and scripts for the local kind cluster
 - `.github/workflows/` — CI/CD
 - Everything else
 
-The manor house — all the code. Not public (internal configuration, history, …).
+The manor house — all the code, open to everyone.
 
 ### Repo 2: `petarnenov/arguslog-sdks` (PUBLIC)
 
@@ -752,13 +733,7 @@ The manor house — all the code. Not public (internal configuration, history, �
 - `cli/` — the CLI
 - `examples/`
 
-The front gate — open-source pieces only. Built automatically:
-
-```bash
-scripts/sync-public-mirror.sh
-```
-
-On a `main` push in the private repo → CI fires → syncs the selected files into the public mirror → pushes. The SDKs install from npm/PyPI/Maven, the README points to GitHub, without leaking the private code.
+The front gate — a copy of only the pieces you install in your own app. The SDKs install from npm/PyPI/Maven, and the README points to GitHub.
 
 ---
 
@@ -867,8 +842,6 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
         │                 │                 │
         └─────────────────┼─────────────────┘
                           ↓
-                  🌍 Cloudflare CDN
-                          ↓
                   ┌───────┴───────┐
                   ↓               ↓
             📮 Ingest         🛎️ API
@@ -894,9 +867,9 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
 4. **RLS = automatic isolation** between orgs
 5. **API-first + OpenAPI = SDK/MCP/CLI generate themselves**
 6. **Monorepo = one commit changes everything at once**
-7. **Kubernetes with a Helm chart — local (kind) today, the same chart for production, deploy started by hand**
+7. **Kubernetes with a Helm chart — everything starts locally (kind)**
 8. **OSS pivot — no billing, only admin-granted tiers**
-9. **Public mirror = SDKs public, backend private**
+9. **Everything is public — the mirror carries only the SDKs, the MCP and the CLI**
 
 ### TL;DR for a 6-year-old
 
@@ -911,7 +884,7 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
 7. They spot the error and fix it
 8. EVERYTHING'S WELL! 🎉
 
-And it all runs in **one city** (the hosted arguslog.org) or in **your house** (self-hosted on your own Kubernetes).
+And it all runs in **your house** (self-hosted, in a local Kubernetes on your own machine).
 
 ---
 

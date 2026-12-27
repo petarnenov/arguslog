@@ -44,7 +44,7 @@ describe('ConnectionForm', () => {
   beforeEach(() => {
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://mcp.arguslog.org/mcp',
+        endpoint: 'http://localhost:8090/mcp',
         persistenceMode: 'persistent',
         debug: false,
         theme: 'system',
@@ -80,7 +80,7 @@ describe('ConnectionForm', () => {
     await waitFor(() => expect(connect).toHaveBeenCalled());
     expect(vi.mocked(connect).mock.calls[0]?.[0]).toEqual({
       pat: 'arglog_pat_test',
-      endpoint: 'https://mcp.arguslog.org/mcp',
+      endpoint: 'http://localhost:8090/mcp',
       persistenceMode: 'persistent',
       debug: false,
     });
@@ -90,7 +90,7 @@ describe('ConnectionForm', () => {
   it('hydrates untouched fields from loaded settings', async () => {
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://staging.arguslog.org/mcp',
+        endpoint: 'https://mcp.example.com/mcp',
         persistenceMode: 'session',
         debug: true,
         theme: 'system',
@@ -107,8 +107,8 @@ describe('ConnectionForm', () => {
     renderForm();
 
     await waitFor(() =>
-      expect(screen.getByPlaceholderText('https://mcp.arguslog.org/mcp')).toHaveValue(
-        'https://staging.arguslog.org/mcp',
+      expect(screen.getByPlaceholderText('http://localhost:8090/mcp')).toHaveValue(
+        'https://mcp.example.com/mcp',
       ),
     );
     expect(screen.getByRole('combobox')).toHaveValue('session');
@@ -118,7 +118,7 @@ describe('ConnectionForm', () => {
   it('shows the "PAT stored" badge and masked placeholder when a PAT is already persisted', async () => {
     vi.mocked(getConnectionStatus).mockResolvedValue({
       settings: {
-        endpoint: 'https://mcp.arguslog.org/mcp',
+        endpoint: 'http://localhost:8090/mcp',
         persistenceMode: 'persistent',
         debug: false,
         theme: 'system',

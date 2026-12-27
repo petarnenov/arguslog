@@ -31,7 +31,7 @@ record CorsPolicy(
           true,
           Duration.ofHours(1));
 
-  /** The public status page on arguslog.org reads the health endpoints from the browser. */
+  /** The landing status page reads the health endpoints from the browser. */
   private static final CorsPolicy MANAGEMENT =
       new CorsPolicy(
           Pattern.compile("/actuator/(health|info|metrics)(/.*)?"),

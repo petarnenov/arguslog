@@ -15,7 +15,7 @@ const theme = createTheme({
 
 // Shared key with apps/web so a future shared-domain cookie bridge can promote the choice
 // across origins. Today the two SPAs read independent localStorage entries because they live
-// on different origins (arguslog.org vs app.arguslog.org).
+// on different origins (localhost:5174 vs localhost:5173).
 const colorSchemeManager = localStorageColorSchemeManager({ key: 'arguslog-color-scheme' });
 
 export function Providers({ children }: { children: ReactNode }) {

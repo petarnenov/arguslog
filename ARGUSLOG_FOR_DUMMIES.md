@@ -16,7 +16,7 @@ _Книжката, която обяснява как работи целият 
 8. [Библиотеката отвътре](#8-библиотеката-отвътре)
 9. [Полицията: Rate Limits & Quotas](#9-полицията-rate-limits--quotas)
 10. [Релизи и Source Maps — магията на превода](#10-релизи-и-source-maps--магията-на-превода)
-11. [Къде живее всичко: Deployment](#11-къде-живее-всичко-deployment)
+11. [Къде живее всичко](#11-къде-живее-всичко)
 12. [Тестове: четирите нива](#12-тестове-четирите-нива)
 13. [MCP — мостът за AI приятели](#13-mcp--мостът-за-ai-приятели)
 14. [Публичното огледало](#14-публичното-огледало)
@@ -35,7 +35,7 @@ _Книжката, която обяснява как работи целият 
 
 **Arguslog** е голям град, който помага на програмистите да виждат **всички** счупвания от **всички** играчи по света — на едно място. Като големи очи навсякъде. 👀
 
-Arguslog е **open-source**, **multi-tenant** error tracking платформа — като Sentry, но твоя. Можеш да си я качиш на собствена инфраструктура (self-host), или да ползваш хостнатата версия на `arguslog.org` безплатно.
+Arguslog е **open-source**, **multi-tenant** error tracking платформа — като Sentry, но твоя. Стартираш си я локално, на собствена инфраструктура (self-host).
 
 **Какво прави конкретно:**
 
@@ -126,7 +126,7 @@ set-project <slug>` команди от всеки канал; resolve-вани�
 
 ### 🖥️ Web — красивата стая за четене
 
-Сайтът, който отваряш — `arguslog.org`. React + Mantine + Vite. Тук виждаш:
+Сайтът, който отваряш — `http://localhost:5173`. React + Mantine + Vite. Тук виждаш:
 
 - 📊 Списък с грешки
 - 📈 Графики
@@ -147,10 +147,9 @@ Web няма свой ум — само пита API.
 
 За големи неща (sourcemaps):
 
-- В production — **R2** (Cloudflare)
 - На локала — **SeaweedFS**
 
-И двата говорят един и същ S3 език, а кодът познава само вратата (port), не продукта.
+Той говори S3 език, а кодът познава само вратата (port), не продукта.
 
 ### 🤖 MCP — мостът за AI помощници
 
@@ -190,9 +189,9 @@ Web няма свой ум — само пита API.
    ↓
 🧙‍♂️ SDK джудже (sdk-browser) вижда грешката, прави писмо:
    "Cannot read property 'price' of undefined
-    checkout.js:42, DSN: arguslog://MFAQ...@ingest.arguslog.org/api/17"
+    checkout.js:42, DSN: arguslog://MFAQ...@localhost:8080/api/17"
    ↓
-🌐 Писмото лети през интернет към ingest.arguslog.org
+🌐 Писмото лети по мрежата към http://localhost:8080
    ↓
 📮 Ingest пощальон:
    ✓ Проверява DSN — ОК
@@ -217,7 +216,7 @@ Web няма свой ум — само пита API.
    ↓
 📱 Програмистът вижда нотификация
    ↓
-💻 Отваря arguslog.org/issues/123
+💻 Отваря http://localhost:5173/issues/123
    ↓
 🌐 Web → GET /api/v1/issues/123
    ↓
@@ -281,7 +280,7 @@ Web няма свой ум — само пита API.
 ### Стъпка-по-стъпка влизане
 
 ```
-1. 👤 Петар отваря arguslog.org
+1. 👤 Петар отваря http://localhost:5173
 2. 🌐 Web: "Имаш ли valid badge?" Не!
 3. 🔀 Препраща към Keycloak login страница
 4. 👤 Петар пише email + парола
@@ -484,7 +483,7 @@ Build-ът прави **карта** (`bundle.js.map`):
 
 ---
 
-## 11. Къде живее всичко: Deployment
+## 11. Къде живее всичко
 
 ### 🏠 Живот 1: Local dev
 
@@ -495,7 +494,7 @@ make dev
 Стартира:
 
 - ☸️ Локален Kubernetes (kind) клъстер — Postgres+Timescale, Redis, Keycloak, SeaweedFS (S3), MailHog
-- 🟢 mprocs TUI — панели: ingest (8080), api (8081), worker (8082), web (5173), landing (5174) и логовете на инфраструктурата при поискване
+- 🟢 mprocs TUI — панели: ingest (8080), api (8081), worker (8082), web (5173), landing (5174), mcp (8090) и логовете на инфраструктурата при поискване
 
 ### 🧪 Живот 2: Целият град в kind
 
@@ -503,25 +502,7 @@ make dev
 make self-host-test
 ```
 
-Прави всички images, инсталира Helm chart-а в локалния клъстер и проверява дали всеки service отговаря.
-
-### 🌍 Живот 3: Kubernetes с Helm
-
-1. GitHub workflow-ът `Images` прави Docker images и ги качва в registry-то
-2. Човек пуска workflow-а `Helm deploy` **ръчно** (няма auto-deploy)
-3. Helm инсталира chart-а от `infra/helm/arguslog`
-
-Засега chart-ът е проверен само в kind — production deploy не е пускан. Повече в [SELF_HOSTING.md](SELF_HOSTING.md).
-
-### Cloudflare като фронт
-
-```
-Потребител в Япония
-    ↓
-🌐 Cloudflare (CDN кешове + DDoS защита + DNS)
-    ↓
-☸️ Kubernetes (твоите services)
-```
+Прави всички images, инсталира Helm chart-а в локалния клъстер и проверява дали всеки service отговаря. Повече в [SELF_HOSTING.md](SELF_HOSTING.md).
 
 ---
 
@@ -556,7 +537,7 @@ Ingest казва: "очаквам {event_id, message, level}"
 
 ### 4. E2E tests (Playwright, 10%)
 
-Истински браузър → arguslog.org → login → създава org → праща event → проверка в dashboard.
+Истински браузър → http://localhost:5173 → login → създава org → праща event → проверка в dashboard.
 
 Най-бавни, но най-реалистични.
 
@@ -698,7 +679,7 @@ async function executeTool(client, name, args) {
 `ArguslogClient` прави HTTP заявката:
 
 ```ts
-fetch('https://api.arguslog.org/api/v1/orgs/8', {
+fetch('http://localhost:8081/api/v1/orgs/8', {
   method: 'PATCH',
   headers: {
     Authorization: `Bearer ${ARGUSLOG_PAT}`,
@@ -734,16 +715,16 @@ fetch('https://api.arguslog.org/api/v1/orgs/8', {
 
 Arguslog има **две** GitHub repo-та:
 
-### Repo 1: `petarnenov/arguslog` (PRIVATE)
+### Repo 1: `petarnenov/arguslog` (PUBLIC)
 
 - `apps/web`, `apps/landing` — източник
 - `services/api`, `ingest`, `worker` — Java backend
 - `packages/sdk-*` — SDK source
-- `infra/` — deployment configs
+- `infra/` — Helm chart и скриптове за локалния kind клъстер
 - `.github/workflows/` — CI/CD
 - Всичко останало
 
-Manor house — целият код. Не публичен (вътрешна конфигурация, history, …).
+Manor house — целият код, отворен за всички.
 
 ### Repo 2: `petarnenov/arguslog-sdks` (PUBLIC)
 
@@ -752,13 +733,7 @@ Manor house — целият код. Не публичен (вътрешна к�
 - `cli/` — CLI
 - `examples/`
 
-Front gate — само open-source. Прави се автоматично:
-
-```bash
-scripts/sync-public-mirror.sh
-```
-
-При push на `main` в private repo → CI стартира → sync избрани файлове в public mirror → push. SDK-овете могат да се install-ват от npm/PyPI/Maven, README сочи към GitHub, без да издаваш частния код.
+Front gate — копие само на частите, които слагаш в своето приложение. SDK-овете могат да се install-ват от npm/PyPI/Maven, а README сочи към GitHub.
 
 ---
 
@@ -867,8 +842,6 @@ argus/
         │                 │                 │
         └─────────────────┼─────────────────┘
                           ↓
-                  🌍 Cloudflare CDN
-                          ↓
                   ┌───────┴───────┐
                   ↓               ↓
             📮 Ingest        🛎️ API
@@ -894,9 +867,9 @@ argus/
 4. **RLS = автоматична изолация** между orgs
 5. **API-first + OpenAPI = SDK/MCP/CLI се генерират сами**
 6. **Monorepo = един commit променя всичко наведнъж**
-7. **Kubernetes с Helm chart — днес local (kind), същият chart е за production, deploy се пуска ръчно**
+7. **Kubernetes с Helm chart — всичко се стартира локално (kind)**
 8. **OSS pivot — без билинг, само admin-granted tiers**
-9. **Public mirror = SDK-овете публични, backend-ът частен**
+9. **Всичко е публично — огледалото носи само SDK-овете, MCP-то и CLI-то**
 
 ### TL;DR за 6-годишно дете
 
@@ -911,7 +884,7 @@ argus/
 7. Вижда грешката, поправя я
 8. ВСИЧКО Е ХУБАВО! 🎉
 
-И всичко работи в **един град** (хостнатият arguslog.org) или в **къщата ти** (self-hosted на твой Kubernetes).
+И всичко работи в **къщата ти** (self-hosted, в локален Kubernetes на твоята машина).
 
 ---
 

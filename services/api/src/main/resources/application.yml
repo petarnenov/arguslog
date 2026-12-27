@@ -115,7 +115,7 @@ arguslog:
     public-key: ${NOWPAYMENTS_PUBLIC_KEY:}
     api-base-url: ${NOWPAYMENTS_API_BASE_URL:`https://api.nowpayments.io/v1`}
     dashboard-base-url: ${dashboard.base.url}
-    ipn-callback-url: ${NOWPAYMENTS_IPN_CALLBACK_URL:`https://api.arguslog.org/api/v1/webhooks/nowpayments`}
+    ipn-callback-url: ${NOWPAYMENTS_IPN_CALLBACK_URL:`http://localhost:8081/api/v1/webhooks/nowpayments`}
   billing:
     # How long a past_due subscription retains Pro before the daily job downgrades it to Free.
     grace-period: ${BILLING_GRACE_PERIOD:P7D}

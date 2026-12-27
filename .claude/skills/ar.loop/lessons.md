@@ -15,6 +15,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-27 | 2026-12-26-hexagonal-microkernel-helm.md | HIGH | ar.loop@2026-12-26.1 | 39 | 3 | 0 | 2 | 2 | unavailable | 205 min | 1 / 1 / 0 / 0 | 1 |
 | 2026-12-27 | 2026-12-27-micronaut-platform.md | HIGH | ar.loop@2026-12-27.1 | 5 | 0 | 0 | 1 | 0 | unavailable | 14 min | 0 / 0 / 0 / 0 | 0 |
+| 2026-12-27 | 2026-12-27-micronaut-sdk.md | HIGH | ar.loop@2026-12-27.1 | 45 | 0 | 0 | 1 | 0 | unavailable | 540 min | 0 / 0 / 0 / 0 | 7 |
 
 ## Lessons
 

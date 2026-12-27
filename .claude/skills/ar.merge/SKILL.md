@@ -13,8 +13,8 @@ Merge one explicitly named incoming branch into the current branch. Preserve unr
 ## Fixed rules
 
 - Require the incoming branch or SHA as an argument; never infer it from the current branch.
-- Merge only into a working branch. `dev` receives changes through Pull Requests and `main` is staging, which
-  the maintainer advances (`CONTRIBUTING.md` Branch model); if one of them is checked out, stop.
+- Merge only into a working branch. `main` receives changes only through Pull Requests
+  (`CONTRIBUTING.md` Branch model); if it is checked out, stop.
 - Record branch, HEAD, merge base, full status, staged/unstaged diff, Git configuration affecting merges, and the state of the named ref before mutation. Preserve all pre-existing work.
 - Do not fetch or update remote refs implicitly. If the requested remote ref is absent or stale and cannot be verified from local evidence, stop and ask the user to fetch/update it.
 - Create a local safety tag at the current HEAD and a resumable state record before starting. Do not overwrite an existing tag.

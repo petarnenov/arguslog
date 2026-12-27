@@ -38,8 +38,8 @@ import org.slf4j.LoggerFactory;
  * organization.
  */
 // `arguslog.slack.enabled=false` opts the entire Slack stack out — used by every test context
-// that doesn't want a DataSource autowire failure. Production / staging leave the property
-// unset → default true → all three beans (repo, dispatcher, controller) load.
+// that doesn't want a DataSource autowire failure. A normal run leaves the property unset →
+// default true → all three beans (repo, dispatcher, controller) load.
 @Singleton
 @Requires(property = "arguslog.slack.enabled", value = "true", defaultValue = "true")
 public class SlackCommandDispatcher {

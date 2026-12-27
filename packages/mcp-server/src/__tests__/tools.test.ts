@@ -177,6 +177,23 @@ describe('tool dispatch', () => {
     expect(headers.get('X-Arguslog-Auth')).toBe('Arguslog DSN TESTKEY');
   });
 
+  it('send_test_event: posts to the local ingest when no address is configured', async () => {
+    delete process.env.ARGUSLOG_API_URL;
+    const activeKeys = [{ id: 1, projectId: 42, dsnPublic: 'TESTKEY', active: true }];
+    const fetchMock = vi
+      .fn<(url: URL | string, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json(activeKeys))
+      .mockResolvedValueOnce(new Response(null, { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
+
+    await executeTool(ArguslogClient.fromEnv(), 'send_test_event', { projectId: 42 });
+
+    expect(fetchMock.mock.calls.map(([url]) => url.toString())).toEqual([
+      'http://localhost:8081/api/v1/projects/42/keys',
+      'http://localhost:8080/api/42/events',
+    ]);
+  });
+
   it('send_test_event: refuses when project has no active DSN', async () => {
     globalThis.fetch = vi.fn(
       async () =>

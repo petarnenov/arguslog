@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/cli.svg)](https://www.npmjs.com/package/@arguslog/cli)
 [![license](https://img.shields.io/npm/l/@arguslog/cli.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Command-line companion for [Arguslog](https://arguslog.org) — a multi-tenant error tracking
+Command-line companion for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking
 platform. The CLI handles the two release-time chores that don't belong inside your app's
 SDK: cutting a new release tag and shipping the matching JavaScript sourcemaps so stack
 traces deminify on the dashboard.
@@ -46,7 +46,7 @@ Credentials are resolved in this order — first match wins:
 
    ```bash
    export ARGUSLOG_TOKEN="arglog_pat_xxxxxxxxxxxx"
-   export ARGUSLOG_API_URL="https://api.arguslog.org"   # optional; defaults to localhost:8081
+   export ARGUSLOG_API_URL="http://localhost:8081"   # optional; this is the default
    ```
 
 2. **Credentials file** at `~/.arguslog/credentials` (recommended for local dev):
@@ -54,7 +54,7 @@ Credentials are resolved in this order — first match wins:
    ```json
    {
      "token": "arglog_pat_xxxxxxxxxxxx",
-     "apiBaseUrl": "https://api.arguslog.org"
+     "apiBaseUrl": "http://localhost:8081"
    }
    ```
 
@@ -63,7 +63,7 @@ Credentials are resolved in this order — first match wins:
    cat > ~/.arguslog/credentials <<'EOF'
    {
      "token": "arglog_pat_xxxxxxxxxxxx",
-     "apiBaseUrl": "https://api.arguslog.org"
+     "apiBaseUrl": "http://localhost:8081"
    }
    EOF
    chmod 600 ~/.arguslog/credentials
@@ -201,7 +201,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ARGUSLOG_TOKEN: ${{ secrets.ARGUSLOG_TOKEN }}
-      ARGUSLOG_API_URL: https://api.arguslog.org
+      ARGUSLOG_API_URL: https://arguslog.your-company.com
       PROJECT_ID: '42'
     steps:
       - uses: actions/checkout@v5
@@ -282,7 +282,7 @@ newline characters will still fail.
 You passed a `--release <id>` that belongs to a different project, or the release was
 deleted. Re-run `releases new` and use the fresh ID.
 
-**`Sourcemap upload to R2 failed with HTTP 4xx/5xx`**
+**`Sourcemap upload to object storage failed with HTTP 4xx/5xx`**
 The metadata row was created on the API but the bytes never landed. Re-run the same
 `sourcemaps upload` — the same `sha256` gets re-attached to the existing artifact row, so
 duplicates aren't an issue.

@@ -3,7 +3,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/org.arguslog/java-sdk.svg)](https://central.sonatype.com/artifact/org.arguslog/java-sdk)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
 
-Java SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Java SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Captures exceptions and messages from any JVM application and ships them asynchronously to
 the Arguslog ingest endpoint.
 
@@ -258,7 +258,6 @@ on the builder. Disable entirely with `scrubbingEnabled(false)` when you control
 
 ## License
 
-Apache-2.0 — see [LICENSE](https://github.com/petarnenov/arguslog/blob/main/LICENSE) and
-[NOTICE](https://github.com/petarnenov/arguslog/blob/main/NOTICE) for attribution. Apache-2.0
+Apache-2.0 — see the [license text](https://www.apache.org/licenses/LICENSE-2.0). Apache-2.0
 was chosen specifically for the Java SDK to provide an explicit patent grant; the JS SDKs
 ship under MIT.

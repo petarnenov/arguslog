@@ -1,7 +1,7 @@
 # @arguslog/mcp-server
 
-Model Context Protocol server for [Arguslog](https://arguslog.org) — gives an LLM agent
-direct, authenticated access to your error tracking data: issues, events, projects,
+Model Context Protocol server for [Arguslog](https://github.com/petarnenov/arguslog) — gives
+an LLM agent direct, authenticated access to your error tracking data: issues, events, projects,
 organizations, alert rules, releases, members, billing, and (for platform admins) the admin
 panel surface. Authenticates with a Personal Access Token issued from the dashboard.
 
@@ -10,14 +10,14 @@ OpenAPI spec at build time, with hand-curated descriptions for the most common o
 
 ## Two ways to run
 
-| Mode              | Best for                               | Setup                                                                         |
-| ----------------- | -------------------------------------- | ----------------------------------------------------------------------------- |
-| **Hosted (HTTP)** | Anyone with a PAT — zero install       | Point your MCP client at `https://mcp.arguslog.org/mcp` with a Bearer header. |
-| **Local (stdio)** | Air-gapped envs / self-hosted Arguslog | `npx -y @arguslog/mcp-server` with `ARGUSLOG_PAT` in env.                     |
+| Mode                | Best for                                      | Setup                                                                                                       |
+| ------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Local (stdio)**   | One user, one client                          | `npx -y @arguslog/mcp-server` with `ARGUSLOG_PAT` in env.                                                   |
+| **HTTP (self-run)** | One server shared by several clients or users | Run the HTTP server next to your Arguslog API and point your MCP client at its `/mcp` with a Bearer header. |
 
-The hosted endpoint runs the same code as the npm binary, just with per-request PAT auth
+The HTTP server runs the same code as the npm binary, just with per-request PAT auth
 instead of a process-wide env var. Choose stdio if you want zero network hops between your
-client and the MCP server, or if you're running against a self-hosted Arguslog instance.
+client and the MCP server.
 
 ## Quick start
 
@@ -39,16 +39,17 @@ agent to have (read-only for agents that just look at issues; `orgs:write`,
 
 ### 2. Wire it up in your client
 
-#### Hosted — recommended
+#### HTTP — your own server
 
-Use the public endpoint. No install, no version drift, always serves the latest tool
-catalog from production:
+Point the client at the MCP server you run. `make dev` in the Arguslog repository serves it at
+`http://localhost:8090/mcp`; in the local kind cluster the address is the same once its port is
+forwarded:
 
 ```json
 {
   "mcpServers": {
     "arguslog": {
-      "url": "https://mcp.arguslog.org/mcp",
+      "url": "http://localhost:8090/mcp",
       "headers": {
         "Authorization": "Bearer arglog_pat_xxxxxxxxxxxxxxxxxxxxxxxx"
       }
@@ -57,7 +58,7 @@ catalog from production:
 }
 ```
 
-(Hosted mode requires an MCP client that speaks Streamable HTTP and accepts per-server
+(HTTP mode requires an MCP client that speaks Streamable HTTP and accepts per-server
 headers. Newer Claude Desktop / Claude Code, Cursor 0.50+, and Continue support this. If
 yours doesn't yet, fall back to the stdio config below.)
 
@@ -104,9 +105,10 @@ In `~/.continue/config.json`:
 }
 ```
 
-#### Self-hosted Arguslog
+#### API at another address
 
-Set `ARGUSLOG_API_URL` alongside the PAT:
+The server calls `http://localhost:8081` by default. If your Arguslog API runs elsewhere, set
+`ARGUSLOG_API_URL` alongside the PAT:
 
 ```json
 "env": {
@@ -229,10 +231,9 @@ explain to the user what scope is missing.
 The MCP [security best-practices spec](https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices)
 forbids MCP servers from accepting tokens that weren't issued specifically for them
 ("token passthrough"). This server is **not** a passthrough: the `arglog_pat_…` bearer
-token is a first-party credential issued by Arguslog (`api.arguslog.org`) and validated
-by the Arguslog API as its intended audience. The MCP server (`mcp.arguslog.org`) and
-the API live in the same trust boundary — one operator, one user-issued credential, one
-audience.
+token is a first-party credential issued by Arguslog and validated by the Arguslog
+API as its intended audience. The MCP server and the API live in the same trust boundary —
+one operator, one user-issued credential, one audience.
 
 In practice that means:
 
@@ -241,15 +242,14 @@ In practice that means:
 - **Scopes are enforced at the API**, not by the MCP server. The MCP server is a thin
   fan-out of the REST surface; a `releases:read` PAT calling a write tool gets `403`
   from the API and the error flows back through the tool result with `isError: true`.
-- The hosted endpoint runs in **stateless mode** (`sessionIdGenerator: undefined`) —
+- The HTTP server runs in **stateless mode** (`sessionIdGenerator: undefined`) —
   no MCP session ids exist, sidestepping session-hijack attack vectors entirely.
 - The Bearer token never traverses any shared in-memory state between requests: each
   `POST /mcp` builds a one-shot `ArguslogClient` whose lifetime equals the response.
   Rate-limit keys are `sha256(pat).slice(0,16)`, never the raw PAT.
 
-If you self-host with `ARGUSLOG_API_URL` pointing at a private Arguslog instance, the
-same model applies — the PAT you issue from your dashboard is bound to your API. The
-MCP server is just a tool-shaped view of an API the user can already call directly.
+The same model applies when `ARGUSLOG_API_URL` points at another address — the PAT you issue
+from your dashboard is bound to your API. The MCP server is just a tool-shaped view of an API the user can already call directly.
 
 ## Browser-safe contract (`@arguslog/mcp-server/contract`)
 
@@ -295,12 +295,12 @@ follows semver — additions are minor bumps, removals are majors.
 
 ## Configuration
 
-| Env var                     | Required         | Default                    | Description                                                                                                                                                                                    |
-| --------------------------- | ---------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ARGUSLOG_PAT`              | stdio mode only  | —                          | Bearer token from the dashboard. Not needed for the hosted HTTP server — there it comes from each request's `Authorization` header.                                                            |
-| `ARGUSLOG_API_URL`          | no               | `https://api.arguslog.org` | Override for self-hosted / staging environments.                                                                                                                                               |
-| `CF_ORIGIN_TOKEN`           | hosted HTTP only | —                          | When set, `POST /mcp` requires the matching value in the `X-Origin-Token` header. Configure a Cloudflare Transform Rule on `mcp.arguslog.org` to inject it. (CF reserves the `X-CF-*` prefix.) |
-| `MCP_RATE_LIMIT_PER_MINUTE` | no               | `120`                      | Per-PAT (or per-IP when unauthenticated) rate cap for `POST /mcp`. `/healthz` is exempt.                                                                                                       |
+| Env var                     | Required        | Default                 | Description                                                                                                                  |
+| --------------------------- | --------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `ARGUSLOG_PAT`              | stdio mode only | —                       | Bearer token from the dashboard. Not needed for the HTTP server — there it comes from each request's `Authorization` header. |
+| `ARGUSLOG_API_URL`          | no              | `http://localhost:8081` | Override when the Arguslog API runs at another address.                                                                      |
+| `PORT`                      | no              | `8090`                  | Port of the HTTP server. Not used in stdio mode.                                                                             |
+| `MCP_RATE_LIMIT_PER_MINUTE` | no              | `120`                   | Per-PAT (or per-IP when unauthenticated) rate cap for `POST /mcp`. `/healthz` is exempt.                                     |
 
 ## Local development
 

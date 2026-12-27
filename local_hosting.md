@@ -2,8 +2,8 @@
 
 `make` brings up the whole stack on a fresh clone: PostgreSQL with TimescaleDB,
 Redis, Keycloak, object storage (SeaweedFS) and MailHog run in a local
-[kind](https://kind.sigs.k8s.io/) cluster; the services and the two web
-applications run on your machine. To run everything inside the cluster instead,
+[kind](https://kind.sigs.k8s.io/) cluster; the services, the two web
+applications and the MCP server run on your machine. To run everything inside the cluster instead,
 see [SELF_HOSTING.md](SELF_HOSTING.md#quick-start-local-kind-cluster).
 
 ## Prerequisites
@@ -21,16 +21,17 @@ make doctor
 make                      # doctor, install, build-sdks, up, mprocs
 ```
 
-| mprocs panel | What runs                           | URL                     |
-| ------------ | ----------------------------------- | ----------------------- |
-| `ingest`     | `./gradlew :services:ingest:run`    | `http://localhost:8080` |
-| `api`        | `./gradlew :services:api:run`       | `http://localhost:8081` |
-| `worker`     | `./gradlew :services:worker:run`    | `http://localhost:8082` |
-| `web`        | dashboard (Vite)                    | `http://localhost:5173` |
-| `landing`    | marketing site (Vite)               | `http://localhost:5174` |
-| `infra-logs` | logs of the cluster (start by hand) |                         |
+| mprocs panel | What runs                                    | URL                         |
+| ------------ | -------------------------------------------- | --------------------------- |
+| `ingest`     | `./gradlew :services:ingest:run`             | `http://localhost:8080`     |
+| `api`        | `./gradlew :services:api:run`                | `http://localhost:8081`     |
+| `worker`     | `./gradlew :services:worker:run`             | `http://localhost:8082`     |
+| `web`        | dashboard (Vite)                             | `http://localhost:5173`     |
+| `landing`    | landing page (Vite)                          | `http://localhost:5174`     |
+| `mcp`        | MCP server over HTTP (`packages/mcp-server`) | `http://localhost:8090/mcp` |
+| `infra-logs` | logs of the cluster (start by hand)          |                             |
 
-Quitting mprocs (`q`) stops the services and web applications. The cluster keeps
+Quitting mprocs (`q`) stops the services, web applications and MCP server. The cluster keeps
 running until `make down`.
 
 | In the cluster      | Address                                   | Development credentials |

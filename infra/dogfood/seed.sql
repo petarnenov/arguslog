@@ -1,5 +1,5 @@
 -- Bootstrap the dogfood org + per-service projects + DSNs.
--- Idempotent (ON CONFLICT DO NOTHING) so re-running on staging is safe.
+-- Idempotent (ON CONFLICT DO NOTHING) so re-running is safe.
 --
 -- Apply as the schema owner:
 --   psql -h <database-host> -U arguslog -d arguslog -f infra/dogfood/seed.sql
@@ -17,7 +17,7 @@ INSERT INTO projects (id, org_id, slug, name, platform)
   ON CONFLICT (id) DO NOTHING;
 
 -- DSN public keys are opaque random IDs — kept stable across the argus → arguslog rename so
--- live dogfood DBs (and the service env vars consuming them) didn't need rotation.
+-- existing dogfood DBs (and the service env vars consuming them) didn't need rotation.
 INSERT INTO project_keys (project_id, dsn_public, dsn_secret_hash, active)
   VALUES
     (201, 'arglog_dogfood_pk_API_01HXYZARGUSAPI00000001',       NULL, TRUE),

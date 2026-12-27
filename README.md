@@ -6,15 +6,19 @@ Open-source, self-hostable, multi-tenant error tracking platform with an
 MCP-first surface: triage happens in the same chat where you're already
 coding, not behind three filter dropdowns. Wire format, DSN scheme, and
 SDK shape are all Arguslog-native — no vendor compatibility layer to
-inherit. Run it on your own infrastructure, or use the hosted instance at
-[arguslog.org](https://arguslog.org) for free.
+inherit. Run it on your own infrastructure: everything is started locally.
+
+There is no hosted Arguslog: no public dashboard, API, ingest or MCP endpoint.
+`apps/landing` is an application in this repository, not an officially
+supported site.
 
 Read. Eval. Triage. Loop. — every issue, event, and breadcrumb is one MCP
 tool-call away through [`@arguslog/mcp-server`](packages/mcp-server).
 
 ## Quick start — 3 seconds with your AI agent
 
-1. Sign up at [arguslog.org](https://arguslog.org) — GitHub or Google.
+1. Start the local stack (see [Local dev](#local-dev)) and register on the
+   dashboard at `http://localhost:5173`.
 2. Create your org + first project in the onboarding wizard.
 3. Open the **Connect** page. Your project's DSN and a Personal Access Token
    are auto-provisioned on first visit and inlined into every prompt — no
@@ -59,9 +63,8 @@ Self-hosting? Skip to [SELF_HOSTING.md](SELF_HOSTING.md).
 
 The runtime supports four configurable tiers — `regular`, `silver`, `gold`,
 `platinum` — that gate per-month event counts, project count, member count,
-and retention window. Every new user starts on `regular`, on the hosted
-arguslog.org instance and on a self-hosted one; admins (env-allowlist
-`ARGUSLOG_PLATFORM_ADMINS`) hand out elevated tiers as needed.
+and retention window. Every new user starts on `regular`; admins
+(env-allowlist `ARGUSLOG_PLATFORM_ADMINS`) hand out elevated tiers as needed.
 
 There is no payment surface in the code — no Stripe, no checkout, no
 subscriptions. Tier elevation is admin-grant only.
@@ -72,14 +75,14 @@ subscriptions. Tier elevation is admin-grant only.
 - **Backend** — Micronaut 5 on Amazon Corretto 25 (microservices: `ingest`, `worker`, `api`)
 - **Storage** — Postgres + TimescaleDB + Redis Streams + S3-compatible object store (SeaweedFS in development)
 - **Auth** — Keycloak 26.1 (OIDC + PKCE)
-- **Deployment** — Helm chart on Kubernetes (kind locally)
+- **Local Kubernetes** — Helm chart on kind
 - **Monorepo** — Turborepo + pnpm workspaces + Gradle composite build
 
 ## Layout
 
 ```
 apps/web/                      # React/Vite dashboard
-apps/landing/                  # Vite + Mantine marketing site (live SDK catalog)
+apps/landing/                  # Vite + Mantine landing page with the SDK catalog (local only)
 apps/browser-extension/        # Chromium MV3 operator console for Arguslog MCP
 services/api/                  # public REST + admin endpoints
 services/ingest/               # public event endpoint
@@ -95,7 +98,7 @@ packages/sdk-angular/          # @arguslog/sdk-angular — ErrorHandler + provid
 packages/sdk-vue/              # @arguslog/sdk-vue — Vue 3 plugin + composable + ErrorBoundary
 packages/sdk-web3/             # @arguslog/sdk-web3 — viem/ethers/Solana/Anchor/wagmi error decoding
 packages/mcp-server/           # @arguslog/mcp-server — Model Context Protocol surface for Claude / agents
-java-sdk/                      # org.arguslog:arguslog-java-sdk (Spring Boot autoconfig)
+java-sdk/                      # org.arguslog:java-sdk (Spring Boot and Micronaut)
 python-sdk/                    # arguslog (PyPI) — Python 3.9+ SDK
 cli/                           # @arguslog/cli — releases + sourcemap upload
 e2e/                           # Playwright suites
@@ -109,23 +112,22 @@ Flyway migrations are owned by `services/api` and live in
 
 ### Naming
 
-Java packages and Maven `groupId` use `org.arguslog.*` — reverse-DNS of
-the project domain `arguslog.org`. The product name is **Arguslog**;
-`arguslog` is the short slug used in coordinates and the public domain.
+Java packages and the Maven `groupId` use `org.arguslog`, a stable namespace
+identifier and not an address. The product name is **Arguslog**; `arguslog`
+is the short slug used in coordinates.
 
 ## Self-hosting
 
 Arguslog runs on Kubernetes with the Helm chart in
 [`infra/helm/arguslog`](infra/helm/arguslog). `make self-host-test` installs it
 in a local kind cluster and checks every health endpoint. See
-[SELF_HOSTING.md](SELF_HOSTING.md) for the runbook (values, Secrets, first
-sign-in, TLS, backups, upgrades). The chart has been verified in kind only; a
-production deployment has not been run.
+[SELF_HOSTING.md](SELF_HOSTING.md) for the runbook (first sign-in, social
+login, SMTP, configuration reference, Secrets).
 
 ## Local dev
 
-The full stack — infra in kind, the three Micronaut services, the dashboard and
-the landing page — runs from a single
+The full stack — infra in kind, the three Micronaut services, the dashboard, the
+landing page and the MCP server — runs from a single
 command via [`mprocs`](https://github.com/pvolok/mprocs):
 
 ```bash
@@ -145,8 +147,8 @@ Social-login buttons are off locally. They are configured through the chart, see
 Postgres, Redis, Keycloak, object storage and MailHog in the kind cluster
 (`make up`), then opens an mprocs TUI with one panel per process: `ingest`
 (`:8080`), `api` (`:8081`), `worker` (`:8082`), `web` (`:5173`), `landing`
-(`:5174`), plus a manual `infra-logs` panel. More in
-[local_hosting.md](local_hosting.md).
+(`:5174`), `mcp` (`http://localhost:8090/mcp`), plus a manual `infra-logs`
+panel. More in [local_hosting.md](local_hosting.md).
 
 ### Demo data
 
@@ -186,7 +188,7 @@ The seed is idempotent — re-runs short-circuit on existing user/org/project.
 
 | Target                                     | What it does                                                                    |
 | ------------------------------------------ | ------------------------------------------------------------------------------- |
-| `make` / `make dev`                        | full stack (infra in kind + services + web + landing)                           |
+| `make` / `make dev`                        | full stack (infra in kind + services + web + landing + mcp)                     |
 | `make demo`                                | one-shot: reset + fresh + dev stack + auto-seed (log: `/tmp/arguslog-seed.log`) |
 | `make seed`                                | demo Keycloak user + org + project + synthetic events (manual)                  |
 | `make up` / `down` / `restart`             | infra only: start / stop (data preserved) / restart                             |
@@ -214,19 +216,20 @@ make python-test            # pytest under python-sdk/ (uv-managed venv)
 
 ## SDKs
 
-| Runtime             | Package                          | Source                       |
-| ------------------- | -------------------------------- | ---------------------------- |
-| Browser (JS/TS)     | `@arguslog/sdk-browser`          | `packages/sdk-browser/`      |
-| React               | `@arguslog/sdk-react`            | `packages/sdk-react/`        |
-| Next.js             | `@arguslog/sdk-nextjs`           | `packages/sdk-nextjs/`       |
-| Angular             | `@arguslog/sdk-angular`          | `packages/sdk-angular/`      |
-| Vue 3               | `@arguslog/sdk-vue`              | `packages/sdk-vue/`          |
-| React Native        | `@arguslog/sdk-react-native`     | `packages/sdk-react-native/` |
-| Node.js             | `@arguslog/sdk-node`             | `packages/sdk-node/`         |
-| Java / Spring       | `org.arguslog:arguslog-java-sdk` | `java-sdk/`                  |
-| Python 3.9+         | `arguslog` (PyPI)                | `python-sdk/`                |
-| Web3 (EVM + Solana) | `@arguslog/sdk-web3`             | `packages/sdk-web3/`         |
-| MCP server          | `@arguslog/mcp-server`           | `packages/mcp-server/`       |
+| Runtime             | Package                           | Source                       |
+| ------------------- | --------------------------------- | ---------------------------- |
+| Browser (JS/TS)     | `@arguslog/sdk-browser`           | `packages/sdk-browser/`      |
+| React               | `@arguslog/sdk-react`             | `packages/sdk-react/`        |
+| Next.js             | `@arguslog/sdk-nextjs`            | `packages/sdk-nextjs/`       |
+| Angular             | `@arguslog/sdk-angular`           | `packages/sdk-angular/`      |
+| Vue 3               | `@arguslog/sdk-vue`               | `packages/sdk-vue/`          |
+| React Native        | `@arguslog/sdk-react-native`      | `packages/sdk-react-native/` |
+| Node.js             | `@arguslog/sdk-node`              | `packages/sdk-node/`         |
+| Java / Spring       | `org.arguslog:java-sdk`           | `java-sdk/`                  |
+| Java / Micronaut    | `org.arguslog:java-sdk-micronaut` | `java-sdk/micronaut/`        |
+| Python 3.9+         | `arguslog` (PyPI)                 | `python-sdk/`                |
+| Web3 (EVM + Solana) | `@arguslog/sdk-web3`              | `packages/sdk-web3/`         |
+| MCP server          | `@arguslog/mcp-server`            | `packages/mcp-server/`       |
 
 A standalone install + quickstart index for every SDK lives in
 [`docs/sdks.md`](docs/sdks.md). The Web3 add-on layers on top of any

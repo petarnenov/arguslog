@@ -17,7 +17,7 @@
  * as signed-in and every API call carries the PAT — which the backend resolves
  * to the PAT-owner identity.
  *
- * Net effect: only ONE staging-side secret is needed — `ARGUSLOG_E2E_RUNNER_PAT`.
+ * Net effect: only ONE secret is needed — `ARGUSLOG_E2E_RUNNER_PAT`.
  * No dedicated Keycloak seed client, no separate password-grant flow, no test
  * user with a known password. The PAT-owner identity IS the E2E test user.
  */
@@ -58,7 +58,7 @@ interface OidcStoredUser {
  * Storage key shape `oidc-client-ts` uses in `WebStorageStateStore`:
  *   `oidc.user:<authority>:<client_id>`
  *
- * Authority is the production `arguslog-web` runtime config:
+ * Authority comes from the runtime config of the dashboard client `arguslog-web`:
  *   `<keycloak_url>/realms/<realm>` — pulled from env so a self-hosted target works.
  *
  * Must match `getUserManager()` in `apps/web/src/auth/userManager.ts` exactly,
@@ -157,7 +157,7 @@ async function buildOidcUserBlobFromPat(pat: string): Promise<OidcStoredUser> {
 export async function loginAsTestUser(page: Page): Promise<void> {
   if (!e2eConfig.runnerPAT) {
     throw new Error(
-      'ARGUSLOG_E2E_RUNNER_PAT must be set. This is a Personal Access Token minted on staging ' +
+      'ARGUSLOG_E2E_RUNNER_PAT must be set. This is a Personal Access Token minted ' +
         'for the test user; the dashboard treats it as the active session via the OIDC user ' +
         'blob seeded into localStorage. See e2e/README.md for one-time setup.',
     );
@@ -166,11 +166,11 @@ export async function loginAsTestUser(page: Page): Promise<void> {
   const userBlob = await buildOidcUserBlobFromPat(e2eConfig.runnerPAT);
 
   // The dashboard's UserManager constructs its authority from
-  // VITE_KEYCLOAK_URL + VITE_KEYCLOAK_REALM and uses the production
-  // `arguslog-web` client_id. Match that key shape exactly.
+  // VITE_KEYCLOAK_URL + VITE_KEYCLOAK_REALM and uses the dashboard
+  // client `arguslog-web`. Match that key shape exactly.
   const authority = `${e2eConfig.keycloakURL}/realms/${e2eConfig.keycloakRealm}`;
-  const productionClientId = process.env.ARGUSLOG_E2E_DASHBOARD_CLIENT_ID ?? 'arguslog-web';
-  const storageKey = oidcStorageKey(authority, productionClientId);
+  const dashboardClientId = process.env.ARGUSLOG_E2E_DASHBOARD_CLIENT_ID ?? 'arguslog-web';
+  const storageKey = oidcStorageKey(authority, dashboardClientId);
 
   await page.addInitScript(
     ({ key, value }) => {
@@ -220,12 +220,12 @@ export async function clearAuth(context: BrowserContext): Promise<void> {
 //
 // Approach: Direct Access Grant (password grant) against the dev-only
 // `arguslog-seed` client (Direct Access Grants; only values-dev.yaml of
-// infra/helm/arguslog imports it — the production `arguslog-web` client keeps
+// infra/helm/arguslog imports it — the dashboard client `arguslog-web` keeps
 // DAG off). Seed-demo creates the demo user with a known password, so on local
 // this is one fetch away.
 //
-// Staging/prod: the realm doesn't ship `arguslog-seed`. To run these specs
-// against a remote env, set:
+// A realm not imported by the local stack doesn't ship `arguslog-seed`. To run
+// these specs against it, set:
 //   ARGUSLOG_E2E_KC_PASSWORD_CLIENT=<a-client-with-DAG-on-the-target-realm>
 //   ARGUSLOG_E2E_KC_USERNAME=<test-user>
 //   ARGUSLOG_E2E_KC_PASSWORD=<test-password>
@@ -311,7 +311,7 @@ export async function loginAsRealUser(page: Page): Promise<void> {
     const text = await resp.text().catch(() => '');
     throw new Error(
       `loginAsRealUser: password grant against ${creds.clientId} failed (${resp.status}). ` +
-        `On staging this likely means the client doesn't have Direct Access Grants enabled. ` +
+        `This likely means the client doesn't have Direct Access Grants enabled. ` +
         `Response: ${text.slice(0, 200)}`,
     );
   }
@@ -339,8 +339,8 @@ export async function loginAsRealUser(page: Page): Promise<void> {
   };
 
   const authority = `${e2eConfig.keycloakURL}/realms/${e2eConfig.keycloakRealm}`;
-  const productionClientId = process.env.ARGUSLOG_E2E_DASHBOARD_CLIENT_ID ?? 'arguslog-web';
-  const storageKey = oidcStorageKey(authority, productionClientId);
+  const dashboardClientId = process.env.ARGUSLOG_E2E_DASHBOARD_CLIENT_ID ?? 'arguslog-web';
+  const storageKey = oidcStorageKey(authority, dashboardClientId);
 
   await page.addInitScript(
     ({ key, value }) => {

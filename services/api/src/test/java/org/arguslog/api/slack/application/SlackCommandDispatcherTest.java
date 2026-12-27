@@ -87,7 +87,7 @@ class SlackCommandDispatcherTest {
             triage,
             releases,
             issuesByRelease,
-            "https://app.arguslog.org",
+            "http://localhost:5173",
             organization);
   }
 

@@ -37,7 +37,7 @@ export async function setWorkspaceSelection(selection: WorkspaceSelection): Prom
 }
 
 // PageContext is session-scoped AND auto-republished by the content script on every
-// arguslog.org tab load — version migration would be wasted ceremony. The existing
+// dashboard tab load — version migration would be wasted ceremony. The existing
 // safeParse-or-undefined path self-heals on shape drift the moment the operator
 // reloads any arguslog tab.
 export async function getPageContext(): Promise<PageContext | undefined> {

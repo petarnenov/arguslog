@@ -1,5 +1,5 @@
 /**
- * Page Object for `https://arguslog.org` (the public landing page). Tests use these
+ * Page Object for the landing page. Tests use these
  * named methods so changes to a button label / DOM structure flow to one spot.
  */
 import { type Page, expect } from '@playwright/test';

@@ -125,6 +125,17 @@ describe('ConnectProjectPage — AI agents tab', () => {
     expect(screen.getByTestId('connect-snippet-copy-agent-claude-code')).toBeInTheDocument();
   });
 
+  it('builds the prompt from the running dashboard, its API and the local MCP server', async () => {
+    installFetchMock();
+    renderAt();
+
+    const prompt = await screen.findByText(/# Integrate Arguslog/);
+
+    expect(prompt).toHaveTextContent(`${window.location.origin}/me/tokens`);
+    expect(prompt).toHaveTextContent("ARGUSLOG_API_URL='http://localhost:8081'");
+    expect(prompt).toHaveTextContent('http://localhost:8090/mcp');
+  });
+
   it('exposes the Workflows group tab with all four "Read · Eval · Triage · Loop" playbooks', async () => {
     installFetchMock();
     renderAt();

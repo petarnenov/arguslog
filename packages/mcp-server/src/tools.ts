@@ -15,7 +15,7 @@
  */
 import { buildSyntheticEvent } from '@arguslog/sdk-core';
 
-import type { ArguslogClient } from './client.js';
+import { DEFAULT_API_URL, type ArguslogClient } from './client.js';
 import { CURATED_TOOLS } from './curated-tools.js';
 import {
   OPENAPI_TOOLS,
@@ -415,9 +415,8 @@ async function executeSendTestEvent(
   }
 
   // Step 2: derive ingest URL + POST the synthetic event. ARGUSLOG_INGEST_URL takes priority
-  // for self-hosted; otherwise we swap api.<host> → ingest.<host>, matching the convention
-  // every shipped deployment uses (api.arguslog.org → ingest.arguslog.org, local 8081 → 8080).
-  const apiBaseUrl = process.env.ARGUSLOG_API_URL ?? 'https://api.arguslog.org';
+  // when set; otherwise the API address decides: local port 8081 → 8080, api.<host> → ingest.<host>.
+  const apiBaseUrl = process.env.ARGUSLOG_API_URL ?? DEFAULT_API_URL;
   const ingestUrl = (process.env.ARGUSLOG_INGEST_URL ?? deriveIngestUrl(apiBaseUrl)).replace(
     /\/+$/,
     '',

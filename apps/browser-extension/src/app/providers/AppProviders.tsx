@@ -4,23 +4,13 @@ import type { PropsWithChildren } from 'react';
 
 import { WHITE_SCREEN_TEST_ERROR_MESSAGE } from '../../shared/constants/diagnostics';
 
-let arguslogInitialized = false;
-
-function ensureArguslogInitialized() {
-  if (arguslogInitialized) {
-    return;
-  }
-
+if (import.meta.env.VITE_DOGFOOD_DSN) {
   init({
-    dsn: 'arguslog://6A5CC6H3AGGTUJRBXNRAVEKGTAGZPTMQ@ingest.arguslog.org/api/28',
+    dsn: import.meta.env.VITE_DOGFOOD_DSN,
     environment: import.meta.env.MODE,
     integrations: ['globalHandlers', 'autoBreadcrumbs'],
   });
-
-  arguslogInitialized = true;
 }
-
-ensureArguslogInitialized();
 
 const queryClient = new QueryClient({
   defaultOptions: {

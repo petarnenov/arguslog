@@ -13,7 +13,7 @@ import { OnboardingPage } from '../../pages/DashboardPages.js';
  *
  * Cleanup: the created org is NOT owned by any `seededOrg` fixture (the wizard uses the
  * UI's own create path), so we must DELETE it explicitly in afterEach. Without this,
- * users on the `regular` tier (1-org cap, e.g. the staging demo user) get 402 on every
+ * users on the `regular` tier (1-org cap) get 402 on every
  * subsequent `seededOrg` create — the whole suite cascades into failure.
  */
 test.describe('onboarding wizard — submit', () => {

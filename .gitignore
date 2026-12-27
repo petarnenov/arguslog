@@ -59,7 +59,7 @@ Thumbs.db
 secrets/
 # Local-only PAT plaintext written by scripts/seed-demo.sh — read by `pnpm test:dev`.
 e2e/.local-runner-pat
-# Staging PAT plaintext — read by `pnpm test:staging-headless` / `make e2e-staging`.
+# PAT plaintext that an older checkout may still hold — never commit it.
 e2e/.staging-runner-pat
 
 # Kubeconfig of the local kind cluster (holds a client key)

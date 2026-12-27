@@ -22,27 +22,27 @@ const SETTINGS: Setting[] = [
   {
     envKey: 'VITE_STATUS_API_URL',
     runtimeKey: 'statusApiUrl',
-    defaultValue: 'https://api.arguslog.org/actuator/health',
+    defaultValue: 'http://localhost:8081/actuator/health',
   },
   {
     envKey: 'VITE_STATUS_INGEST_URL',
     runtimeKey: 'statusIngestUrl',
-    defaultValue: 'https://ingest.arguslog.org/actuator/health',
+    defaultValue: 'http://localhost:8080/actuator/health',
   },
   {
     envKey: 'VITE_STATUS_MCP_URL',
     runtimeKey: 'statusMcpUrl',
-    defaultValue: 'https://mcp.arguslog.org/healthz',
+    defaultValue: 'http://localhost:8090/healthz',
   },
   {
     envKey: 'VITE_STATUS_WEB_URL',
     runtimeKey: 'statusWebUrl',
-    defaultValue: 'https://app.arguslog.org/healthz',
+    defaultValue: 'http://localhost:5173/healthz',
   },
   {
     envKey: 'VITE_STATUS_LANDING_URL',
     runtimeKey: 'statusLandingUrl',
-    defaultValue: 'https://www.arguslog.org/healthz',
+    defaultValue: 'http://localhost:5174/healthz',
   },
 ];
 

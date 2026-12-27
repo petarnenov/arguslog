@@ -25,7 +25,7 @@ function wrapper({ children }: { children: ReactNode }) {
 function mockSnapshot(toolNames: string[] | undefined) {
   vi.mocked(getConnectionStatus).mockResolvedValue({
     settings: {
-      endpoint: 'https://mcp.arguslog.org/mcp',
+      endpoint: 'http://localhost:8090/mcp',
       persistenceMode: 'session',
       debug: false,
       theme: 'system',

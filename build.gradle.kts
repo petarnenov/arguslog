@@ -3,7 +3,7 @@ plugins {
 }
 
 allprojects {
-    // Reverse-DNS of project domain arguslog.org. Java packages live under org.arguslog.*.
+    // Stable namespace identifier, not an address. Java packages live under org.arguslog.*.
     group = "org.arguslog"
     // Default to a SNAPSHOT for local builds; CI release workflows pass -Pversion=<x.y.z>
     // which Gradle materializes as project.version BEFORE this script runs. Only override

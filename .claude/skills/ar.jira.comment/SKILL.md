@@ -129,7 +129,7 @@ longer material goes into an attachment, a Confluence page or the PR, and the co
 
 ```
 **Summary:** <what is wrong, one line>
-**Environment:** <local, staging or production; commit, SDK or service version, client, user role or test identity (never real customer data)>
+**Environment:** <local or self-hosted; commit, SDK or service version, client, user role or test identity (never real customer data)>
 **Steps to reproduce:**
 1. <step>
 **Expected:** <...>

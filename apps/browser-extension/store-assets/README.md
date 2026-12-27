@@ -17,14 +17,14 @@ store-assets/
 
 ## What still needs to be produced
 
-| Asset                      | Required?                            | Spec                                             | Status                                       |
-| -------------------------- | ------------------------------------ | ------------------------------------------------ | -------------------------------------------- |
-| Privacy policy URL         | **Yes** (data-collecting extensions) | Public URL serving `PRIVACY.md` rendered as HTML | ✅ `arguslog.org/privacy/browser-extension`  |
-| Listing description        | **Yes**                              | ≤132 char short + ≤16 000 char detailed          | ✅ template in `listing.md`                  |
-| Icons (16 / 32 / 48 / 128) | **Yes**                              | PNG with alpha channel                           | ✅ in `apps/browser-extension/public/icons/` |
-| Screenshots (≥1, max 5)    | **Yes**                              | 1280×800 _or_ 640×400 PNG, no transparency       | ⏳ operator-owned, see "Screenshots" below   |
-| Small promo tile           | Optional                             | 440×280 PNG/JPEG, no transparency                | ⏳ optional                                  |
-| Marquee promo              | Optional                             | 1400×560 PNG/JPEG, no transparency               | ⏳ optional                                  |
+| Asset                      | Required?                            | Spec                                         | Status                                       |
+| -------------------------- | ------------------------------------ | -------------------------------------------- | -------------------------------------------- |
+| Privacy policy URL         | **Yes** (data-collecting extensions) | Public URL showing the rendered `PRIVACY.md` | ✅ GitHub copy of `PRIVACY.md` on `main`     |
+| Listing description        | **Yes**                              | ≤132 char short + ≤16 000 char detailed      | ✅ template in `listing.md`                  |
+| Icons (16 / 32 / 48 / 128) | **Yes**                              | PNG with alpha channel                       | ✅ in `apps/browser-extension/public/icons/` |
+| Screenshots (≥1, max 5)    | **Yes**                              | 1280×800 _or_ 640×400 PNG, no transparency   | ⏳ operator-owned, see "Screenshots" below   |
+| Small promo tile           | Optional                             | 440×280 PNG/JPEG, no transparency            | ⏳ optional                                  |
+| Marquee promo              | Optional                             | 1400×560 PNG/JPEG, no transparency           | ⏳ optional                                  |
 
 ## Screenshots
 
@@ -77,5 +77,4 @@ the rest of the brand before commit.
 
 Four PNGs at 1280×800 are typically 200-500 KB each. The repo isn't
 LFS-configured today; if total `store-assets/` ever exceeds 5 MB consider
-hosting the assets externally (R2 bucket the landing site already uses) and
-keeping only thumbnails + URLs here.
+attaching the assets to a GitHub release and keeping only thumbnails + URLs here.

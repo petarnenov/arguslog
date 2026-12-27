@@ -88,7 +88,7 @@ async function decryptPat(payload: EncryptedPayload): Promise<string> {
 
 export async function savePat(
   pat: string,
-  settings: ExtensionSettings,
+  settings: Pick<ExtensionSettings, 'persistenceMode'>,
   accountSummary: AccountSummary,
 ): Promise<AuthSession> {
   const encrypted = await encryptPat(pat);
@@ -118,16 +118,7 @@ export async function switchPersistenceMode(
   if (!pat || !session) {
     return;
   }
-  await savePat(
-    pat,
-    {
-      endpoint: 'https://mcp.arguslog.org/mcp',
-      persistenceMode: nextMode,
-      debug: false,
-      theme: 'system',
-    },
-    session.accountSummary!,
-  );
+  await savePat(pat, { persistenceMode: nextMode }, session.accountSummary!);
 }
 
 export async function getPat(): Promise<string | undefined> {

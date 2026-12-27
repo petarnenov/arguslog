@@ -15,7 +15,7 @@ Transient image build failure on first attempt. Retry succeeded.
 - Duration: 7 min
 
 ## 2026-05-10T03:11Z — Ingest CORS misconfiguration (major)
-SDK browser requests were silently rejected from app.arguslog.org origin.
+SDK browser requests were silently rejected from the dashboard origin.
 - Affected: ingest, web
 - Status: resolved
 - Duration: 22 min

@@ -1,7 +1,7 @@
-# Caddy config for the Arguslog marketing landing.
+# Caddy config for the Arguslog landing page.
 #
 # Listens on $PORT (default 8080), serves /srv. The landing is essentially a single-page
-# marketing site, but Caddy's try_files keeps deep-link refreshes honest if we add /privacy or
+# page app, but Caddy's try_files keeps deep-link refreshes honest if we add /privacy or
 # /terms later.
 
 :{$PORT:8080} {
@@ -13,8 +13,8 @@
     # /index.html (health probes then receive HTML, not "ok").
     route {
         # /healthz also serves the cross-origin probe from /status — opening Access-Control-
-        # Allow-Origin keeps the page green regardless of whether the visitor lands on the
-        # apex (arguslog.org) or the canonical www. The body is the fixed two-byte literal
+        # Allow-Origin keeps the page green whichever local address the page is
+        # opened from. The body is the fixed two-byte literal
         # "ok" with no auth state, so * is safe.
         handle /healthz {
             header Access-Control-Allow-Origin "*"

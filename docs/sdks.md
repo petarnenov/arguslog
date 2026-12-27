@@ -8,7 +8,7 @@
 > self-hosted Arguslog, or when you want to know what the magic prompt is actually doing.
 
 Quick install + first-event snippets for every shipped SDK. Source for
-each lives under the path listed in the table; the marketing landing
+each lives under the path listed in the table; the landing
 page and the dashboard's project-create dropdown both render the same
 catalog from `/api/v1/platforms`.
 

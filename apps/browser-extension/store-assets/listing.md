@@ -24,8 +24,8 @@ i18n scaffolding shipped in 1.0.0.
 ## Detailed description
 
 > **Arguslog MCP Console** is the operator's side panel for the open-source
-> [Arguslog](https://arguslog.org) error-tracking platform. It pairs with your
-> self-hosted (or arguslog.org-hosted) Arguslog instance and lets you triage issues,
+> [Arguslog](https://github.com/petarnenov/arguslog) error-tracking platform. It pairs
+> with your locally running Arguslog instance and lets you triage issues,
 > run Model Context Protocol workflows, and inspect releases without leaving the tab
 > you're currently working in.
 >
@@ -37,8 +37,8 @@ i18n scaffolding shipped in 1.0.0.
 > ## What you can do
 >
 > - **Browse issues** with filters for status, level, and free-text search.
->   The active project follows the tab you're on if the URL is an arguslog.org issue
->   detail.
+>   The active project follows the tab you're on if it shows an issue in the local
+>   dashboard.
 > - **Triage issues** with the same resolve / ignore / reopen affordances the dashboard
 >   exposes — and assign them to a teammate without a context switch.
 > - **Run Read · Eval · Triage · Loop workflows** end-to-end from the side panel: the
@@ -53,22 +53,23 @@ i18n scaffolding shipped in 1.0.0.
 > ## Privacy and trust
 >
 > - **Your data stays yours.** The extension talks only to the Arguslog endpoint you
->   configure (default: `mcp.arguslog.org`). No analytics, no remote feature flags, no
+>   configure (default: `http://localhost:8090/mcp`). No analytics, no remote feature flags, no
 >   third-party CDN.
 > - **PAT encrypted at rest.** AES-GCM with a per-install salt. Session-only storage
 >   is one toggle away if you want the credential gone the moment you close Chrome.
 > - **Minimum permissions.** No `<all_urls>`, no `tabs`, no `webRequest`. Host access
->   is limited to `arguslog.org` for the content-script context publishing.
+>   is limited to the MCP server and the dashboard on `localhost`.
 > - **Open source.** The full source tree lives at
 >   [github.com/petarnenov/arguslog](https://github.com/petarnenov/arguslog) — inspect
 >   what runs in your browser.
 >
-> Privacy policy: <https://arguslog.org/privacy/browser-extension>
+> Privacy policy: <https://github.com/petarnenov/arguslog/blob/main/apps/browser-extension/PRIVACY.md>
 >
 > ## Requirements
 >
 > - Chrome 116 or later (side panel API).
-> - An Arguslog instance with an MCP endpoint reachable from your network.
+> - An Arguslog instance running locally, with its MCP server on port 8090 and its
+>   dashboard on port 5173.
 > - A Personal Access Token issued from the Arguslog dashboard.
 
 ## Justification text (per-permission, requested by Web Store reviewers)
@@ -84,9 +85,9 @@ i18n scaffolding shipped in 1.0.0.
 - **`downloads`** — Exports diagnostic bundles and tool-result JSON when the operator
   explicitly clicks an export action.
 - **`sidePanel`** — Renders the extension's UI in Chrome's side-panel surface.
-- **Host permissions** (`mcp.arguslog.org/*`, `*.arguslog.org/*`) — The only outbound
-  endpoints the extension contacts. `mcp.arguslog.org` carries MCP traffic;
-  `*.arguslog.org` lets the content script read the current dashboard tab's URL to
+- **Host permissions** (`http://localhost:8090/*`, `http://localhost:5173/*`) — The
+  operator's local Arguslog. Port 8090 carries MCP traffic; port 5173 lets the content
+  script read the current dashboard tab's URL to
   populate the org / project picker.
 
 ## Single purpose

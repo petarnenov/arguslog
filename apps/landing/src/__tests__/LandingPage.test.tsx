@@ -36,9 +36,12 @@ describe('LandingPage', () => {
 
     // Hero copy.
     expect(screen.getByText(/Less Dashboard, More Dialogue/i)).toBeInTheDocument();
-    // Primary CTA + secondary GitHub button — both must be linkable.
-    const ctaPrimary = screen.getAllByRole('link', { name: /Get started free/i })[0];
-    expect(ctaPrimary).toHaveAttribute('href', expect.stringContaining('/onboarding'));
+    // The header and the hero carry the same CTA — both must lead to the local dashboard.
+    const getStartedLinks = screen.getAllByRole('link', { name: 'Get started' });
+    expect(getStartedLinks).toHaveLength(2);
+    for (const link of getStartedLinks) {
+      expect(link).toHaveAttribute('href', 'http://localhost:5173/onboarding');
+    }
   });
 
   it('renders the platforms catalog when the api returns data', async () => {
@@ -75,6 +78,32 @@ describe('LandingPage', () => {
     });
     expect(screen.getByText('JavaScript / Browser')).toBeInTheDocument();
     expect(screen.getByText('React Native')).toBeInTheDocument();
+  });
+
+  it('links the Micronaut card to the Java SDK README', async () => {
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse([
+        {
+          slug: 'java-micronaut',
+          name: 'Java / Micronaut',
+          sdkPackage: 'org.arguslog:java-sdk-micronaut',
+          sdkVersion: '3.0.0',
+        },
+      ]),
+    ) as typeof fetch;
+    renderLanding();
+
+    expect(await screen.findByTestId('landing-platform-card-java-micronaut')).toHaveAttribute(
+      'href',
+      'https://github.com/petarnenov/arguslog/blob/main/java-sdk/README.md',
+    );
+  });
+
+  it('shows an MCP config that calls the local API', () => {
+    globalThis.fetch = vi.fn(async () => jsonResponse([])) as typeof fetch;
+    renderLanding();
+
+    expect(screen.getByText(/"ARGUSLOG_API_URL": "http:\/\/localhost:8081"/)).toBeInTheDocument();
   });
 
   it('does not render a pricing section (OSS conversion removed paid plans)', () => {

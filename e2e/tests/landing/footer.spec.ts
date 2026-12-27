@@ -27,9 +27,8 @@ test.describe('landing — Footer', () => {
     await expect(githubLink).toBeVisible();
     expect(await githubLink.getAttribute('href')).toContain('github.com/petarnenov/arguslog');
 
-    // Dashboard link — points at VITE_APP_BASE_URL (env-driven). On staging it's the
-    // staging dashboard URL; on local dev it's http://localhost:5173. Just assert href
-    // is non-empty so the env wiring is exercised.
+    // Dashboard link — points at VITE_APP_BASE_URL (env-driven). On local
+    // dev it's http://localhost:5173. Just assert href is non-empty so the env wiring is exercised.
     const dashboardLink = landing.footerDashboardLink();
     await expect(dashboardLink).toBeVisible();
     expect(await dashboardLink.getAttribute('href')).toBeTruthy();

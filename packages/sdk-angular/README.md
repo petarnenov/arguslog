@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@arguslog/sdk-angular.svg)](https://www.npmjs.com/package/@arguslog/sdk-angular)
 [![license](https://img.shields.io/npm/l/@arguslog/sdk-angular.svg)](https://github.com/petarnenov/arguslog/blob/main/LICENSE)
 
-Angular SDK for [Arguslog](https://arguslog.org) — a multi-tenant error tracking platform.
+Angular SDK for [Arguslog](https://github.com/petarnenov/arguslog) — a multi-tenant error tracking platform.
 Wires the [`@arguslog/sdk-browser`](https://www.npmjs.com/package/@arguslog/sdk-browser)
 client into Angular's DI container, replaces the default `ErrorHandler`, and exposes an
 injectable `ArguslogService` so components and services can capture events without

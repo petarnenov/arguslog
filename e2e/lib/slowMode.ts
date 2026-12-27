@@ -1,5 +1,5 @@
 /**
- * Visual-debug slowdown for staging runs. Adds an explicit `setTimeout` pause
+ * Visual-debug slowdown. Adds an explicit `setTimeout` pause
  * before every `Page` navigation and every `Page`/`Locator` user action so a
  * human watching the headed browser can see what's happening between steps.
  *

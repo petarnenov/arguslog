@@ -5,11 +5,9 @@
  * the org via `DELETE /api/v1/orgs/{id}` — cascades to projects, DSNs, alert rules,
  * releases, members (everything scoped under the org).
  *
- * Cleanup runs on test failure too so staging doesn't accumulate `e2e-*` shells.
+ * Cleanup runs on test failure too so the target doesn't accumulate `e2e-*` shells.
  * If a test exits via a Playwright timeout (the worker is killed mid-teardown),
- * the orphan org gets swept by the nightly cleanup script — see
- * `e2e/scripts/cleanup-orphans.ts` (which the cron job in `e2e-staging.yml` runs
- * before each suite).
+ * the orphan org gets swept by `e2e/lib/globalSetup.ts` before the next suite run.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -93,7 +91,7 @@ export async function deleteOrg(orgId: number): Promise<void> {
     // Swallow 404s on teardown (the test may have deleted it explicitly).
     if (err instanceof Error && /404/.test(err.message)) return;
     // Log but never re-throw on teardown — a teardown failure shouldn't mask the
-    // test result. The orphan-sweep cron picks up anything left behind.
+    // test result. The orphan sweep in lib/globalSetup.ts picks up anything left behind.
     console.warn(`testData: deleteOrg(${orgId}) failed:`, err);
   }
 }
