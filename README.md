@@ -198,6 +198,7 @@ The seed is idempotent — re-runs short-circuit on existing user/org/project.
 | `make web`                                 | Vite dev server (`:5173`)                                                       |
 | `make build`                               | Gradle + Turbo full build                                                       |
 | `make lint` / `typecheck` / `test` / `e2e` | quality gates                                                                   |
+| `make k8s`                                 | whole chart in kind through Helm, demo account seeded, addresses kept open      |
 | `make self-host-test` / `self-host-down`   | install the whole chart in kind / uninstall it **with its data**                |
 | `make clean` / `reset`                     | drop build artifacts / delete the cluster with data, artifacts and node_modules |
 | `make doctor`                              | check prerequisites (OS-specific install hints on misses)                       |
