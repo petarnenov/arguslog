@@ -159,6 +159,7 @@ describe('buildAgentPrompt', () => {
       // Title + step headings present.
       expect(md).toContain('# Integrate Arguslog');
       expect(md).toContain('## Step 1 — detect the stack');
+      expect(md).toContain('Micronaut if you see io.micronaut');
       expect(md).toContain('## Step 2 — install the SDK');
       expect(md).toContain('## Step 3 — register the Arguslog MCP server');
       expect(md).toContain('## Step 4 — verify');
@@ -316,6 +317,10 @@ describe('buildAgentPrompt', () => {
     // Java/Spring autoconfig YAML — shows up as a code block headed with `arguslog:` /
     // `dsn:` keys.
     expect(md).toMatch(/arguslog:\s*\n\s+dsn: "<DSN>"/);
+
+    // Micronaut startup bean.
+    expect(md).toContain('class ArguslogSetup implements ApplicationEventListener<StartupEvent>');
+    expect(md).toContain('.dsn("<DSN>")');
 
     // web3 augmentation.
     expect(md).toContain('initWeb3(');

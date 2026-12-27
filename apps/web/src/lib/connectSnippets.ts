@@ -874,6 +874,42 @@ arguslog:
     wrapSnippet: null,
   },
   {
+    slug: 'java-micronaut',
+    pkg: 'org.arguslog:java-sdk',
+    version: '2.0.0',
+    installCmd:
+      'add to build.gradle (implementation "org.arguslog:java-sdk:2.0.0") or pom.xml dependency block',
+    detect: 'build.gradle / build.gradle.kts / pom.xml with io.micronaut dependencies',
+    entryFile: 'src/main/java/<base package>/ArguslogSetup.java (new @Singleton bean)',
+    lang: 'java',
+    initSnippet: `// src/main/java/<base package>/ArguslogSetup.java — add your package declaration above the imports.
+import io.micronaut.context.event.ApplicationEventListener;
+import io.micronaut.context.event.StartupEvent;
+import jakarta.annotation.PreDestroy;
+import jakarta.inject.Singleton;
+import org.arguslog.sdk.Arguslog;
+import org.arguslog.sdk.ArguslogOptions;
+
+@Singleton
+class ArguslogSetup implements ApplicationEventListener<StartupEvent> {
+
+  @Override
+  public void onApplicationEvent(StartupEvent event) {
+    Arguslog.init(
+        ArguslogOptions.builder()
+            .dsn("<DSN>")
+            .environment("production")
+            .build());
+  }
+
+  @PreDestroy
+  void close() {
+    Arguslog.close();
+  }
+}`,
+    wrapSnippet: null,
+  },
+  {
     slug: 'python',
     pkg: 'arguslog',
     version: '2.0.2',
@@ -1011,7 +1047,7 @@ Read these files at the repo root (whichever exist) and decide which SDK applies
 
 - \`package.json\` — inspect \`dependencies\` + \`devDependencies\`.
 - \`pyproject.toml\` / \`requirements.txt\` / \`setup.py\` — Python project.
-- \`build.gradle\` / \`build.gradle.kts\` / \`pom.xml\` — JVM project (Spring Boot if you see spring-boot-starter).
+- \`build.gradle\` / \`build.gradle.kts\` / \`pom.xml\` — JVM project (Spring Boot if you see spring-boot-starter; Micronaut if you see io.micronaut).
 
 If the repo is a monorepo (workspaces / pnpm-workspace.yaml / turbo.json), apply the detection per workspace and pick the right SDK for each.`;
 }

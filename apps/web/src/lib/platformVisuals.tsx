@@ -33,6 +33,7 @@ const VISUALS: Record<string, PlatformVisuals> = {
   'react-native': { Icon: IconBrandReactNative, color: 'cyan' },
   node: { Icon: IconBrandNodejs, color: 'green' },
   'java-spring': { Icon: IconCoffee, color: 'orange' },
+  'java-micronaut': { Icon: IconCoffee, color: 'orange' },
   python: { Icon: IconBrandPython, color: 'blue' },
 };
 
