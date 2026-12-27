@@ -20,7 +20,7 @@ dependencies {
     // slf4j-api only — concrete logger is bound by the consuming service (api/worker → logback).
     api("org.slf4j:slf4j-api:2.0.16")
 
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.3")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testImplementation("org.assertj:assertj-core:3.27.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.3")
 }
