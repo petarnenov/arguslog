@@ -22,42 +22,43 @@ instance is maintained.
 
 ## Quick start (local kind cluster)
 
-You need Docker, [kind](https://kind.sigs.k8s.io/), `kubectl`, Helm 4 and `curl`.
+You need Docker, [kind](https://kind.sigs.k8s.io/), `kubectl`, Helm 4, `curl`
+and `jq`.
 
 ```bash
 git clone https://github.com/petarnenov/arguslog.git
 cd arguslog
-make self-host-test
+make k8s
 ```
 
-`make self-host-test` creates the kind cluster `arguslog` if it is missing,
-builds every image, installs the chart with
+`make k8s` creates the kind cluster `arguslog` if it is missing, builds every
+image, installs the chart with
 [`values-dev.yaml`](infra/helm/arguslog/values-dev.yaml) as release `arguslog`
-in the `default` namespace and checks the health endpoints. The cluster has its
-own kubeconfig, `infra/kind/.kubeconfig`; `~/.kube/config` is not touched.
+in the `default` namespace, checks the health endpoints and seeds the demo
+account. The cluster has its own kubeconfig, `infra/kind/.kubeconfig`;
+`~/.kube/config` is not touched.
 
-The port forwards of the check stop when the command ends. To use the
-installation, start the ones you need, each in its own terminal:
+The command then keeps the dashboard, API, ingest, landing page and MCP server
+reachable until you press Ctrl-C, also when a pod is replaced. Ctrl-C leaves the
+cluster running, so Keycloak, MailHog and object storage stay reachable;
+`make down` stops the installation and keeps its data. Each run of `make k8s`
+rebuilds the images and adds 12 demo events. A later `make up` or `make` removes
+the application workloads from the cluster again, because it uses the same
+release.
 
-```bash
-export KUBECONFIG="$PWD/infra/kind/.kubeconfig"
-kubectl port-forward service/arguslog-web 5173:8080
-kubectl port-forward service/arguslog-api 8081:8081
-kubectl port-forward service/arguslog-ingest 8080:8080
-kubectl port-forward service/arguslog-landing 5175:8080
-kubectl port-forward service/arguslog-mcp 8090:8090
-```
+`make self-host-test` installs the same chart, runs the same checks and ends
+without seeding data or keeping the addresses open.
 
-| What                   | URL                         | Development credentials                          |
-| ---------------------- | --------------------------- | ------------------------------------------------ |
-| Dashboard              | `http://localhost:5173`     | `demo@arguslog.local` / `demo` after `make seed` |
-| API                    | `http://localhost:8081`     |                                                  |
-| Ingest                 | `http://localhost:8080`     |                                                  |
-| Landing page           | `http://localhost:5175`     |                                                  |
-| MCP server             | `http://localhost:8090/mcp` |                                                  |
-| Keycloak admin console | `http://localhost:8180`     | `admin` / `admin`                                |
-| MailHog (caught mail)  | `http://localhost:8025`     |                                                  |
-| Object storage (S3)    | `http://localhost:9000`     |                                                  |
+| What                   | URL                         | Development credentials        |
+| ---------------------- | --------------------------- | ------------------------------ |
+| Dashboard              | `http://localhost:5173`     | `demo@arguslog.local` / `demo` |
+| API                    | `http://localhost:8081`     |                                |
+| Ingest                 | `http://localhost:8080`     |                                |
+| Landing page           | `http://localhost:5175`     |                                |
+| MCP server             | `http://localhost:8090/mcp` |                                |
+| Keycloak admin console | `http://localhost:8180`     | `admin` / `admin`              |
+| MailHog (caught mail)  | `http://localhost:8025`     |                                |
+| Object storage (S3)    | `http://localhost:9000`     |                                |
 
 These credentials exist only in the development mode. Never expose such an
 installation.

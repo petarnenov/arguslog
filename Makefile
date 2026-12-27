@@ -20,7 +20,7 @@ PNPM           := pnpm
         api ingest worker web build-sdks \
         install e2e-install e2e \
         build lint typecheck test python-test python-lint \
-        self-host-test self-host-down \
+        k8s self-host-test self-host-down \
         clean reset doctor seed demo
 
 ## ─── Top-level ─────────────────────────────────────────────────────────────
@@ -155,6 +155,9 @@ e2e: ## Run Playwright e2e suite
 	@$(PNPM) e2e
 
 ## ─── Self-host ─────────────────────────────────────────────────────────────
+
+k8s: ## Start the whole stack in kind through Helm, seed the demo account and keep its addresses open
+	@$(SELF_HOST) up
 
 self-host-test: ## Install the whole chart in kind from local images + check every health endpoint
 	@$(SELF_HOST) test
