@@ -41,7 +41,7 @@ dependencies {
     testImplementation("org.assertj:assertj-core")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockito:mockito-junit-jupiter")
-    testImplementation("org.wiremock:wiremock-standalone:3.10.0")
+    testImplementation("org.wiremock:wiremock-standalone:3.13.3")
     // Used by DsnFixturesTest to read scripts/dsn-test-fixtures.json. Declared explicitly so
     // we don't rely on starter-test's transitive Jackson — the SDK is otherwise dependency-free.
     testImplementation("com.fasterxml.jackson.core:jackson-databind")

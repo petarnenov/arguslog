@@ -42,7 +42,7 @@ caffeine = { module = "com.github.ben-manes.caffeine:caffeine", version.ref = "c
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 mockito-junit = { module = "org.mockito:mockito-junit-jupiter", version.ref = "mockito" }
 pact-junit5 = { module = "au.com.dius.pact.consumer:junit5", version.ref = "pact" }
-wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version = "3.10.0" }
+wiremock-standalone = { module = "org.wiremock:wiremock-standalone", version = "3.13.3" }
 awaitility = { module = "org.awaitility:awaitility", version = "4.2.2" }
 # Micronaut: versions come from the platform BOM of micronautPlatform.
 micronaut-jackson-databind = { module = "io.micronaut:micronaut-jackson-databind" }
