@@ -1,32 +1,38 @@
 package org.arguslog.ingest;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.micronaut.context.ApplicationContext;
+import java.util.Map;
 import org.arguslog.ingest.application.port.EventStreamPublisher;
 import org.arguslog.ingest.application.port.MonthlyQuotaCounter;
 import org.arguslog.ingest.application.port.ProjectAuthenticator;
 import org.arguslog.ingest.application.port.ProjectQuotaContext;
 import org.arguslog.ingest.application.port.QuotaEnforcer;
+import org.arguslog.ingest.characterisation.support.ClosedPort;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@SpringBootTest
-@TestPropertySource(
-    properties = {
-      "spring.autoconfigure.exclude="
-          + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
-          + "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration"
-    })
 class IngestApplicationTests {
 
-  @MockitoBean ProjectAuthenticator projectAuthenticator;
-  @MockitoBean QuotaEnforcer quotaEnforcer;
-  @MockitoBean EventStreamPublisher eventStreamPublisher;
-  // RealQuotaEnforcer (the now-default @Component) pulls these in; both adapters need a
-  // DataSource which the smoke test excludes, so mock the ports too.
-  @MockitoBean ProjectQuotaContext projectQuotaContext;
-  @MockitoBean MonthlyQuotaCounter monthlyQuotaCounter;
-
   @Test
-  void contextLoads() {}
+  void contextLoads() {
+    try (ApplicationContext context =
+        ApplicationContext.run(
+            Map.of(
+                "datasources.default.url",
+                "jdbc:postgresql://127.0.0.1:" + ClosedPort.find() + "/none",
+                "redis.uri",
+                "redis://127.0.0.1:" + ClosedPort.find()))) {
+      for (Class<?> port :
+          new Class<?>[] {
+            ProjectAuthenticator.class,
+            QuotaEnforcer.class,
+            EventStreamPublisher.class,
+            ProjectQuotaContext.class,
+            MonthlyQuotaCounter.class
+          }) {
+        assertThat(context.getBean(port)).isNotNull();
+      }
+    }
+  }
 }

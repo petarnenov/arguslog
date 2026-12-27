@@ -5,10 +5,8 @@ import java.net.URI;
 import java.time.Instant;
 import org.arguslog.api.releases.application.SourceMapArtifactUseCase.CreatedUpload;
 
-/**
- * Response to {@code POST /sourcemaps}. Bundles the persisted artifact metadata with a presigned
- * URL the client should PUT the bytes to before {@code expiresAt}.
- */
+// Response to POST /sourcemaps. Bundles the persisted artifact metadata with a presigned URL the
+// client should PUT the bytes to before expiresAt.
 public record SourceMapUploadResponse(
     SourceMapArtifactResponse artifact,
     @JsonProperty("uploadUrl") URI uploadUrl,

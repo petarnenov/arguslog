@@ -3,22 +3,21 @@ package org.arguslog.worker.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import io.lettuce.core.RedisClient;
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.micronaut.context.ApplicationContext;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.TransactionOperations;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.ingest.adapter.out.auth.PostgresProjectAuthenticator;
 import org.arguslog.ingest.adapter.out.quota.AllowAllQuotaEnforcer;
 import org.arguslog.ingest.adapter.out.redis.RedisStreamEventPublisher;
@@ -26,34 +25,29 @@ import org.arguslog.ingest.application.IngestEventService;
 import org.arguslog.ingest.application.IngestEventUseCase;
 import org.arguslog.ingest.application.IngestEventUseCase.Command;
 import org.arguslog.ingest.application.IngestEventUseCase.Result;
-import org.arguslog.worker.adapter.in.redis.RedisStreamEventListener;
-import org.arguslog.worker.adapter.in.redis.RedisStreamProperties;
-import org.arguslog.worker.adapter.out.fingerprint.PayloadFingerprinter;
-import org.arguslog.worker.adapter.out.postgres.JdbcEventStore;
-import org.arguslog.worker.adapter.out.postgres.JdbcSymbolicationRepository;
-import org.arguslog.worker.application.CachingSymbolicator;
-import org.arguslog.worker.application.ProcessEventService;
-import org.arguslog.worker.application.ProcessEventUseCase;
-import org.arguslog.worker.application.port.SourceMapStore;
-import org.flywaydb.core.Flyway;
+import org.arguslog.worker.event.adapter.in.redis.RedisStreamEventListener;
+import org.arguslog.worker.event.adapter.out.fingerprint.PayloadFingerprinter;
+import org.arguslog.worker.event.adapter.out.postgres.JdbcEventStore;
+import org.arguslog.worker.event.application.ProcessEventService;
+import org.arguslog.worker.stream.adapter.in.redis.RedisStreamConsumer;
+import org.arguslog.worker.stream.adapter.in.redis.StreamReclaimProperties;
+import org.arguslog.worker.stream.adapter.in.redis.StreamSubscription;
+import org.arguslog.worker.support.PostgresSupport;
+import org.arguslog.worker.symbolication.adapter.out.postgres.JdbcSymbolicationRepository;
+import org.arguslog.worker.symbolication.adapter.out.sourcemap.SourceMapJsonParser;
+import org.arguslog.worker.symbolication.application.CachingSymbolicator;
+import org.arguslog.worker.symbolication.application.port.SourceMapStore;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.connection.stream.Consumer;
-import org.springframework.data.redis.connection.stream.MapRecord;
-import org.springframework.data.redis.connection.stream.ReadOffset;
-import org.springframework.data.redis.connection.stream.StreamOffset;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.stream.StreamMessageListenerContainer;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * P1 milestone #4 — exercises the full Java ingest → Redis → worker → Postgres chain in a single
@@ -68,16 +62,7 @@ class IngestToPostgresEndToEndTest {
   private static final String DSN_PUBLIC = "e2e-public-key";
   private static final long PROJECT_ID = 101L;
 
-  private static final DockerImageName TIMESCALE_IMAGE =
-      DockerImageName.parse("timescale/timescaledb:latest-pg16")
-          .asCompatibleSubstituteFor("postgres");
-
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(TIMESCALE_IMAGE)
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
   @Container
   static final GenericContainer<?> REDIS =
@@ -85,7 +70,7 @@ class IngestToPostgresEndToEndTest {
 
   /**
    * In-memory R2 stand-in keyed by r2_key. Tests seed it before sending the release-tagged event so
-   * the symbolicator can resolve the bytes without a real S3 / MinIO container.
+   * the symbolicator can resolve the bytes without a real object storage container.
    */
   private static final Map<String, String> SOURCE_MAP_BLOBS = new HashMap<>();
 
@@ -94,36 +79,25 @@ class IngestToPostgresEndToEndTest {
   private static final String SAMPLE_MAP =
       "{\"version\":3,\"sources\":[\"src/render.js\"],\"names\":[\"render\"],\"mappings\":\"AAUIA\"}";
 
-  private static HikariDataSource dataSource;
-  private static LettuceConnectionFactory redisFactory;
-  private static StringRedisTemplate redis;
-  private static StreamMessageListenerContainer<String, MapRecord<String, String, String>>
-      listenerContainer;
+  private static ApplicationContext context;
+  private static RedisClient redisClient;
+  private static StatefulRedisConnection<String, String> redis;
+  private static RedisStreamConsumer consumer;
   private static IngestEventUseCase ingest;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig hikari = new HikariConfig();
-    hikari.setJdbcUrl(POSTGRES.getJdbcUrl());
-    hikari.setUsername(POSTGRES.getUsername());
-    hikari.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(hikari);
-
-    Flyway.configure()
-        .dataSource(dataSource)
-        .locations(resolveMigrationsLocation())
-        .load()
-        .migrate();
-    seed(dataSource);
-
-    redisFactory = new LettuceConnectionFactory(REDIS.getHost(), REDIS.getMappedPort(6379));
-    redisFactory.afterPropertiesSet();
-    redis = new StringRedisTemplate(redisFactory);
-    redis.afterPropertiesSet();
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
+    JdbcOperations jdbc = context.getBean(JdbcOperations.class);
+    @SuppressWarnings("unchecked") // the bean is generic in the connection type
+    TransactionOperations<Connection> transactions = context.getBean(TransactionOperations.class);
+    redisClient =
+        RedisClient.create("redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+    redis = redisClient.connect();
 
     // Worker side --------------------------------------------------------
-    JdbcEventStore rawStore = new JdbcEventStore(dataSource);
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
     // Alerts pipeline is exercised in its own tests — wired as a no-op here. The symbolicator
     // is real (CachingSymbolicator + JdbcSymbolicationRepository + an in-memory SourceMapStore),
     // so the release → sourcemap → frame-rewrite path is end-to-end tested. Events without a
@@ -132,51 +106,50 @@ class IngestToPostgresEndToEndTest {
     ObjectMapper mapper = new ObjectMapper();
     SourceMapStore inMemoryStore = r2Key -> Optional.ofNullable(SOURCE_MAP_BLOBS.get(r2Key));
     CachingSymbolicator symbolicator =
-        new CachingSymbolicator(new JdbcSymbolicationRepository(dataSource), inMemoryStore, mapper);
-    ProcessEventService unwrapped =
+        new CachingSymbolicator(
+            new JdbcSymbolicationRepository(jdbc),
+            inMemoryStore,
+            new SourceMapJsonParser(mapper),
+            mapper);
+    ProcessEventService process =
         new ProcessEventService(
-            new PayloadFingerprinter(mapper), rawStore, persisted -> {}, symbolicator, mapper);
-    ProcessEventUseCase wrapped = event -> tx.execute(status -> unwrapped.process(event));
-
-    RedisStreamProperties props =
-        new RedisStreamProperties(
-            STREAM_KEY, CONSUMER_GROUP, "e2e-worker", 50, Duration.ofMillis(200));
-    RedisStreamEventListener listener = new RedisStreamEventListener(wrapped, redis, props);
-
-    redis.opsForStream().createGroup(STREAM_KEY, ReadOffset.from("0"), CONSUMER_GROUP);
-
-    listenerContainer =
-        StreamMessageListenerContainer.create(
-            redisFactory,
-            StreamMessageListenerContainer.StreamMessageListenerContainerOptions.builder()
-                .pollTimeout(Duration.ofMillis(200))
-                .batchSize(50)
-                .build());
-    listenerContainer.receive(
-        Consumer.from(CONSUMER_GROUP, "e2e-worker"),
-        StreamOffset.create(STREAM_KEY, ReadOffset.lastConsumed()),
-        listener);
-    listenerContainer.start();
+            new PayloadFingerprinter(mapper),
+            new JdbcEventStore(jdbc, transactions),
+            persisted -> {},
+            symbolicator,
+            mapper);
+    consumer =
+        new RedisStreamConsumer(
+            redisClient,
+            new StreamSubscription(
+                STREAM_KEY, CONSUMER_GROUP, "e2e-worker", 50, Duration.ofMillis(200)),
+            new RedisStreamEventListener(process),
+            new StreamReclaimProperties(null, null, 0));
+    consumer.start();
 
     // Ingest side --------------------------------------------------------
     ingest =
         new IngestEventService(
-            new PostgresProjectAuthenticator(dataSource),
+            new PostgresProjectAuthenticator(jdbc),
             new AllowAllQuotaEnforcer(),
-            new RedisStreamEventPublisher(redis, STREAM_KEY),
+            new RedisStreamEventPublisher(() -> redis, STREAM_KEY),
             Clock.systemUTC());
   }
 
   @AfterAll
   static void stop() {
-    if (listenerContainer != null) listenerContainer.stop();
-    if (redisFactory != null) redisFactory.destroy();
-    if (dataSource != null) dataSource.close();
+    if (consumer != null) {
+      consumer.requestStop();
+      consumer.awaitStop(Duration.ofSeconds(5));
+    }
+    if (redis != null) redis.close();
+    if (redisClient != null) redisClient.shutdown();
+    if (context != null) context.close();
   }
 
   @AfterEach
   void cleanRows() throws Exception {
-    try (Connection conn = dataSource.getConnection()) {
+    try (Connection conn = connect()) {
       // CASCADE picks up source_map_artifacts via the FK on release_id, but releases needs an
       // explicit reset so the next test starts with no symbolication artifacts on disk OR in
       // the in-memory R2 stand-in.
@@ -243,7 +216,7 @@ class IngestToPostgresEndToEndTest {
     String releaseVersion = "e2e-1.0.0";
     String r2Key = "e2e/dist-app.js.map";
     SOURCE_MAP_BLOBS.put(r2Key, SAMPLE_MAP);
-    try (Connection conn = dataSource.getConnection()) {
+    try (Connection conn = connect()) {
       long releaseId;
       try (PreparedStatement stmt =
           conn.prepareStatement(
@@ -295,12 +268,12 @@ class IngestToPostgresEndToEndTest {
     JsonNode persisted = new ObjectMapper().readTree(row.payload);
     JsonNode frame =
         persisted.path("exception").path("values").get(0).path("stacktrace").path("frames").get(0);
-    assertThat(frame.path("originalFilename").asText()).isEqualTo("src/render.js");
+    assertThat(frame.path("originalFilename").asString()).isEqualTo("src/render.js");
     assertThat(frame.path("originalLineno").asInt()).isEqualTo(11);
     assertThat(frame.path("originalColno").asInt()).isEqualTo(4);
-    assertThat(frame.path("originalFunction").asText()).isEqualTo("render");
+    assertThat(frame.path("originalFunction").asString()).isEqualTo("render");
     // Originals preserved for the raw-toggle view.
-    assertThat(frame.path("filename").asText()).isEqualTo("dist/app.js");
+    assertThat(frame.path("filename").asString()).isEqualTo("dist/app.js");
     assertThat(frame.path("lineno").asInt()).isEqualTo(1);
 
     // Attribution: the issue's first_seen_release_id should point at the release row we seeded.
@@ -312,7 +285,7 @@ class IngestToPostgresEndToEndTest {
   void firstSeenReleaseIsImmutableOnRepeatedEvents() throws Exception {
     String firstRelease = "e2e-1.0.0";
     String secondRelease = "e2e-1.0.1";
-    try (Connection conn = dataSource.getConnection()) {
+    try (Connection conn = connect()) {
       for (String version : new String[] {firstRelease, secondRelease}) {
         try (PreparedStatement stmt =
             conn.prepareStatement("INSERT INTO releases (project_id, version) VALUES (?, ?)")) {
@@ -352,7 +325,7 @@ class IngestToPostgresEndToEndTest {
   }
 
   private static Long firstSeenReleaseId(long issueId) {
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = connect();
         PreparedStatement stmt =
             conn.prepareStatement("SELECT first_seen_release_id FROM issues WHERE id = ?")) {
       stmt.setLong(1, issueId);
@@ -377,7 +350,7 @@ class IngestToPostgresEndToEndTest {
   }
 
   private static long queryLong(String sql) {
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = connect();
         PreparedStatement stmt = conn.prepareStatement(sql);
         ResultSet rs = stmt.executeQuery()) {
       rs.next();
@@ -390,7 +363,7 @@ class IngestToPostgresEndToEndTest {
   private static EventRow lastEventRow() {
     String sql =
         "SELECT issue_id, project_id, payload::text FROM events ORDER BY received_at DESC LIMIT 1";
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = connect();
         PreparedStatement stmt = conn.prepareStatement(sql);
         ResultSet rs = stmt.executeQuery()) {
       rs.next();
@@ -402,7 +375,7 @@ class IngestToPostgresEndToEndTest {
 
   private static IssueRow issueFor(long issueId) {
     String sql = "SELECT title, culprit, level::text, occurrence_count FROM issues WHERE id = ?";
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = connect();
         PreparedStatement stmt = conn.prepareStatement(sql)) {
       stmt.setLong(1, issueId);
       try (ResultSet rs = stmt.executeQuery()) {
@@ -418,21 +391,8 @@ class IngestToPostgresEndToEndTest {
 
   private record IssueRow(String title, String culprit, String level, long occurrenceCount) {}
 
-  private static String resolveMigrationsLocation() {
-    List<Path> candidates =
-        List.of(
-            Path.of("../api/src/main/resources/db/migration"),
-            Path.of("services/api/src/main/resources/db/migration"));
-    return candidates.stream()
-        .map(Path::toAbsolutePath)
-        .filter(Files::isDirectory)
-        .findFirst()
-        .map(p -> "filesystem:" + p)
-        .orElseThrow(() -> new IllegalStateException("Cannot locate api migrations"));
-  }
-
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = connect()) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(
           conn,
@@ -447,6 +407,11 @@ class IngestToPostgresEndToEndTest {
         stmt.execute();
       }
     }
+  }
+
+  private static Connection connect() throws SQLException {
+    return DriverManager.getConnection(
+        POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
   }
 
   private static void exec(Connection conn, String sql) throws Exception {

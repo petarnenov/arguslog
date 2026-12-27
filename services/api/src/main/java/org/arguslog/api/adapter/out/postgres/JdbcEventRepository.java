@@ -1,23 +1,24 @@
 package org.arguslog.api.adapter.out.postgres;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.arguslog.api.application.CursorCodec;
 import org.arguslog.api.application.port.EventRepository;
 import org.arguslog.api.domain.Event;
-import org.arguslog.api.security.OrgContext;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.stereotype.Component;
+import org.arguslog.api.security.application.port.CurrentOrganization;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-@Component
+@Singleton
 public class JdbcEventRepository implements EventRepository {
 
   // (received_at, id) tuple comparison handles UUID id ordering correctly in PG.
@@ -33,49 +34,52 @@ public class JdbcEventRepository implements EventRepository {
        LIMIT ?
       """;
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
+  private final CurrentOrganization organization;
   private final ObjectMapper mapper;
 
-  public JdbcEventRepository(DataSource dataSource, ObjectMapper mapper) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcEventRepository(
+      JdbcOperations jdbc, CurrentOrganization organization, ObjectMapper mapper) {
+    this.jdbc = jdbc;
+    this.organization = organization;
     this.mapper = mapper;
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<Event> page(long issueId, Optional<CursorCodec.UuidCursor> cursor, int limit) {
-    Object cursorTs = cursor.map(c -> java.sql.Timestamp.from(c.instant())).orElse(null);
-    Object cursorId = cursor.map(c -> c.id().toString()).orElse(null);
-    Object cursorPresence = cursor.isPresent() ? Boolean.TRUE : null;
+    Timestamp cursorTs = cursor.map(c -> Timestamp.from(c.instant())).orElse(null);
+    String cursorId = cursor.map(c -> c.id().toString()).orElse(null);
+    Boolean cursorPresence = cursor.isPresent() ? Boolean.TRUE : null;
 
-    Object[] args = {issueId, cursorPresence, cursorTs, cursorId, limit};
-    int[] types = {Types.BIGINT, Types.BOOLEAN, Types.TIMESTAMP, Types.OTHER, Types.INTEGER};
-
-    pinOrgContextForRls();
-    List<Event> out = new ArrayList<>(limit);
-    RowCallbackHandler handler =
-        rs -> {
-          JsonNode payload;
-          try {
-            payload = mapper.readTree(rs.getString("payload_json"));
-          } catch (IOException e) {
-            throw new IllegalStateException(
-                "events.payload was not valid JSON for event " + rs.getString("id"), e);
-          }
-          out.add(
-              new Event(
-                  UUID.fromString(rs.getString("id")),
-                  rs.getLong("issue_id"),
-                  rs.getLong("project_id"),
-                  rs.getTimestamp("received_at").toInstant(),
-                  payload));
-        };
-    jdbc.query(PAGE_SQL, args, types, handler);
-    return out;
+    return jdbc.execute(
+        connection -> {
+          Sql.pinOrganization(connection, organization.require());
+          return Sql.list(
+              connection,
+              PAGE_SQL,
+              this::mapRow,
+              issueId,
+              new Sql.Typed(cursorPresence, Types.BOOLEAN),
+              new Sql.Typed(cursorTs, Types.TIMESTAMP),
+              new Sql.Typed(cursorId, Types.OTHER),
+              limit);
+        });
   }
 
-  private void pinOrgContextForRls() {
-    long orgId = OrgContext.requireCurrent();
-    jdbc.queryForObject(
-        "SELECT set_config('arguslog.org_id', ?, true)", String.class, String.valueOf(orgId));
+  private Event mapRow(ResultSet row) throws SQLException {
+    JsonNode payload;
+    try {
+      payload = mapper.readTree(row.getString("payload_json"));
+    } catch (JacksonException e) {
+      throw new IllegalStateException(
+          "events.payload was not valid JSON for event " + row.getString("id"), e);
+    }
+    return new Event(
+        UUID.fromString(row.getString("id")),
+        row.getLong("issue_id"),
+        row.getLong("project_id"),
+        row.getTimestamp("received_at").toInstant(),
+        payload);
   }
 }

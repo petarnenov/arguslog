@@ -1,35 +1,53 @@
 plugins {
-    id("arguslog.spring-service")
+    id("arguslog.micronaut-service")
 }
 
 description = "Arguslog worker — consumes Redis Streams, scrubs/fingerprints/persists, dispatches alerts"
 
 val libs = the<org.gradle.accessors.dm.LibrariesForLibs>()
 
+application {
+    mainClass.set("org.arguslog.worker.WorkerApplication")
+}
+
+// The platform BOM imports the Spring BOM for its Spring bridge, which this service does not use.
+// Only the BOM is excluded, so a real Spring artifact would still show in the dependency report.
+configurations.all {
+    exclude(group = "org.springframework", module = "spring-framework-bom")
+}
+
 dependencies {
-    implementation(libs.spring.boot.starter.actuator)
-    implementation(libs.spring.boot.starter.json)
-    implementation(libs.spring.boot.starter.jdbc)
-    implementation(libs.spring.boot.starter.data.redis)
-    implementation(libs.spring.boot.starter.aop)
-    implementation(libs.postgres.driver)
+    annotationProcessor(libs.micronaut.http.validation)
+
+    implementation(libs.micronaut.jackson.databind)
+    implementation(libs.micronaut.management)
+    implementation(libs.micronaut.data.jdbc)
+    implementation(libs.micronaut.jdbc.hikari)
+    implementation(libs.micronaut.redis.lettuce)
+    implementation(libs.micronaut.micrometer.core)
     implementation(libs.aws.s3)
     implementation(libs.caffeine)
-    // Shared AES-256-GCM wire format with api — bytes-in/bytes-out, no Spring leak. Stops
+    // Shared AES-256-GCM wire format with api — bytes-in/bytes-out, no framework leak. Stops
     // the api/worker copies from drifting on the at-rest secret format.
     implementation(project(":lib:crypto-aes-gcm"))
     implementation(project(":lib:plan-tier"))
     implementation(project(":lib:r2-config"))
+    implementation(project(":lib:service-operations"))
     // Dogfood — Logback appender emits the worker's own errors back into Arguslog. No-op
     // until ARGUSLOG_DSN is configured.
     implementation(project(":java-sdk"))
+    runtimeOnly(libs.postgres.driver)
+    runtimeOnly(libs.logback.classic)
+    runtimeOnly(libs.snakeyaml)
     // TODO(P3): telegram-bot, resend-java, OTel starter.
 
-    testImplementation(libs.spring.boot.starter.test)
-    testImplementation(libs.testcontainers.junit)
-    testImplementation(libs.testcontainers.postgres)
+    testImplementation(libs.micronaut.test.junit5)
+    testImplementation(libs.micronaut.http.client)
+    testImplementation(libs.assertj.core)
+    testImplementation(libs.testcontainers2.junit)
+    testImplementation(libs.testcontainers2.postgresql)
+    testImplementation(libs.testcontainers2.localstack)
     testImplementation(libs.testcontainers.redis)
-    testImplementation(libs.testcontainers.localstack)
     testImplementation(libs.flyway.core)
     testImplementation(libs.flyway.postgres)
     testImplementation(libs.wiremock.standalone)

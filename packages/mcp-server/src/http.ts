@@ -23,11 +23,11 @@
  * {@link rateLimit per-PAT rate limiting} so a leaked or abusive PAT can't exhaust the
  * process, and an optional Cloudflare origin-token check (header {@code X-Origin-Token},
  * since CF reserves the {@code X-CF-*} namespace for its own internal headers) that closes
- * the {@code *.up.railway.app} bypass when {@code CF_ORIGIN_TOKEN} is configured.
+ * the direct-to-origin bypass when {@code CF_ORIGIN_TOKEN} is configured.
  *
- * <p>Health: {@code GET /healthz} returns 200 OK so Railway's healthchecks don't churn the
- * service. It is intentionally excluded from the Cloudflare guard (Railway's healthcheck
- * doesn't traverse the CDN) and from rate limiting. Everything else under {@code /} returns
+ * <p>Health: {@code GET /healthz} returns 200 OK for the platform's health probes. It is
+ * intentionally excluded from the Cloudflare guard (the probes don't traverse the CDN) and
+ * from rate limiting. Everything else under {@code /} returns
  * 404.
  */
 import crypto from 'node:crypto';
@@ -180,7 +180,7 @@ async function handleMcpRequest(req: Request, res: Response): Promise<void> {
   await transport.handleRequest(req, res, req.body);
 }
 
-/** Cloudflare origin-token middleware. Closes the {@code *.up.railway.app} bypass: when
+/** Cloudflare origin-token middleware. Closes the direct-to-origin bypass: when
  * {@code CF_ORIGIN_TOKEN} is set, a Cloudflare Transform Rule injects the same value into
  * {@code X-Origin-Token} on every request that traverses the CDN. Requests that don't
  * carry the token (i.e. direct origin hits) get 403. Returns {@code null} when the env
@@ -244,9 +244,9 @@ export function createApp(): Application {
   // Don't advertise the implementation — minor info leak, free to plug.
   app.disable('x-powered-by');
 
-  // Railway terminates TLS one hop in front of us; X-Forwarded-For is rewritten there. Trust
-  // exactly one proxy so req.ip resolves to the real client and the rate limiter doesn't
-  // bucket all traffic under the Railway edge IP.
+  // A proxy such as the cluster ingress terminates TLS one hop in front of us and writes
+  // X-Forwarded-For. Trust exactly one proxy so req.ip resolves to the real client and the
+  // rate limiter doesn't bucket all traffic under the proxy's IP.
   app.set('trust proxy', 1);
 
   // Secure default response headers (HSTS, X-Content-Type-Options, X-DNS-Prefetch-Control, …).
@@ -256,7 +256,7 @@ export function createApp(): Application {
 
   app.use(express.json({ limit: '1mb' }));
 
-  // Healthz first, before any auth-ish middleware — Railway's healthcheck doesn't traverse
+  // Healthz first, before any auth-ish middleware — health probes don't traverse
   // Cloudflare and can't send the origin token. Keeping it out of rate-limiting prevents a
   // dependency between a misconfigured limiter and uptime reporting.
   //

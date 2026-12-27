@@ -1,36 +1,37 @@
 name: Self-host smoke test
 
-# Boot the full docker-compose stack on every push to dev (so the workflow actually fires —
-# the previous PR-only trigger never ran because the repo flow is dev→main FF, no PRs) plus
-# on PRs that touch infra / compose / any Dockerfile / Keycloak realm. Catches the "works in
-# dev but the prod image won't start" class of regressions before merge.
+# Install the whole Helm chart, built from this commit, in a kind cluster on every push to dev (so
+# the workflow actually fires — the previous PR-only trigger never ran because the repo flow is
+# dev→main FF, no PRs) plus on PRs that touch the chart, the cluster scripts, any Dockerfile or
+# Keycloak. Catches the "works in dev but the prod image won't start" class of regressions before
+# merge. The runner image ships kind, kubectl, helm and jq.
 on:
   push:
     branches: [dev]
     paths:
-      - 'infra/docker/docker-compose.full.yml'
+      - 'infra/helm/**'
+      - 'infra/kind/**'
       - 'services/**/Dockerfile'
+      - 'services/keycloak/**'
       - 'apps/web/Dockerfile'
       - 'apps/web/Caddyfile'
-      - 'apps/web/runtime-config.sh'
       - 'apps/landing/Dockerfile'
       - 'apps/landing/Caddyfile'
       - 'packages/mcp-server/Dockerfile'
-      - 'services/keycloak/**'
-      - '.env.example'
+      - 'scripts/seed-demo.sh'
       - '.github/workflows/self-host-smoke.yml'
   pull_request:
     paths:
-      - 'infra/docker/docker-compose.full.yml'
+      - 'infra/helm/**'
+      - 'infra/kind/**'
       - 'services/**/Dockerfile'
+      - 'services/keycloak/**'
       - 'apps/web/Dockerfile'
       - 'apps/web/Caddyfile'
-      - 'apps/web/runtime-config.sh'
       - 'apps/landing/Dockerfile'
       - 'apps/landing/Caddyfile'
       - 'packages/mcp-server/Dockerfile'
-      - 'services/keycloak/**'
-      - '.env.example'
+      - 'scripts/seed-demo.sh'
       - '.github/workflows/self-host-smoke.yml'
   workflow_dispatch:
 
@@ -40,101 +41,29 @@ concurrency:
 
 jobs:
   smoke:
-    name: Boot + healthcheck the full stack
+    name: Install the chart + send an event
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
 
-      - name: Seed .env from example
-        run: cp .env.example .env
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.10.0
 
-      - name: Build every image in parallel
-        run: |
-          docker compose -f infra/docker/docker-compose.full.yml build --pull \
-            api ingest worker web landing mcp
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
 
-      - name: Bring up infra first
-        # `up --wait` expects every listed service to reach "healthy" — but the bucket-init
-        # one-shot has no healthcheck and just exits 0, which `--wait` interprets as never-
-        # healthy. Wait for the long-running pieces first, then run init synchronously below.
-        run: |
-          docker compose -f infra/docker/docker-compose.full.yml up -d --wait \
-            postgres redis keycloak minio mailhog
+      - run: pnpm install --frozen-lockfile
 
-      - name: Create MinIO buckets (one-shot)
-        run: |
-          docker compose -f infra/docker/docker-compose.full.yml --profile init run --rm \
-            minio-bucket-init
+      - name: Build images, install the chart, check every health endpoint
+        run: bash infra/kind/self-host.sh test
 
-      - name: Bring up the JVM + web + landing + mcp services
-        # `--wait-timeout 600` matches the api healthcheck window (60 retries × 10s) so a slow
-        # Spring Boot cold-start on the runner doesn't trip the wait before Flyway / JPA settle.
-        run: |
-          docker compose -f infra/docker/docker-compose.full.yml up -d --wait --wait-timeout 600 \
-            api ingest worker web landing mcp
-
-      - name: Dump api logs if it didn't go healthy
-        # Only runs when the previous step failed — captures a usable diagnostic before tear-down
-        # nukes the container.
-        if: failure()
-        run: |
-          echo "::group::api logs"
-          docker compose -f infra/docker/docker-compose.full.yml logs --tail=200 api || true
-          echo "::endgroup::"
-          echo "::group::worker logs"
-          docker compose -f infra/docker/docker-compose.full.yml logs --tail=100 worker || true
-          echo "::endgroup::"
-          echo "::group::ingest logs"
-          docker compose -f infra/docker/docker-compose.full.yml logs --tail=100 ingest || true
-          echo "::endgroup::"
-
-      - name: Verify every health endpoint returns UP
-        run: |
-          set -euo pipefail
-          # name:host_port/path — each one curl'd from the runner via the published host port.
-          # Worker deliberately omitted — no spring-boot-starter-web means no HTTP server to
-          # probe. compose up --wait already verified the process is up, which is the right
-          # liveness model for a background Redis-Streams consumer.
-          # Keycloak's /health endpoints live on the management port (9000), not the public
-          # 8180. Compose only maps 8180:8180, so the runner can't reach management. Probe
-          # /realms/master instead — main HTTP port, always 200 once realm imports finish.
-          for svc in 'api:8081/actuator/health/readiness' \
-                     'ingest:8080/actuator/health' \
-                     'web:5173/healthz' \
-                     'landing:5175/healthz' \
-                     'mcp:8090/healthz' \
-                     'keycloak:8180/realms/master'; do
-            name="${svc%%:*}"
-            path="${svc#*:}"
-            echo "→ checking http://localhost:${path}"
-            for i in $(seq 1 30); do
-              if curl -fsS -o "/tmp/health-$name.json" "http://localhost:${path}"; then
-                echo "  ✓ ${name} healthy"
-                break
-              fi
-              if [ "$i" = 30 ]; then
-                echo "  ✗ ${name} never came up — logs:"
-                docker compose -f infra/docker/docker-compose.full.yml logs "$name" | tail -100
-                exit 1
-              fi
-              sleep 2
-            done
-          done
-
-      - name: Verify web runtime-config injection
-        # Sanity-check that the new entrypoint wrote /srv/runtime-config.js from the env vars.
-        # The compose default leaves ARGUSLOG_WEB_* unset so the file should contain empty
-        # strings — proves the entrypoint ran without crashing.
-        run: |
-          set -euo pipefail
-          body=$(curl -fsS http://localhost:5173/runtime-config.js)
-          echo "$body"
-          echo "$body" | grep -q '__ARGUSLOG_CONFIG__' || {
-            echo "✗ runtime-config.js missing the __ARGUSLOG_CONFIG__ assignment"
-            exit 1
-          }
+      - name: Seed, upload a source map, send an event, read the resolved frame
+        run: bash infra/kind/smoke.sh
 
       - name: Tear down
         if: always()
-        run: docker compose -f infra/docker/docker-compose.full.yml down -v --remove-orphans
+        run: bash infra/kind/self-host.sh down

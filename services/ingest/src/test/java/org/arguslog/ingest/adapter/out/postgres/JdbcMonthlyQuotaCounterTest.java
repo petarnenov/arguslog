@@ -12,23 +12,24 @@ import java.sql.ResultSet;
 import java.time.LocalDate;
 import java.util.List;
 import javax.sql.DataSource;
+import org.arguslog.ingest.adapter.out.JdbcContext;
 import org.arguslog.ingest.application.port.MonthlyQuotaCounter;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
 class JdbcMonthlyQuotaCounterTest {
 
   @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
               DockerImageName.parse("timescale/timescaledb:latest-pg16")
                   .asCompatibleSubstituteFor("postgres"))
           .withDatabaseName("arguslog")
@@ -38,6 +39,7 @@ class JdbcMonthlyQuotaCounterTest {
   private static final LocalDate PERIOD = LocalDate.of(2026, 5, 1);
 
   private static HikariDataSource dataSource;
+  private static JdbcContext jdbc;
   private static MonthlyQuotaCounter counter;
 
   @BeforeAll
@@ -53,11 +55,13 @@ class JdbcMonthlyQuotaCounterTest {
         .load()
         .migrate();
     seed(dataSource);
-    counter = new JdbcMonthlyQuotaCounter(dataSource);
+    jdbc = JdbcContext.start(POSTGRES);
+    counter = new JdbcMonthlyQuotaCounter(jdbc.operations());
   }
 
   @AfterAll
   static void stop() {
+    if (jdbc != null) jdbc.close();
     if (dataSource != null) dataSource.close();
   }
 

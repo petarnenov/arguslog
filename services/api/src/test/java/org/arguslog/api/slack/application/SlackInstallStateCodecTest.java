@@ -2,13 +2,14 @@ package org.arguslog.api.slack.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Round-trips the state token codec — happy path, tampered signature, expiry, junk input. The codec
@@ -24,7 +25,7 @@ class SlackInstallStateCodecTest {
   private static final UUID USER = UUID.fromString("c0ffee00-dead-beef-cafe-deadbeefcafe");
   private static final long ORG = 42;
 
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ObjectMapper mapper = new JsonMapper();
   private final SlackInstallStateCodec codec =
       new SlackInstallStateCodec(SECRET, FROZEN, mapper, new SecureRandom());
 

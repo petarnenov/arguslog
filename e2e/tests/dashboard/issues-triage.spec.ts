@@ -22,7 +22,7 @@ test.describe('issues — triage filters', () => {
     await issues.goto(seededDsn.project.orgSlug, seededDsn.project.id);
 
     // Worker processes async — give the row a generous window. Reload until at least
-    // one row renders; the 60s budget matches Railway cold-start + worker poll cadence.
+    // one row renders; the 60s budget matches cold-start + worker poll cadence.
     await expect
       .poll(
         async () => {

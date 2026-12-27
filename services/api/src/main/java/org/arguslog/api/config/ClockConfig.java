@@ -1,13 +1,13 @@
 package org.arguslog.api.config;
 
+import io.micronaut.context.annotation.Factory;
+import jakarta.inject.Singleton;
 import java.time.Clock;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
-@Configuration
+@Factory
 public class ClockConfig {
 
-  @Bean
+  @Singleton
   public Clock systemClock() {
     return Clock.systemUTC();
   }

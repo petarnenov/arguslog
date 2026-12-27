@@ -1,6 +1,6 @@
 # Caddy config for the Arguslog marketing landing.
 #
-# Listens on $PORT (Railway injects), serves /srv. The landing is essentially a single-page
+# Listens on $PORT (default 8080), serves /srv. The landing is essentially a single-page
 # marketing site, but Caddy's try_files keeps deep-link refreshes honest if we add /privacy or
 # /terms later.
 
@@ -10,7 +10,7 @@
     # `route` forces explicit ordering: /healthz wins exclusively before the SPA fallback
     # touches the request. A bare `handle /healthz` outside this block doesn't fire because
     # Caddy's standard directive order runs `try_files` first and rewrites /healthz to
-    # /index.html (Railway healthchecks then receive HTML, not "ok").
+    # /index.html (health probes then receive HTML, not "ok").
     route {
         # /healthz also serves the cross-origin probe from /status — opening Access-Control-
         # Allow-Origin keeps the page green regardless of whether the visitor lands on the

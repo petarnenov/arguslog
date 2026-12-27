@@ -1,10 +1,8 @@
 -- Bootstrap the dogfood org + per-service projects + DSNs.
 -- Idempotent (ON CONFLICT DO NOTHING) so re-running on staging is safe.
 --
--- Apply via:
---   railway ssh --service timescaledb -- 'psql -U arguslog -d arguslog -c "<each statement>"'
--- (railway ssh's quoting layer doesn't survive a multi-line heredoc; paste statements one
--- by one or use the inline runner script below the file's tail.)
+-- Apply as the schema owner:
+--   psql -h <database-host> -U arguslog -d arguslog -f infra/dogfood/seed.sql
 
 INSERT INTO organizations (id, slug, name, plan)
   VALUES (2, 'arguslog-internal', 'Arguslog Internal', 'enterprise')
@@ -19,7 +17,7 @@ INSERT INTO projects (id, org_id, slug, name, platform)
   ON CONFLICT (id) DO NOTHING;
 
 -- DSN public keys are opaque random IDs — kept stable across the argus → arguslog rename so
--- live dogfood DBs (and the Railway service env vars consuming them) didn't need rotation.
+-- live dogfood DBs (and the service env vars consuming them) didn't need rotation.
 INSERT INTO project_keys (project_id, dsn_public, dsn_secret_hash, active)
   VALUES
     (201, 'arglog_dogfood_pk_API_01HXYZARGUSAPI00000001',       NULL, TRUE),

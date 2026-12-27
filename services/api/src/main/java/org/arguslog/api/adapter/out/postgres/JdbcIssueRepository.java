@@ -1,25 +1,24 @@
 package org.arguslog.api.adapter.out.postgres;
 
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
+import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.sql.Types;
-import java.util.ArrayList;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.arguslog.api.application.CursorCodec;
 import org.arguslog.api.application.ListIssuesUseCase.AssigneeFilter;
 import org.arguslog.api.application.port.IssueRepository;
 import org.arguslog.api.domain.Issue;
-import org.arguslog.api.security.OrgContext;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowCallbackHandler;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Component;
+import org.arguslog.api.security.application.port.CurrentOrganization;
 
-@Component
+@Singleton
 public class JdbcIssueRepository implements IssueRepository {
 
   // Tuple comparison `(last_seen_at, id) < (?,?)` gives a strict cursor without ties; the
@@ -65,15 +64,33 @@ public class JdbcIssueRepository implements IssueRepository {
        WHERE i.project_id = ? AND i.id = ?
       """;
 
-  private static final RowMapper<Issue> ROW_MAPPER = JdbcIssueRepository::mapRow;
+  // V35's partial index `idx_issues_first_seen_release ON issues(first_seen_release_id, project_id)
+  // WHERE first_seen_release_id IS NOT NULL` covers this exactly. Sort is (first_seen_at desc, id
+  // desc) for stable newest-first; project_id is in the WHERE to keep multi-tenant safe (RLS would
+  // catch any leak, but defense-in-depth).
+  private static final String ISSUES_INTRODUCED_IN_RELEASE_SQL =
+      """
+      SELECT i.id, i.project_id, i.fingerprint, i.status::text, i.level::text, i.title, i.culprit,
+             i.first_seen_at, i.last_seen_at, i.occurrence_count, i.assignee_user_id,
+             i.first_seen_release_id, r.version AS first_seen_release_version,
+             i.ai_analysis, i.ai_analysis_model, i.ai_analyzed_at
+        FROM issues i
+        LEFT JOIN releases r ON r.id = i.first_seen_release_id
+       WHERE i.project_id = ? AND i.first_seen_release_id = ?
+       ORDER BY i.first_seen_at DESC, i.id DESC
+       LIMIT ?
+      """;
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
+  private final CurrentOrganization organization;
 
-  public JdbcIssueRepository(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcIssueRepository(JdbcOperations jdbc, CurrentOrganization organization) {
+    this.jdbc = jdbc;
+    this.organization = organization;
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<Issue> page(
       long projectId,
       Optional<Issue.Status> status,
@@ -101,160 +118,145 @@ public class JdbcIssueRepository implements IssueRepository {
                       case AssigneeFilter.Unassigned __ -> "";
                     })
             .orElse(null);
-    Object cursorTs = cursor.map(c -> java.sql.Timestamp.from(c.instant())).orElse(null);
-    Object cursorId = cursor.map(CursorCodec.LongCursor::id).orElse(null);
-    Object cursorPresence = cursor.isPresent() ? Boolean.TRUE : null;
+    Timestamp cursorTs = cursor.map(c -> Timestamp.from(c.instant())).orElse(null);
+    Long cursorId = cursor.map(CursorCodec.LongCursor::id).orElse(null);
+    Boolean cursorPresence = cursor.isPresent() ? Boolean.TRUE : null;
 
     Object[] args = {
       projectId,
-      statusValue,
-      statusValue,
-      levelValue,
-      levelValue,
-      searchPattern,
-      searchPattern,
-      searchPattern,
-      assigneeMode,
-      assigneeMode,
-      assigneeMode,
-      assigneeMode,
-      cursorPresence,
-      cursorTs,
-      cursorId,
+      text(statusValue),
+      text(statusValue),
+      text(levelValue),
+      text(levelValue),
+      text(searchPattern),
+      text(searchPattern),
+      text(searchPattern),
+      text(assigneeMode),
+      text(assigneeMode),
+      text(assigneeMode),
+      text(assigneeMode),
+      new Sql.Typed(cursorPresence, Types.BOOLEAN),
+      new Sql.Typed(cursorTs, Types.TIMESTAMP),
+      new Sql.Typed(cursorId, Types.BIGINT),
       limit
     };
-    int[] types = {
-      Types.BIGINT,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.VARCHAR,
-      Types.BOOLEAN,
-      Types.TIMESTAMP,
-      Types.BIGINT,
-      Types.INTEGER
-    };
 
-    pinOrgContextForRls();
-    List<Issue> out = new ArrayList<>(limit);
-    RowCallbackHandler handler = rs -> out.add(mapRow(rs, 0));
-    jdbc.query(PAGE_SQL, args, types, handler);
-    return out;
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          return Sql.list(connection, PAGE_SQL, JdbcIssueRepository::mapRow, args);
+        });
   }
 
   @Override
+  @Transactional(readOnly = true)
   public Optional<Issue> findByProjectAndId(long projectId, long issueId) {
-    pinOrgContextForRls();
-    try {
-      return Optional.ofNullable(
-          jdbc.queryForObject(FIND_BY_PROJECT_AND_ID_SQL, ROW_MAPPER, projectId, issueId));
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
-    }
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          return find(connection, projectId, issueId);
+        });
   }
 
   @Override
+  @Transactional
   public Optional<Issue> updateStatus(long projectId, long issueId, Issue.Status status) {
-    pinOrgContextForRls();
     // The cast to issue_status ensures we surface a 400 (rather than silently miss) if the
     // dbValue() ever drifts from the enum members.
-    int rows =
-        jdbc.update(
-            "UPDATE issues SET status = ?::issue_status WHERE project_id = ? AND id = ?",
-            status.dbValue(),
-            projectId,
-            issueId);
-    if (rows == 0) return Optional.empty();
-    return findByProjectAndId(projectId, issueId);
+    return updateIssue(
+        projectId,
+        issueId,
+        "UPDATE issues SET status = ?::issue_status WHERE project_id = ? AND id = ?",
+        status.dbValue(),
+        projectId,
+        issueId);
   }
 
   @Override
+  @Transactional
   public Optional<Issue> updateAssignee(long projectId, long issueId, UUID assigneeUserId) {
-    pinOrgContextForRls();
-    int rows =
-        jdbc.update(
-            "UPDATE issues SET assignee_user_id = ? WHERE project_id = ? AND id = ?",
-            assigneeUserId,
-            projectId,
-            issueId);
-    if (rows == 0) return Optional.empty();
-    return findByProjectAndId(projectId, issueId);
+    return updateIssue(
+        projectId,
+        issueId,
+        "UPDATE issues SET assignee_user_id = ? WHERE project_id = ? AND id = ?",
+        assigneeUserId,
+        projectId,
+        issueId);
   }
 
   @Override
+  @Transactional
   public Optional<Issue> updateAiAnalysis(
       long projectId, long issueId, String analysis, String model) {
-    pinOrgContextForRls();
     // Stamp all three columns in one UPDATE. ai_analyzed_at uses `now()` (UTC postgres clock)
     // rather than a caller-supplied Instant so the timestamp is monotonically server-side and
     // unfakeable by a malicious agent.
-    int rows =
-        jdbc.update(
-            """
-            UPDATE issues
-               SET ai_analysis        = ?,
-                   ai_analysis_model  = ?,
-                   ai_analyzed_at     = now()
-             WHERE project_id = ? AND id = ?
-            """,
-            analysis,
-            model,
-            projectId,
-            issueId);
-    if (rows == 0) return Optional.empty();
-    return findByProjectAndId(projectId, issueId);
+    return updateIssue(
+        projectId,
+        issueId,
+        """
+        UPDATE issues
+           SET ai_analysis        = ?,
+               ai_analysis_model  = ?,
+               ai_analyzed_at     = now()
+         WHERE project_id = ? AND id = ?
+        """,
+        analysis,
+        model,
+        projectId,
+        issueId);
   }
 
-  // V35's partial index `idx_issues_first_seen_release ON issues(first_seen_release_id, project_id)
-  // WHERE first_seen_release_id IS NOT NULL` covers this exactly. Sort is (first_seen_at desc, id
-  // desc) for stable newest-first; project_id is in the WHERE to keep multi-tenant safe (RLS would
-  // catch any leak, but defense-in-depth).
-  private static final String ISSUES_INTRODUCED_IN_RELEASE_SQL =
-      """
-      SELECT i.id, i.project_id, i.fingerprint, i.status::text, i.level::text, i.title, i.culprit,
-             i.first_seen_at, i.last_seen_at, i.occurrence_count, i.assignee_user_id,
-             i.first_seen_release_id, r.version AS first_seen_release_version,
-             i.ai_analysis, i.ai_analysis_model, i.ai_analyzed_at
-        FROM issues i
-        LEFT JOIN releases r ON r.id = i.first_seen_release_id
-       WHERE i.project_id = ? AND i.first_seen_release_id = ?
-       ORDER BY i.first_seen_at DESC, i.id DESC
-       LIMIT ?
-      """;
-
   @Override
+  @Transactional(readOnly = true)
   public List<Issue> listIntroducedInRelease(long projectId, long releaseId, int limit) {
-    pinOrgContextForRls();
-    return jdbc.query(ISSUES_INTRODUCED_IN_RELEASE_SQL, ROW_MAPPER, projectId, releaseId, limit);
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          return Sql.list(
+              connection,
+              ISSUES_INTRODUCED_IN_RELEASE_SQL,
+              JdbcIssueRepository::mapRow,
+              projectId,
+              releaseId,
+              limit);
+        });
+  }
+
+  private Optional<Issue> updateIssue(long projectId, long issueId, String sql, Object... args) {
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          if (Sql.update(connection, sql, args) == 0) return Optional.empty();
+          return find(connection, projectId, issueId);
+        });
+  }
+
+  private static Optional<Issue> find(Connection connection, long projectId, long issueId)
+      throws SQLException {
+    return Sql.first(
+        connection, FIND_BY_PROJECT_AND_ID_SQL, JdbcIssueRepository::mapRow, projectId, issueId);
   }
 
   /**
-   * Sets {@code arguslog.org_id} for the current transaction so RLS policies on issues / projects
-   * filter to the request's tenant. The {@code true} third arg makes this {@code SET LOCAL}; the
-   * caller MUST ensure a TX is active (we do via {@code @Transactional} on the use case). Requires
-   * OrgContext to be primed by the access guard — refusing to run a tenant-scoped query with no
-   * tenant is the correct behavior, not a quiet "show everything".
+   * RLS policies on issues / projects filter to the request's tenant. Refusing to run a
+   * tenant-scoped query with no tenant is the correct behavior, not a quiet "show everything".
    */
-  private void pinOrgContextForRls() {
-    long orgId = OrgContext.requireCurrent();
-    jdbc.queryForObject(
-        "SELECT set_config('arguslog.org_id', ?, true)", String.class, String.valueOf(orgId));
+  private void pinOrganization(Connection connection) throws SQLException {
+    Sql.pinOrganization(connection, organization.require());
   }
 
-  private static Issue mapRow(ResultSet rs, int rowNum) throws SQLException {
+  private static Sql.Typed text(String value) {
+    return new Sql.Typed(value, Types.VARCHAR);
+  }
+
+  private static Issue mapRow(ResultSet rs) throws SQLException {
     Object assigneeObj = rs.getObject("assignee_user_id");
     UUID assignee = assigneeObj instanceof UUID u ? u : null;
     long releaseIdRaw = rs.getLong("first_seen_release_id");
     Long releaseId = rs.wasNull() ? null : releaseIdRaw;
-    java.sql.Timestamp analyzedAtTs = rs.getTimestamp("ai_analyzed_at");
-    java.time.Instant analyzedAt = analyzedAtTs == null ? null : analyzedAtTs.toInstant();
+    Timestamp analyzedAtTs = rs.getTimestamp("ai_analyzed_at");
+    Instant analyzedAt = analyzedAtTs == null ? null : analyzedAtTs.toInstant();
     return new Issue(
         rs.getLong("id"),
         rs.getLong("project_id"),

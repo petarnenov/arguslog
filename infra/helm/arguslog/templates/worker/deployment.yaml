@@ -1,0 +1,10 @@
+{{- if .Values.worker.enabled }}
+{{- $plain := dict
+    "DATABASE_URL" (include "arguslog.jdbcUrl" (dict "root" . "key" "database.url" "url" .Values.database.url "database" "arguslog"))
+    "ALERTS_DASHBOARD_BASE_URL" (include "arguslog.publicUrl" (dict "root" . "name" "web")) }}
+{{- $plain = merge $plain (include "arguslog.objectStorageEnv" . | fromJson) }}
+{{- $stores := include "arguslog.dataStoreRefs" (dict "root" . "secret" .Values.database.pipeline.existingSecret "valuesKey" "database.pipeline.existingSecret") | fromJson }}
+{{- $encrypted := include "arguslog.encryptedDataRefs" . | fromJson }}
+{{- $optional := include "arguslog.optionalAppSecretRefs" (dict "root" . "names" (list "ARGUSLOG_DSN" "RESEND_API_KEY" "TELEGRAM_BOT_TOKEN")) | fromJson }}
+{{ include "arguslog.javaDeployment" (dict "root" . "component" "worker" "port" 8082 "plain" $plain "secrets" (concat $stores.refs $encrypted.refs $optional.refs) "startupFailures" 60) }}
+{{- end }}

@@ -1,31 +1,31 @@
 package org.arguslog.api.admin;
 
+import jakarta.inject.Singleton;
 import java.util.Locale;
 import java.util.Optional;
 import org.arguslog.api.admin.config.PlatformAdminProperties;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.stereotype.Component;
+import org.arguslog.api.security.application.port.Actor;
+import org.arguslog.api.security.application.port.CurrentActor;
 
 /**
- * Gate for {@code /api/v1/admin/**}. Reads the JWT email claim, lowercases it, and checks against
- * {@link PlatformAdminProperties#normalizedEmails()}. PAT-driven calls are NOT eligible — admin
- * actions (grant_bonus, delete org, audit read) require a fresh interactive (browser-session)
- * login. This is a step-up-auth / blast-radius choice, not an identity one: PATs do carry a userId,
- * but they live in lower-trust places (CI secrets, .env files, MCP configs, dev laptops) and
- * outlive any single session, so a leaked PAT must not grant platform-admin reach. Browser sessions
- * die with the cookie and force a fresh Keycloak login. Throws {@link AdminAccessDeniedException}
- * on miss; the controller maps it to a 403 problem.
+ * Gate for {@code /api/v1/admin/**}. Reads the email claim of the dashboard session, lowercases it,
+ * and checks against {@link PlatformAdminProperties#normalizedEmails()}. PAT-driven calls are NOT
+ * eligible — admin actions (grant_bonus, delete org, audit read) require a fresh interactive
+ * (browser-session) login. This is a step-up-auth / blast-radius choice, not an identity one: PATs
+ * do carry a userId, but they live in lower-trust places (CI secrets, .env files, MCP configs, dev
+ * laptops) and outlive any single session, so a leaked PAT must not grant platform-admin reach.
+ * Browser sessions die with the cookie and force a fresh Keycloak login. Throws {@link
+ * AdminAccessDeniedException} on miss, which the web adapter maps to a 403 problem.
  */
-@Component
+@Singleton
 public class PlatformAdminGuard {
 
   private final PlatformAdminProperties props;
+  private final CurrentActor actor;
 
-  public PlatformAdminGuard(PlatformAdminProperties props) {
+  public PlatformAdminGuard(PlatformAdminProperties props, CurrentActor actor) {
     this.props = props;
+    this.actor = actor;
   }
 
   /** Throws if the current request is not from a platform admin. Returns the admin email. */
@@ -47,12 +47,11 @@ public class PlatformAdminGuard {
     return currentEmail().map(e -> props.normalizedEmails().contains(e)).orElse(false);
   }
 
-  private static Optional<String> currentEmail() {
-    Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-    if (auth == null || !auth.isAuthenticated()) return Optional.empty();
-    if (!(auth instanceof JwtAuthenticationToken jwtAuth)) return Optional.empty();
-    Jwt jwt = jwtAuth.getToken();
-    String email = jwt.getClaimAsString("email");
+  private Optional<String> currentEmail() {
+    if (!(actor.current().orElse(null) instanceof Actor.DashboardSession session)) {
+      return Optional.empty();
+    }
+    String email = session.email();
     if (email == null || email.isBlank()) return Optional.empty();
     return Optional.of(email.trim().toLowerCase(Locale.ROOT));
   }

@@ -11,14 +11,15 @@ import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
+import org.arguslog.ingest.adapter.out.JdbcContext;
 import org.arguslog.ingest.application.port.ProjectAuthenticator;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
@@ -29,13 +30,14 @@ class PostgresProjectAuthenticatorTest {
           .asCompatibleSubstituteFor("postgres");
 
   @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(TIMESCALE_IMAGE)
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(TIMESCALE_IMAGE)
           .withDatabaseName("arguslog")
           .withUsername("arguslog")
           .withPassword("arguslog");
 
   private static HikariDataSource dataSource;
+  private static JdbcContext jdbc;
   private static ProjectAuthenticator auth;
 
   @BeforeAll
@@ -58,11 +60,13 @@ class PostgresProjectAuthenticatorTest {
         .migrate();
 
     seed(dataSource);
-    auth = new PostgresProjectAuthenticator(dataSource);
+    jdbc = JdbcContext.start(POSTGRES);
+    auth = new PostgresProjectAuthenticator(jdbc.operations());
   }
 
   @AfterAll
   static void tearDown() {
+    if (jdbc != null) jdbc.close();
     if (dataSource != null) {
       dataSource.close();
     }

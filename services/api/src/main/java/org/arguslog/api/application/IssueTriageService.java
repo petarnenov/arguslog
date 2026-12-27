@@ -1,14 +1,14 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.Optional;
 import java.util.UUID;
 import org.arguslog.api.application.port.IssueRepository;
 import org.arguslog.api.application.port.MembershipRepository;
 import org.arguslog.api.domain.Issue;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class IssueTriageService implements IssueTriageUseCase {
 
   private final IssueRepository issues;

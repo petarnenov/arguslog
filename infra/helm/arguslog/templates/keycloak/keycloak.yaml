@@ -1,0 +1,48 @@
+{{- if .Values.keycloak.enabled }}
+{{- $keycloak := .Values.keycloak }}
+{{- $configName := printf "%s-realm" (include "arguslog.componentName" (dict "root" . "component" "keycloak")) }}
+{{- $realm := include "arguslog.realm" . }}
+{{- $plain := dict
+    "KC_DB_URL" (include "arguslog.jdbcUrl" (dict "root" . "key" "keycloak.database.url" "url" $keycloak.database.url "database" "keycloak"))
+    "KC_HOSTNAME" (include "arguslog.keycloakPublicUrl" .) }}
+{{- $database := include "arguslog.secretRefs" (dict "secret" $keycloak.database.existingSecret "valuesKey" "keycloak.database.existingSecret" "pairs" (dict "KC_DB_USERNAME" "username" "KC_DB_PASSWORD" "password")) | fromJson }}
+{{- $admin := include "arguslog.secretRefs" (dict "secret" $keycloak.admin.existingSecret "valuesKey" "keycloak.admin.existingSecret" "pairs" (dict "KC_BOOTSTRAP_ADMIN_USERNAME" "username" "KC_BOOTSTRAP_ADMIN_PASSWORD" "password")) | fromJson }}
+{{- $secrets := concat $database.refs $admin.refs }}
+{{- if $keycloak.smtp.auth }}
+{{- $smtp := include "arguslog.secretRefs" (dict "secret" $keycloak.smtp.existingSecret "valuesKey" "keycloak.smtp.existingSecret" "pairs" (dict "KEYCLOAK_SMTP_USER" "username" "KEYCLOAK_SMTP_PASSWORD" "password")) | fromJson }}
+{{- $secrets = concat $secrets $smtp.refs }}
+{{- end }}
+{{- with $keycloak.identityProviders.existingSecret }}
+{{- $pairs := dict }}
+{{- range $name := list "GITHUB_CLIENT_ID" "GITHUB_CLIENT_SECRET" "GOOGLE_CLIENT_ID" "GOOGLE_CLIENT_SECRET" "GITLAB_CLIENT_ID" "GITLAB_CLIENT_SECRET" }}
+{{- $_ := set $pairs $name $name }}
+{{- end }}
+{{- $providers := include "arguslog.secretRefs" (dict "secret" . "valuesKey" "keycloak.identityProviders.existingSecret" "pairs" $pairs "optional" true) | fromJson }}
+{{- $secrets = concat $secrets $providers.refs }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configName }}
+  labels:
+    {{- include "arguslog.labels" (dict "root" . "component" "keycloak") | nindent 4 }}
+data:
+  arguslog-realm.json: {{ $realm | quote }}
+---
+# Recreate: two instances of this single-node Keycloak must not run side by side.
+{{ include "arguslog.deployment" (dict
+    "root" .
+    "component" "keycloak"
+    "config" $keycloak
+    "image" (include "arguslog.image" (dict "root" . "name" "keycloak"))
+    "uid" 1000
+    "strategy" "Recreate"
+    "ports" (dict "http" 8080 "management" 9000)
+    "env" (include "arguslog.env" (dict "plain" $plain "secrets" $secrets "user" $keycloak.env))
+    "probes" (dict "port" "management" "liveness" "/health/live" "readiness" "/health/ready" "startupFailures" 120)
+    "writable" (dict "tmp" "/tmp" "keycloak-data" "/opt/keycloak/data" "keycloak-home" "/home/keycloak")
+    "configMounts" (list (dict "volume" "realm" "configMap" $configName "mountPath" "/opt/keycloak/data/import"))
+    "checksum" (sha256sum $realm)) }}
+---
+{{ include "arguslog.service" (dict "root" . "component" "keycloak" "ports" (list (dict "name" "http" "port" 8080 "nodePort" $keycloak.nodePort))) }}
+{{- end }}

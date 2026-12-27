@@ -38,7 +38,7 @@ operation nor `discover`, say so and fall back to the draft file. Never guess an
 - **One new comment per call.** Edit an existing comment (`commentId`) only when the user asks, and
   only one the user authored. Never delete comments, change fields, transition, log work or assign —
   a comment says _why_; the field change itself is the user's, or a separate explicit request.
-- **No secrets, ever.** On this stack that means no access/session tokens, API keys, passwords, private keys, real DSNs, Railway or Keycloak credentials, internal URLs, customer data, captured events or session replays. Replace them with placeholders and tell the user what was left out.
+- **No secrets, ever.** On this stack that means no access/session tokens, API keys, passwords, private keys, real DSNs, cluster (kubeconfig) or Keycloak credentials, internal URLs, customer data, captured events or session replays. Replace them with placeholders and tell the user what was left out.
 
 ## Procedure
 

@@ -1,22 +1,27 @@
 package org.arguslog.ingest.adapter.in.web;
 
-import jakarta.servlet.http.HttpServletRequest;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Header;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
 import org.arguslog.ingest.application.IngestEventUseCase;
 import org.arguslog.ingest.application.IngestEventUseCase.Command;
 import org.arguslog.ingest.application.IngestEventUseCase.Result;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestHeader;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.jspecify.annotations.Nullable;
 
-@RestController
-@RequestMapping(value = "/api/{projectId}/events", produces = MediaType.APPLICATION_JSON_VALUE)
+@Controller("/api/{projectId}/events")
+@Tag(name = "event-ingest-controller")
 public class EventIngestController {
 
   private static final String AUTH_HEADER = "X-Arguslog-Auth";
@@ -28,16 +33,18 @@ public class EventIngestController {
     this.ingest = ingest;
   }
 
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Map<String, Object>> ingest(
-      @PathVariable long projectId,
-      @RequestHeader(value = AUTH_HEADER, required = false) String authHeader,
-      @RequestBody String rawPayload,
-      HttpServletRequest request) {
+  @Post(consumes = MediaType.APPLICATION_JSON, produces = MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @ApiResponse(responseCode = "200", description = "OK")
+  public HttpResponse<Map<String, Object>> ingest(
+      long projectId,
+      @Header(AUTH_HEADER) @Nullable String authHeader,
+      @Body String rawPayload,
+      HttpRequest<?> request) {
 
     String dsn = parseDsn(authHeader);
     if (dsn == null) {
-      return ResponseEntity.status(401).body(Map.of("error", "missing_or_malformed_dsn"));
+      return error(HttpStatus.UNAUTHORIZED, "missing_or_malformed_dsn");
     }
 
     Result result =
@@ -46,22 +53,22 @@ public class EventIngestController {
 
     return switch (result) {
       case Result.Accepted accepted ->
-          ResponseEntity.accepted()
+          HttpResponse.<Map<String, Object>>accepted()
               .body(Map.of("eventId", accepted.envelope().eventId().toString()));
-      case Result.Unauthorized __ ->
-          ResponseEntity.status(401).body(Map.of("error", "invalid_dsn"));
+      case Result.Unauthorized __ -> error(HttpStatus.UNAUTHORIZED, "invalid_dsn");
       case Result.RateLimited __ ->
-          ResponseEntity.status(429)
-              .header(HttpHeaders.RETRY_AFTER, "1")
-              .body(Map.of("error", "rate_limited"));
-      case Result.QuotaExceeded __ ->
-          ResponseEntity.status(429).body(Map.of("error", "quota_exceeded"));
+          error(HttpStatus.TOO_MANY_REQUESTS, "rate_limited").header(HttpHeaders.RETRY_AFTER, "1");
+      case Result.QuotaExceeded __ -> error(HttpStatus.TOO_MANY_REQUESTS, "quota_exceeded");
       case Result.PayloadTooLarge __ ->
-          ResponseEntity.status(413).body(Map.of("error", "payload_too_large"));
+          error(HttpStatus.REQUEST_ENTITY_TOO_LARGE, "payload_too_large");
     };
   }
 
-  private static String parseDsn(String header) {
+  private static MutableHttpResponse<Map<String, Object>> error(HttpStatus status, String code) {
+    return HttpResponse.<Map<String, Object>>status(status).body(Map.of("error", code));
+  }
+
+  private static @Nullable String parseDsn(@Nullable String header) {
     if (header == null || !header.startsWith(AUTH_PREFIX)) {
       return null;
     }
@@ -69,16 +76,16 @@ public class EventIngestController {
     return value.isEmpty() ? null : value;
   }
 
-  private static String clientIp(HttpServletRequest request) {
-    String forwarded = request.getHeader("X-Forwarded-For");
+  private static String clientIp(HttpRequest<?> request) {
+    String forwarded = request.getHeaders().get("X-Forwarded-For");
     if (forwarded != null && !forwarded.isBlank()) {
       int comma = forwarded.indexOf(',');
       return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
     }
-    return request.getRemoteAddr();
+    return request.getRemoteAddress().getAddress().getHostAddress();
   }
 
-  private static String userAgent(HttpServletRequest request) {
-    return request.getHeader("User-Agent");
+  private static @Nullable String userAgent(HttpRequest<?> request) {
+    return request.getHeaders().get(HttpHeaders.USER_AGENT);
   }
 }

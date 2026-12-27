@@ -1,15 +1,13 @@
 // Runtime config for the Arguslog dashboard. Loaded BEFORE the main bundle so env.ts can
 // read window.__ARGUSLOG_CONFIG__ at import time.
 //
-// In production the container entrypoint (apps/web/runtime-config.sh) overwrites this file
-// at boot with values from ARGUSLOG_WEB_* env vars — change a Keycloak URL, just restart
-// the container; no rebuild needed.
+// The Helm chart mounts its own runtime-config.js over this file, so changing a Keycloak URL
+// needs no rebuild.
 //
-// The empty defaults below win in two cases:
-//   1. `vite dev` — no entrypoint runs; env.ts falls through to VITE_* build-time values
-//      (which themselves fall back to localhost defaults).
-//   2. Self-host where the operator wiped the file accidentally — same fallback chain.
+// The empty defaults below apply wherever nothing replaces the file (`vite dev`, a plain
+// `docker run` of the image): env.ts falls through to the VITE_* build-time values, which
+// themselves fall back to localhost defaults.
 //
-// Empty strings are intentionally treated as "unset" by env.ts so a missing env var
+// Empty strings are intentionally treated as "unset" by env.ts so a missing value
 // doesn't mask the dev-time defaults.
 window.__ARGUSLOG_CONFIG__ = {};

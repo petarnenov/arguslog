@@ -1,14 +1,14 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.security.SecureRandom;
 import java.util.List;
 import org.arguslog.api.application.port.DsnRepository;
 import org.arguslog.api.application.port.DsnWriteRepository;
 import org.arguslog.api.domain.Dsn;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class DsnService implements DsnUseCase {
 
   /**

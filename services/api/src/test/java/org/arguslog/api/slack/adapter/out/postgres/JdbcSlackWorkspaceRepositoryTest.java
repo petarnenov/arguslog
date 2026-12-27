@@ -1,149 +1,66 @@
 package org.arguslog.api.slack.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
-import javax.sql.DataSource;
-import org.arguslog.api.security.OrgContext;
 import org.arguslog.api.slack.application.port.SlackWorkspaceRepository;
 import org.arguslog.api.slack.application.port.SlackWorkspaceWriteRepository;
 import org.arguslog.api.slack.domain.SlackWorkspace;
-import org.arguslog.crypto.SecretCipher;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcSlackWorkspaceRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static SlackWorkspaceRepository reads;
   private static SlackWorkspaceWriteRepository writes;
 
-  /**
-   * Identity cipher — test-only; the real implementation lives in lib/crypto-aes-gcm. Using a stub
-   * keeps the test focused on the SQL + plaintext-roundtrip contract; the cipher's own tests cover
-   * the AES-GCM correctness.
-   */
-  private static final SecretCipher IDENTITY_CIPHER =
-      new SecretCipher() {
-        @Override
-        public byte[] encrypt(byte[] plaintext) {
-          return plaintext;
-        }
-
-        @Override
-        public byte[] decrypt(byte[] ciphertext) {
-          return ciphertext;
-        }
-      };
-
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcSlackWorkspaceRepository raw =
-        new JdbcSlackWorkspaceRepository(dataSource, IDENTITY_CIPHER);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     reads =
-        new SlackWorkspaceRepository() {
-          @Override
-          public Optional<SlackWorkspace> findActiveByTeamId(String slackTeamId) {
-            return tx.execute(s -> raw.findActiveByTeamId(slackTeamId));
-          }
-
-          @Override
-          public List<SlackWorkspace> listForOrg(long orgId) {
-            return tx.execute(s -> raw.listForOrg(orgId));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            SlackWorkspaceRepository.class,
+            context.getBean(JdbcSlackWorkspaceRepository.class),
+            () -> organizationId);
     writes =
-        new SlackWorkspaceWriteRepository() {
-          @Override
-          public SlackWorkspace upsert(
-              String slackTeamId,
-              String slackTeamName,
-              String installToken,
-              long orgId,
-              Long defaultProjectId,
-              UUID installedByUserId,
-              String webhookUrl,
-              String webhookChannel) {
-            return tx.execute(
-                s ->
-                    raw.upsert(
-                        slackTeamId,
-                        slackTeamName,
-                        installToken,
-                        orgId,
-                        defaultProjectId,
-                        installedByUserId,
-                        webhookUrl,
-                        webhookChannel));
-          }
-
-          @Override
-          public void deactivate(long workspaceId) {
-            tx.execute(
-                s -> {
-                  raw.deactivate(workspaceId);
-                  return null;
-                });
-          }
-
-          @Override
-          public SlackWorkspace setDefaultProject(long workspaceId, Long defaultProjectId) {
-            return tx.execute(s -> raw.setDefaultProject(workspaceId, defaultProjectId));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            SlackWorkspaceWriteRepository.class,
+            context.getBean(JdbcSlackWorkspaceRepository.class),
+            () -> organizationId);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE slack_workspaces RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -220,13 +137,37 @@ class JdbcSlackWorkspaceRepositoryTest {
     // needed. This mirrors the DSN listAllForProject pattern.
     assertThat(rows).extracting(SlackWorkspace::slackTeamId).containsExactly("T2", "T1");
     assertThat(rows.stream().filter(SlackWorkspace::isActive).count()).isEqualTo(1L);
-    assertThat(alive.installToken()).isEqualTo("tok1"); // cipher round-trip stayed identity
+    assertThat(alive.installToken()).isEqualTo("tok1"); // the cipher round-trips the token
+  }
+
+  @Test
+  void tokenAndWebhookAreEncryptedAtRestAndAnAbsentWebhookStaysNull() throws Exception {
+    writes.upsert("T1", "Hooked", "xoxb-plain", 1L, null, null, "https://hooks.example/x", "#a");
+    SlackWorkspace bare = writes.upsert("T2", "Bare", "xoxb-bare", 1L, null, null, null, null);
+
+    assertThat(
+            PostgresSupport.value(
+                POSTGRES,
+                "SELECT count(*) FROM slack_workspaces w WHERE w::text LIKE '%xoxb-%'"
+                    + " OR w::text LIKE '%hooks.example%'"))
+        .isEqualTo("0");
+    assertThat(bare.webhookUrl()).isNull();
+    assertThat(bare.webhookChannel()).isNull();
+    assertThat(bare.defaultProjectId()).isNull();
+    assertThat(bare.installedByUserId()).isNull();
+    assertThat(bare.hasWebhook()).isFalse();
+  }
+
+  @Test
+  void setDefaultProjectOnAnUnknownWorkspaceFails() {
+    assertThatThrownBy(() -> writes.setDefaultProject(9999L, 101L))
+        .isInstanceOf(IllegalStateException.class);
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(
           conn,

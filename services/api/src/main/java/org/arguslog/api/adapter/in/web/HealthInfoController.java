@@ -1,21 +1,41 @@
 package org.arguslog.api.adapter.in.web;
 
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RestController;
 
-@RestController
-public class HealthInfoController {
+@Controller
+@Tag(name = "health-info-controller")
+class HealthInfoController {
 
   private final String gitSha;
 
-  public HealthInfoController(@Value("${GIT_SHA:unknown}") String gitSha) {
+  HealthInfoController(@Value("${GIT_SHA:unknown}") String gitSha) {
     this.gitSha = gitSha;
   }
 
-  @GetMapping("/api/v1/info")
-  public Map<String, String> info() {
+  @Get("/api/v1/info")
+  @Operation(operationId = "info")
+  @ApiResponse(
+      responseCode = "200",
+      description = "OK",
+      content =
+          @Content(
+              mediaType = MediaType.ALL,
+              schema =
+                  @Schema(
+                      type = "object",
+                      additionalProperties =
+                          Schema.AdditionalPropertiesValue.USE_ADDITIONAL_PROPERTIES_ANNOTATION,
+                      additionalPropertiesSchema = String.class)))
+  Map<String, String> info() {
     return Map.of(
         "name", "arguslog-api",
         "version", "0.0.1-SNAPSHOT",

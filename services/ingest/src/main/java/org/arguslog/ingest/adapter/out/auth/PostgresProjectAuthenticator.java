@@ -1,11 +1,13 @@
 package org.arguslog.ingest.adapter.out.auth;
 
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import jakarta.inject.Singleton;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.ingest.application.port.ProjectAuthenticator;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * Verifies a public DSN against the {@code project_keys} table owned by the api service.
@@ -18,7 +20,7 @@ import org.springframework.stereotype.Component;
  *
  * <p>P4 will front this with a Caffeine cache (TTL ~30s) since the lookup runs on every event.
  */
-@Component
+@Singleton
 public class PostgresProjectAuthenticator implements ProjectAuthenticator {
 
   private static final String LOOKUP_SQL =
@@ -31,10 +33,10 @@ public class PostgresProjectAuthenticator implements ProjectAuthenticator {
          AND dsn_secret_hash IS NULL
       """;
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
 
-  public PostgresProjectAuthenticator(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public PostgresProjectAuthenticator(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
@@ -42,11 +44,17 @@ public class PostgresProjectAuthenticator implements ProjectAuthenticator {
     if (dsnPublicKey == null || dsnPublicKey.isBlank()) {
       return Optional.empty();
     }
-    try {
-      Long resolved = jdbc.queryForObject(LOOKUP_SQL, Long.class, dsnPublicKey, projectId);
-      return Optional.ofNullable(resolved);
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
+    return jdbc.execute(connection -> lookup(connection, projectId, dsnPublicKey));
+  }
+
+  private static Optional<Long> lookup(Connection connection, long projectId, String dsnPublicKey)
+      throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(LOOKUP_SQL)) {
+      statement.setString(1, dsnPublicKey);
+      statement.setLong(2, projectId);
+      try (ResultSet rows = statement.executeQuery()) {
+        return rows.next() ? Optional.of(rows.getLong(1)) : Optional.empty();
+      }
     }
   }
 }

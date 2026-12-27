@@ -1,122 +1,69 @@
 package org.arguslog.api.alerts.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
+import org.arguslog.api.alerts.application.AlertDestinationUseCase.DuplicateDestinationException;
 import org.arguslog.api.alerts.application.port.AlertDestinationRepository;
 import org.arguslog.api.alerts.application.port.AlertDestinationWriteRepository;
 import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.domain.DestinationKind;
-import org.arguslog.api.security.OrgContext;
-import org.arguslog.crypto.AesGcmSecretCipher;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcAlertDestinationRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static AlertDestinationRepository repository;
   private static AlertDestinationWriteRepository writes;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcAlertDestinationRepository raw =
-        new JdbcAlertDestinationRepository(
-            dataSource,
-            new AesGcmSecretCipher(
-                java.util.Base64.getEncoder()
-                    .encodeToString("the-key-must-be-32-bytes-long!!!".getBytes())));
-    // Wrap so SET LOCAL inside pinOrgContextForRls scopes to the call's
-    // transaction.
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     repository =
-        new AlertDestinationRepository() {
-          @Override
-          public List<AlertDestination> listForOrg(long orgId) {
-            return tx.execute(s -> raw.listForOrg(orgId));
-          }
-
-          @Override
-          public Optional<AlertDestination> find(long orgId, long id) {
-            return tx.execute(s -> raw.find(orgId, id));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            AlertDestinationRepository.class,
+            context.getBean(JdbcAlertDestinationRepository.class),
+            () -> organizationId);
     writes =
-        new AlertDestinationWriteRepository() {
-          @Override
-          public AlertDestination create(
-              long orgId, DestinationKind kind, String name, String configJson) {
-            return tx.execute(s -> raw.create(orgId, kind, name, configJson));
-          }
-
-          @Override
-          public Optional<AlertDestination> update(
-              long orgId, long id, String name, String configJson) {
-            return tx.execute(s -> raw.update(orgId, id, name, configJson));
-          }
-
-          @Override
-          public Optional<AlertDestination> setEnabled(long orgId, long id, boolean enabled) {
-            return tx.execute(s -> raw.setEnabled(orgId, id, enabled));
-          }
-
-          @Override
-          public boolean delete(long orgId, long id) {
-            return Boolean.TRUE.equals(tx.execute(s -> raw.delete(orgId, id)));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            AlertDestinationWriteRepository.class,
+            context.getBean(JdbcAlertDestinationRepository.class),
+            () -> organizationId);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE alert_destinations RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -132,7 +79,7 @@ class JdbcAlertDestinationRepositoryTest {
   @Test
   void persistsCiphertextNotPlaintextInTheDb() throws Exception {
     writes.create(1L, DestinationKind.WEBHOOK, "ci", "{\"url\":\"https://example.com/hook\"}");
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt =
             conn.prepareStatement("SELECT config_encrypted FROM alert_destinations LIMIT 1");
         var rs = stmt.executeQuery()) {
@@ -192,8 +139,42 @@ class JdbcAlertDestinationRepositoryTest {
     assertThat(writes.delete(2L, created.id())).isFalse();
   }
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  @Test
+  void secondDestinationWithTheSameNameIsADuplicate() {
+    writes.create(1L, DestinationKind.WEBHOOK, "ops", "{\"url\":\"https://1\"}");
+
+    assertThatThrownBy(
+            () -> writes.create(1L, DestinationKind.WEBHOOK, "ops", "{\"url\":\"https://2\"}"))
+        .isInstanceOf(DuplicateDestinationException.class);
+    assertThat(repository.listForOrg(1L))
+        .extracting(AlertDestination::configJson)
+        .containsExactly("{\"url\":\"https://1\"}");
+  }
+
+  @Test
+  void renamingOntoAnExistingNameFailsAndLeavesTheRowUnchanged() {
+    writes.create(1L, DestinationKind.WEBHOOK, "taken", "{\"url\":\"https://t\"}");
+    AlertDestination other =
+        writes.create(1L, DestinationKind.WEBHOOK, "other", "{\"url\":\"https://o\"}");
+
+    assertThatThrownBy(() -> writes.update(1L, other.id(), "taken", "{}"))
+        .satisfies(e -> assertThat(PostgresSupport.sqlState(e)).isEqualTo("23505"));
+    assertThat(repository.find(1L, other.id())).contains(other);
+  }
+
+  @Test
+  void setEnabledTogglesOnlyWithinTheOwningOrg() {
+    AlertDestination created =
+        writes.create(1L, DestinationKind.WEBHOOK, "k", "{\"url\":\"https://k\"}");
+
+    assertThat(writes.setEnabled(2L, created.id(), false)).isEmpty();
+    assertThat(repository.find(1L, created.id()).orElseThrow().enabled()).isTrue();
+    assertThat(writes.setEnabled(1L, created.id(), false))
+        .hasValueSatisfying(updated -> assertThat(updated.enabled()).isFalse());
+  }
+
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (2, 'other', 'Other')");
     }

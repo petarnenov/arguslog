@@ -1,19 +1,18 @@
 package org.arguslog.api.alerts.application;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleActions;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleConditions;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
 import org.arguslog.api.alerts.domain.AlertRule;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-@Service
+@Singleton
 public class AlertRuleService implements AlertRuleUseCase {
 
   // Bounds chosen so a misconfigured rule can't either spam the dispatcher (too short) or go
@@ -41,8 +40,8 @@ public class AlertRuleService implements AlertRuleUseCase {
   public AlertRule create(
       long projectId,
       String name,
-      AlertRuleConditions conditions,
-      AlertRuleActions actions,
+      RuleConditions conditions,
+      RuleActions actions,
       int throttleSeconds,
       boolean enabled) {
     requireName(name);
@@ -71,8 +70,8 @@ public class AlertRuleService implements AlertRuleUseCase {
       long projectId,
       long id,
       String name,
-      AlertRuleConditions conditions,
-      AlertRuleActions actions,
+      RuleConditions conditions,
+      RuleActions actions,
       int throttleSeconds,
       boolean enabled) {
     if (repository.find(projectId, id).isEmpty()) return Optional.empty();
@@ -102,7 +101,7 @@ public class AlertRuleService implements AlertRuleUseCase {
    * Surface-level shape check on the typed record. Deeper semantic evaluation happens in the worker
    * — keeping it out of the api means worker-only DSL extensions don't need an api PR every time.
    */
-  static void validateConditions(AlertRuleConditions conditions) {
+  static void validateConditions(RuleConditions conditions) {
     if (conditions == null) {
       throw new InvalidAlertRuleException("conditions are required (use {} for 'always')");
     }
@@ -151,7 +150,7 @@ public class AlertRuleService implements AlertRuleUseCase {
     }
   }
 
-  static void validateActions(AlertRuleActions actions) {
+  static void validateActions(RuleActions actions) {
     if (actions == null) {
       throw new InvalidAlertRuleException("actions are required");
     }
@@ -182,7 +181,7 @@ public class AlertRuleService implements AlertRuleUseCase {
     try {
       // Round-trip through tree → bytes → tree to honor @JsonInclude(NON_NULL) on the records.
       return mapper.readTree(mapper.writeValueAsBytes(value));
-    } catch (java.io.IOException e) {
+    } catch (JacksonException e) {
       // The typed records are always serializable; this should not happen short of a JVM bug.
       throw new IllegalStateException("re-serialize alert rule payload failed", e);
     }

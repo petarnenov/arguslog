@@ -12,23 +12,24 @@ import java.util.List;
 import java.util.Optional;
 import javax.sql.DataSource;
 import org.arguslog.billing.PlanTier;
+import org.arguslog.ingest.adapter.out.JdbcContext;
 import org.arguslog.ingest.application.port.ProjectQuotaContext;
 import org.arguslog.ingest.application.port.ProjectQuotaContext.Context;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
 class JdbcProjectQuotaContextTest {
 
   @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(
               DockerImageName.parse("timescale/timescaledb:latest-pg16")
                   .asCompatibleSubstituteFor("postgres"))
           .withDatabaseName("arguslog")
@@ -36,6 +37,7 @@ class JdbcProjectQuotaContextTest {
           .withPassword("arguslog");
 
   private static HikariDataSource dataSource;
+  private static JdbcContext jdbc;
   private static ProjectQuotaContext repository;
 
   @BeforeAll
@@ -51,11 +53,13 @@ class JdbcProjectQuotaContextTest {
         .load()
         .migrate();
     seed(dataSource);
-    repository = new JdbcProjectQuotaContext(dataSource);
+    jdbc = JdbcContext.start(POSTGRES);
+    repository = new JdbcProjectQuotaContext(jdbc.operations());
   }
 
   @AfterAll
   static void stop() {
+    if (jdbc != null) jdbc.close();
     if (dataSource != null) dataSource.close();
   }
 

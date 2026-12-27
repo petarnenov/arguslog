@@ -1,18 +1,18 @@
 package org.arguslog.worker.tier.application;
 
+import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.util.List;
 import org.arguslog.worker.tier.application.port.TierExpiryRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
 
 /**
  * Daily downgrade of users whose admin-granted tier window has elapsed. OSS-conversion replacement
  * for the legacy PaymentDowngradeJob: simpler model (one column to check, no grace), same return
  * shape (affected owner-org ids) so audit / alert downstream stays the same.
  */
-@Service
+@Singleton
 public class TierExpiryService {
 
   private static final Logger log = LoggerFactory.getLogger(TierExpiryService.class);

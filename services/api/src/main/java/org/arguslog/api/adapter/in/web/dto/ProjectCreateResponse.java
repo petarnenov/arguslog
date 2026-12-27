@@ -3,7 +3,7 @@ package org.arguslog.api.adapter.in.web.dto;
 import org.arguslog.api.domain.Dsn;
 import org.arguslog.api.domain.Project;
 
-/**
+/*
  * Returned by {@code POST /api/v1/orgs/{orgId}/projects} — bundles the freshly inserted project
  * with its auto-minted first DSN so the web onboarding flow can show the "copy your DSN" popup
  * without a second round-trip. The {@code dsn} string here is the only time the full secret is

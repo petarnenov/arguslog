@@ -1,6 +1,6 @@
 package org.arguslog.api.adapter.in.web.dto;
 
-/**
+/*
  * Body for {@code PATCH /api/v1/projects/{projectId}/issues/{issueId}/ai-analysis}.
  *
  * @param analysis markdown body, the agent's root-cause hypothesis + suggested fix

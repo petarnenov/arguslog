@@ -21,7 +21,10 @@ KC_URL="${KC_URL:-http://localhost:8080}"
 REALM="${REALM:-arguslog}"
 ADMIN_USER="${KC_BOOTSTRAP_ADMIN_USERNAME:-${KEYCLOAK_ADMIN:-admin}}"
 ADMIN_PASS="${KC_BOOTSTRAP_ADMIN_PASSWORD:-${KEYCLOAK_ADMIN_PASSWORD:-admin}}"
-KCADM=/opt/keycloak/bin/kcadm.sh
+# kcadm derives its default config path from the passwd home, which is not writable here.
+KCADM_CONFIG="${HOME}/.keycloak/kcadm.config"
+
+kcadm() { /opt/keycloak/bin/kcadm.sh "$@" --config "$KCADM_CONFIG"; }
 
 log() { printf '[configure-idps] %s\n' "$*"; }
 
@@ -46,7 +49,7 @@ if [ "$ready" -ne 1 ]; then
 fi
 
 # ── 2. authenticate kcadm against the master realm ──────────────────────
-if ! "$KCADM" config credentials --server "$KC_URL" --realm master \
+if ! kcadm config credentials --server "$KC_URL" --realm master \
        --user "$ADMIN_USER" --password "$ADMIN_PASS" >/dev/null 2>&1; then
   log "could not authenticate as ${ADMIN_USER}; skipping IdP configuration"
   log "(KC still serves email/password login — admin credentials may need a rotation)"
@@ -55,14 +58,14 @@ fi
 
 # ── 3. ensure the `auto-link` flow exists with two ALTERNATIVE executions ──
 ensure_auto_link_flow() {
-  if "$KCADM" get "authentication/flows" -r "$REALM" 2>/dev/null \
+  if kcadm get "authentication/flows" -r "$REALM" 2>/dev/null \
        | grep -q '"alias" *: *"auto-link"'; then
     log "flow 'auto-link' already exists"
     return 0
   fi
 
   log "creating auto-link flow"
-  if ! "$KCADM" create "authentication/flows" -r "$REALM" \
+  if ! kcadm create "authentication/flows" -r "$REALM" \
          -s alias=auto-link \
          -s 'description=First-broker-login flow that silently links a fresh IdP login to an existing email-matched user — no consent screen.' \
          -s providerId=basic-flow \
@@ -73,17 +76,17 @@ ensure_auto_link_flow() {
   fi
 
   for authn in idp-create-user-if-unique idp-auto-link; do
-    "$KCADM" create "authentication/flows/auto-link/executions/execution" -r "$REALM" \
+    kcadm create "authentication/flows/auto-link/executions/execution" -r "$REALM" \
       -s "provider=$authn" >/dev/null 2>&1 || log "execution ${authn} add returned non-zero"
   done
 
   # Flip both executions to ALTERNATIVE. kcadm needs the execution id from the listing.
   # We grep it out without jq — the IDs are UUIDs that occupy a stable position in the
   # output line, and the script does not depend on the order beyond „touch every execution".
-  "$KCADM" get "authentication/flows/auto-link/executions" -r "$REALM" 2>/dev/null \
+  kcadm get "authentication/flows/auto-link/executions" -r "$REALM" 2>/dev/null \
     | grep -oE '"id" *: *"[a-f0-9-]+"' | cut -d'"' -f4 \
     | while read -r exec_id; do
-        "$KCADM" update "authentication/flows/auto-link/executions" -r "$REALM" \
+        kcadm update "authentication/flows/auto-link/executions" -r "$REALM" \
           -b "{\"id\":\"${exec_id}\",\"requirement\":\"ALTERNATIVE\"}" >/dev/null 2>&1 \
             || log "could not set ALTERNATIVE on execution ${exec_id}"
       done
@@ -95,12 +98,12 @@ upsert_idp() {
   local alias="$1" provider_id="$2" client_id="$3" client_secret="$4" scope="$5"
   if [ -z "$client_id" ] || [ -z "$client_secret" ]; then
     log "${alias}: no credentials in env; ensuring instance is removed"
-    "$KCADM" delete "identity-provider/instances/${alias}" -r "$REALM" >/dev/null 2>&1 || true
+    kcadm delete "identity-provider/instances/${alias}" -r "$REALM" >/dev/null 2>&1 || true
     return 0
   fi
 
-  if "$KCADM" get "identity-provider/instances/${alias}" -r "$REALM" >/dev/null 2>&1; then
-    if "$KCADM" update "identity-provider/instances/${alias}" -r "$REALM" \
+  if kcadm get "identity-provider/instances/${alias}" -r "$REALM" >/dev/null 2>&1; then
+    if kcadm update "identity-provider/instances/${alias}" -r "$REALM" \
          -s enabled=true \
          -s trustEmail=true \
          -s storeToken=false \
@@ -115,7 +118,7 @@ upsert_idp() {
       log "${alias}: update failed; check KC logs"
     fi
   else
-    if "$KCADM" create "identity-provider/instances" -r "$REALM" \
+    if kcadm create "identity-provider/instances" -r "$REALM" \
          -s "alias=${alias}" \
          -s "providerId=${provider_id}" \
          -s enabled=true \

@@ -1,69 +1,63 @@
-spring:
+micronaut:
   application:
     name: arguslog-ingest
-  threads:
-    virtual:
+    default-charset: UTF-8
+  server:
+    port: ${PORT:8080}
+    cors:
+      # Local dashboards and SDKs post to localhost from other origins; CorsPolicyFilter decides.
+      localhost-pass-through: true
+  codec:
+    json:
+      additional-types:
+        - application/vnd.spring-boot.actuator.v3+json
+  lifecycle:
+    graceful-shutdown:
       enabled: true
-  datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/arguslog}
+  router:
+    static-resources:
+      swagger-ui:
+        paths: classpath:META-INF/swagger/views/swagger-ui
+        mapping: /swagger-ui/**
+
+datasources:
+  default:
+    url: ${DATABASE_URL:`jdbc:postgresql://localhost:5432/arguslog`}
     username: ${DATABASE_USER:arguslog}
     password: ${DATABASE_PASSWORD:arguslog}
-    hikari:
-      maximum-pool-size: 8
-      minimum-idle: 2
-      connection-timeout: 5000
-      pool-name: arguslog-ingest-pool
-  flyway:
+    dialect: POSTGRES
+    maximum-pool-size: 8
+    minimum-idle: 2
+    connection-timeout: 5000
+    pool-name: arguslog-ingest-pool
+    # The service starts while the database is unreachable and reports it through health.
+    initialization-fail-timeout: -1
+
+redis:
+  uri: ${REDIS_URL:`redis://localhost:6379`}
+
+jackson:
+  serialization-inclusion: NON_NULL
+
+endpoints:
+  all:
+    path: /actuator
     enabled: false
-  data:
-    redis:
-      url: ${REDIS_URL:redis://localhost:6379}
-  jackson:
-    default-property-inclusion: non_null
-
-server:
-  port: ${PORT:8080}
-  shutdown: graceful
-  servlet:
-    encoding:
-      charset: UTF-8
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,prometheus
-      # Actuator endpoints run on a separate filter chain from MVC, so the WebMvcConfigurer CORS
-      # mapping doesn't reach them. The public arguslog.org/status page reads /actuator/health
-      # from the browser; without this, OPTIONS preflight 403s. Body is uptime/up-down only —
-      # no auth state — so wide-open Origin matches the existing public exposure of /health.
-      cors:
-        allowed-origins: '*'
-        allowed-methods: GET,OPTIONS
-  endpoint:
-    health:
-      probes:
-        enabled: true
-      show-details: when-authorized
   health:
-    livenessState:
-      enabled: true
-    readinessState:
-      enabled: true
+    enabled: true
+    sensitive: false
+    details-visible: NEVER
+  info:
+    enabled: true
+    sensitive: false
+  metrics:
+    enabled: true
+    sensitive: false
 
 arguslog:
   # Dogfood — see services/api/src/main/resources/application.yml for rationale.
-  dsn: ${ARGUSLOG_DSN:}
+  # arguslog.dsn has no default: ARGUSLOG_DSN binds to it directly, and unset means off.
   environment: ${ARGUSLOG_ENVIRONMENT:dev}
   release: ${ARGUSLOG_RELEASE:0.0.1-SNAPSHOT}
   ingest:
     stream-key: events:incoming
-    max-payload-bytes: 204800
-  rate-limit:
-    requests-per-second: 50
-    burst: 100
-
-logging:
-  level:
-    root: INFO
-    org.arguslog: INFO

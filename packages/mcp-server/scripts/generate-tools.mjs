@@ -75,7 +75,7 @@ for (const [path, ops] of Object.entries(spec.paths ?? {})) {
     if (!op || typeof op !== 'object') continue;
 
     const tag = (op.tags?.[0] ?? firstPathSegment(path) ?? 'misc').toLowerCase();
-    // springdoc-openapi appends a numeric disambiguator (`list_5`, `create_6`, `delete_2`)
+    // Operation ids carry a numeric disambiguator (`list_5`, `create_6`, `delete_2`)
     // whenever multiple controller methods share a Java method name. The suffix is mechanically
     // generated bookkeeping — for the LLM it's pure noise and actively hurts tool discovery
     // ("which 'list' tool am I supposed to call?"). Strip it before name-building; the
@@ -85,7 +85,7 @@ for (const [path, ops] of Object.entries(spec.paths ?? {})) {
     const opId = rawOpId.replace(/_\d+$/, '');
     let name = makeName(tag, opId);
 
-    // Strip the boilerplate `_controller_` infix Spring Boot bakes into operation ids — it
+    // Strip the boilerplate `_controller_` infix that controller class names put into operation ids — it
     // adds zero semantic value and just bloats the LLM's tool table.
     name = name.replace(/_controller_/g, '_');
 
@@ -301,7 +301,7 @@ function makeName(tag, opId) {
 }
 
 /** "release_get" → "get_release"; "alert_rule_get_1" → "get_alert_rule_1"; "list_mine_orgs"
- *  stays the same (verb already first). Trailing numeric disambiguator segments (Spring's
+ *  stays the same (verb already first). Trailing numeric disambiguator segments (the
  *  _1, _2 suffix on overloaded controller methods) are preserved at the end after the flip. */
 function flipNounVerb(op) {
   const parts = op.split('_').filter(Boolean);

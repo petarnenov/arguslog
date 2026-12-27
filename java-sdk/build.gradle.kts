@@ -5,7 +5,7 @@ import com.vanniktech.maven.publish.SonatypeHost
 plugins {
     `java-library`
     alias(libs.plugins.mavenPublish)
-    id("io.spring.dependency-management")
+    alias(libs.plugins.springDependencyManagement)
 }
 
 // group + version inherited from root build.gradle.kts. The root respects -Pversion=<x.y.z>
@@ -13,7 +13,7 @@ plugins {
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
+        languageVersion.set(JavaLanguageVersion.of(25))
     }
 }
 
@@ -39,6 +39,7 @@ dependencies {
     testImplementation("org.springframework:spring-web")
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("org.assertj:assertj-core")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.mockito:mockito-junit-jupiter")
     testImplementation("org.wiremock:wiremock-standalone:3.10.0")
     // Used by DsnFixturesTest to read scripts/dsn-test-fixtures.json. Declared explicitly so
@@ -53,6 +54,8 @@ dependencies {
 
 tasks.withType<JavaCompile> {
     options.encoding = "UTF-8"
+    // Published artifact: consumers may still run Java 21.
+    options.release.set(21)
     options.compilerArgs.addAll(listOf("-parameters"))
 }
 

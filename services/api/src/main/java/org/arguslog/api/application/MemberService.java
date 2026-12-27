@@ -1,22 +1,22 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.arguslog.api.application.port.InviteEmailSender;
 import org.arguslog.api.application.port.MembershipRepository;
 import org.arguslog.api.application.port.MembershipWriteRepository;
 import org.arguslog.api.application.port.UserRepository;
 import org.arguslog.api.domain.Member;
-import org.arguslog.api.email.InviteEmailSender;
 import org.arguslog.api.tier.application.port.TierLookupRepository;
 import org.arguslog.billing.PlanTier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class MemberService implements MemberUseCase {
 
   private static final Logger log = LoggerFactory.getLogger(MemberService.class);

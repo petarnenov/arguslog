@@ -14,7 +14,11 @@ import { z } from 'zod';
  * over Cloudflare, browser reports a mystery `Failed to fetch`) — exactly the failure mode
  * this guard prevents from sneaking past the operator.
  */
-function devDefault(envVarName: string, port: number): string {
+function devDefault(
+  runtimeKey: keyof ArguslogRuntimeConfig,
+  buildTimeName: string,
+  port: number,
+): string {
   if (typeof window === 'undefined' || !window.location?.hostname) {
     return `http://localhost:${port}`;
   }
@@ -23,11 +27,11 @@ function devDefault(envVarName: string, port: number): string {
     return `${window.location.protocol}//${host}:${port}`;
   }
   throw new Error(
-    `${envVarName} is required in production but neither the runtime config ` +
-      `(ARGUSLOG_WEB_*) nor the build-time env (VITE_*) provided a value, and the page is ` +
-      `served from "${host}" — which doesn't look like a local-dev host. Self-hosters: set ` +
-      `the env var on your web container and restart it (the entrypoint re-renders ` +
-      `/srv/runtime-config.js at boot).`,
+    `${runtimeKey} is required in production but neither the runtime config nor the ` +
+      `build-time ${buildTimeName} provided a value, and the page is served from "${host}" — ` +
+      `which doesn't look like a local-dev host. Set ${runtimeKey} in the ` +
+      `/srv/runtime-config.js served with the bundle (the Helm chart renders it) or rebuild ` +
+      `with ${buildTimeName}.`,
   );
 }
 
@@ -48,10 +52,9 @@ function isDevHost(host: string): boolean {
 
 /**
  * Three-stage resolution per setting:
- *   1. {@link window.__ARGUSLOG_CONFIG__} — injected by the container entrypoint from
- *      ARGUSLOG_WEB_* env vars; self-hosters edit those without rebuilding the image.
- *   2. {@code import.meta.env.VITE_*} — baked at build time; what Railway's prod / staging
- *      images use today via build-args.
+ *   1. {@link window.__ARGUSLOG_CONFIG__} — read from runtime-config.js, which the Helm chart
+ *      mounts so that addresses change without rebuilding the image.
+ *   2. {@code import.meta.env.VITE_*} — baked at build time through build args.
  *   3. {@link devDefault} — localhost-follows-hostname so `make dev` works zero-config.
  *
  * Empty strings from the runtime config are treated as "unset" so a self-hoster who left
@@ -78,15 +81,15 @@ const envSchema = z.object({
   VITE_API_BASE_URL: z
     .string()
     .url()
-    .default(() => devDefault('ARGUSLOG_WEB_API_BASE_URL', 8081)),
+    .default(() => devDefault('apiBaseUrl', 'VITE_API_BASE_URL', 8081)),
   VITE_INGEST_BASE_URL: z
     .string()
     .url()
-    .default(() => devDefault('ARGUSLOG_WEB_INGEST_BASE_URL', 8080)),
+    .default(() => devDefault('ingestBaseUrl', 'VITE_INGEST_BASE_URL', 8080)),
   VITE_KEYCLOAK_URL: z
     .string()
     .url()
-    .default(() => devDefault('ARGUSLOG_WEB_KEYCLOAK_URL', 8180)),
+    .default(() => devDefault('keycloakUrl', 'VITE_KEYCLOAK_URL', 8180)),
   VITE_KEYCLOAK_REALM: z.string().default('arguslog'),
   VITE_KEYCLOAK_CLIENT_ID: z.string().default('arguslog-web'),
   VITE_DOGFOOD_DSN: z.string().optional(),

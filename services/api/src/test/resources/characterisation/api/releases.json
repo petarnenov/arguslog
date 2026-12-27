@@ -1,0 +1,1 @@
+[{"id":1,"projectId":1,"version":"1.0.0","createdAt":"2026-01-02T03:04:05.123456Z","releasedAt":"2026-01-02T00:00:00Z","gitSha":"abc1234","gitRef":"main","deployStage":"production","changelog":"first"},{"id":2,"projectId":1,"version":"0.9.0","createdAt":"2026-01-01T00:00:00Z"}]

@@ -1,0 +1,23 @@
+{{- if .Values.mcp.enabled }}
+{{- $apiService := include "arguslog.componentName" (dict "root" . "component" "api") }}
+{{- $plain := dict
+    "PORT" "8090"
+    "ARGUSLOG_API_URL" (printf "http://%s:8081" $apiService)
+    "ARGUSLOG_INGEST_URL" (include "arguslog.publicUrl" (dict "root" . "name" "ingest")) }}
+{{- $secrets := list }}
+{{- if .Values.secrets.existingSecret }}
+{{- $secrets = (include "arguslog.optionalAppSecretRefs" (dict "root" . "names" (list "CF_ORIGIN_TOKEN")) | fromJson).refs }}
+{{- end }}
+{{ include "arguslog.deployment" (dict
+    "root" .
+    "component" "mcp"
+    "config" .Values.mcp
+    "image" (include "arguslog.image" (dict "root" . "name" "mcp-server"))
+    "uid" 1000
+    "ports" (dict "http" 8090)
+    "env" (include "arguslog.env" (dict "plain" $plain "secrets" $secrets "user" .Values.mcp.env))
+    "probes" (dict "port" "http" "liveness" "/healthz" "readiness" "/healthz" "startupFailures" 24)
+    "writable" (dict "tmp" "/tmp")) }}
+---
+{{ include "arguslog.service" (dict "root" . "component" "mcp" "ports" (list (dict "name" "http" "port" 8090))) }}
+{{- end }}

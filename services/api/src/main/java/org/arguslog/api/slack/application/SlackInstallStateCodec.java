@@ -1,7 +1,8 @@
 package org.arguslog.api.slack.application;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -12,9 +13,9 @@ import java.util.Base64;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Encodes / decodes the {@code state} parameter that round-trips through Slack's authorize URL.
@@ -33,8 +34,8 @@ import org.springframework.stereotype.Component;
  * all four failure modes (bad format / bad signature / expired / unparseable) to the same 401 with
  * a sanitized log line.
  */
-@Component
-@ConditionalOnProperty(name = "arguslog.slack.enabled", havingValue = "true", matchIfMissing = true)
+@Singleton
+@Requires(property = "arguslog.slack.enabled", value = "true", defaultValue = "true")
 public class SlackInstallStateCodec {
 
   static final Duration TTL = Duration.ofMinutes(5);
@@ -44,7 +45,7 @@ public class SlackInstallStateCodec {
   private final ObjectMapper mapper;
   private final SecureRandom random;
 
-  @Autowired
+  @Inject
   public SlackInstallStateCodec(SlackOAuthProperties props, ObjectMapper mapper) {
     this(props.stateSecret(), Clock.systemUTC(), mapper, new SecureRandom());
   }
@@ -76,7 +77,7 @@ public class SlackInstallStateCodec {
     byte[] payloadBytes;
     try {
       payloadBytes = mapper.writeValueAsBytes(payload);
-    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("could not serialize state payload", e);
     }
     String encodedPayload = base64UrlEncode(payloadBytes);
@@ -107,7 +108,7 @@ public class SlackInstallStateCodec {
     try {
       var node = mapper.readTree(payloadBytes);
       orgId = node.get("orgId").asLong();
-      userId = UUID.fromString(node.get("userId").asText());
+      userId = UUID.fromString(node.get("userId").asString());
       exp = node.get("exp").asLong();
     } catch (Exception e) {
       return Result.invalid("malformed payload");

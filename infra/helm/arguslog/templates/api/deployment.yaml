@@ -1,0 +1,29 @@
+{{- if .Values.api.enabled }}
+{{- $web := include "arguslog.publicUrl" (dict "root" . "name" "web") }}
+{{- $api := include "arguslog.publicUrl" (dict "root" . "name" "api") }}
+{{- $origins := list $web }}
+{{- if .Values.landing.enabled }}
+{{- $origins = append $origins (include "arguslog.publicUrl" (dict "root" . "name" "landing")) }}
+{{- end }}
+{{- $plain := dict
+    "DATABASE_URL" (include "arguslog.jdbcUrl" (dict "root" . "key" "database.url" "url" .Values.database.url "database" "arguslog"))
+    "KEYCLOAK_ISSUER" (include "arguslog.issuerUrl" .)
+    "CORS_ORIGINS" (join "," $origins)
+    "INGEST_PUBLIC_HOST" (include "arguslog.publicUrl" (dict "root" . "name" "ingest"))
+    "DASHBOARD_BASE_URL" $web
+    "ARGUSLOG_DASHBOARD_BASE_URL" $web
+    "SLACK_OAUTH_REDIRECT_URI" (printf "%s/api/v1/slack/oauth/callback" $api)
+    "NOWPAYMENTS_IPN_CALLBACK_URL" (printf "%s/api/v1/webhooks/nowpayments" $api) }}
+{{- with include "arguslog.jwkSetUrl" . }}
+{{- $_ := set $plain "KEYCLOAK_JWKS_URL" . }}
+{{- end }}
+{{- $plain = merge $plain (include "arguslog.objectStorageEnv" . | fromJson) }}
+{{- with .Values.objectStorage.uploadEndpoint }}
+{{- $_ := set $plain "R2_UPLOAD_ENDPOINT" . }}
+{{- end }}
+{{- $stores := include "arguslog.dataStoreRefs" (dict "root" . "secret" .Values.database.existingSecret "valuesKey" "database.existingSecret") | fromJson }}
+{{- $encrypted := include "arguslog.encryptedDataRefs" . | fromJson }}
+{{- $optional := include "arguslog.optionalAppSecretRefs" (dict "root" . "names" (list "ARGUSLOG_DSN" "NOWPAYMENTS_API_KEY" "NOWPAYMENTS_IPN_SECRET" "NOWPAYMENTS_PUBLIC_KEY" "RESEND_API_KEY" "SLACK_CLIENT_SECRET" "SLACK_OAUTH_STATE_SECRET" "SLACK_SIGNING_SECRET" "STRIPE_API_KEY" "STRIPE_WEBHOOK_SECRET")) | fromJson }}
+# The long startup window covers the Flyway migrations that run at boot.
+{{ include "arguslog.javaDeployment" (dict "root" . "component" "api" "port" 8081 "plain" $plain "secrets" (concat $stores.refs $encrypted.refs $optional.refs) "startupFailures" 120) }}
+{{- end }}

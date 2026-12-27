@@ -6,8 +6,8 @@ The repo is a polyglot monorepo: TypeScript workspaces via pnpm + Turbo, Java se
 
 ```bash
 pnpm install
-make doctor                  # checks Docker, JDK 21, Node >=22, pnpm, mprocs, jq
-make                         # full local stack via mprocs: api + ingest + worker + web
+make doctor                  # checks Docker, kind, kubectl, helm, JDK 25 (Corretto), Node >=22, pnpm, mprocs, jq
+make                         # full local stack: dependencies in kind (infra/kind), then api + ingest + worker + web via mprocs
 
 make build                   # Gradle build + Turbo build
 pnpm lint                    # ESLint across TS workspaces
@@ -30,6 +30,8 @@ pnpm --filter @arguslog/e2e e2e -- tests/smoke.spec.ts
 cd python-sdk && uv run pytest tests/test_client.py -k capture_exception
 ```
 
+Run one Java service with `./gradlew :services:<name>:run` (`make api` and `make worker` also set the host environment).
+
 Extra repo-specific contract commands:
 
 ```bash
@@ -40,6 +42,8 @@ ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests org.arguslog.ap
 
 ## High-level architecture
 
+- `services/*` are Micronaut 5 applications on Java 25 (Amazon Corretto). `java-sdk` keeps Java 21 bytecode and its Spring Boot integration.
+- Local dependencies run in a kind cluster (`make up`); deployment is the Helm chart `infra/helm/arguslog` (`images.yml` publishes the images, `helm-deploy.yml` deploys manually).
 - `services/ingest` is the public event intake. It authenticates DSNs, applies quota/rate-limit checks, and writes accepted events to Redis Streams.
 - `services/worker` is the async pipeline. It consumes Redis Streams, scrubs and fingerprints events, persists issues/events into Postgres/Timescale, symbolicates via source maps from R2/S3-compatible storage, dispatches alerts, and runs retention/tier-expiry jobs.
 - `services/api` owns the authenticated REST/admin surface: orgs, projects, issues, PATs, DSNs, releases, alert rules/destinations, Slack integration, admin, and tier lookups. It is also the **only** service that owns Flyway migrations and the committed `services/api/openapi.json`.

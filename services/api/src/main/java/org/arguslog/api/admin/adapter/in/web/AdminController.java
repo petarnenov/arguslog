@@ -1,9 +1,26 @@
 package org.arguslog.api.admin.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Error;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.http.annotation.QueryValue;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
 import org.arguslog.api.admin.PlatformAdminGuard;
-import org.arguslog.api.admin.PlatformAdminGuard.AdminAccessDeniedException;
 import org.arguslog.api.admin.adapter.in.web.dto.AdminAuditResponse;
 import org.arguslog.api.admin.adapter.in.web.dto.AdminOrgResponse;
 import org.arguslog.api.admin.adapter.in.web.dto.AdminPageResponse;
@@ -12,30 +29,21 @@ import org.arguslog.api.admin.adapter.in.web.dto.AdminUserResponse;
 import org.arguslog.api.admin.adapter.in.web.dto.GrantBonusRequest;
 import org.arguslog.api.admin.application.AdminGrantService;
 import org.arguslog.api.admin.application.port.AdminQueryPort;
-import org.arguslog.api.security.AuthActor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.problem.ProblemResponses;
+import org.arguslog.api.security.application.port.CurrentActor;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/**
- * Platform-administrator endpoints. Every method runs {@link PlatformAdminGuard#requireAdmin()}
- * first; only an interactive (JWT) login from an email in {@code arguslog.platform-admins} gets
- * past. State-changing methods (POST grant, DELETE revoke) write an entry to {@code
- * admin_audit_log} via {@link AdminGrantService}.
- */
-@RestController
-@RequestMapping(value = "/api/v1/admin", produces = MediaType.APPLICATION_JSON_VALUE)
-public class AdminController {
+// Platform-administrator endpoints. Every method runs PlatformAdminGuard.requireAdmin() first; only
+// an interactive (JWT) login from an email in arguslog.platform-admins gets past. State-changing
+// methods (POST grant, DELETE revoke) write an entry to admin_audit_log via AdminGrantService.
+@Controller("/api/v1/admin")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "admin-controller")
+class AdminController {
+
+  private static final Logger log = LoggerFactory.getLogger(AdminController.class);
 
   private static final int DEFAULT_LIMIT = 25;
   private static final int MAX_LIMIT = 200;
@@ -43,24 +51,33 @@ public class AdminController {
   private final PlatformAdminGuard guard;
   private final AdminQueryPort port;
   private final AdminGrantService grants;
+  private final CurrentActor actor;
 
-  public AdminController(PlatformAdminGuard guard, AdminQueryPort port, AdminGrantService grants) {
+  AdminController(
+      PlatformAdminGuard guard, AdminQueryPort port, AdminGrantService grants, CurrentActor actor) {
     this.guard = guard;
     this.port = port;
     this.grants = grants;
+    this.actor = actor;
   }
 
-  @GetMapping("/stats")
-  public AdminStatsResponse stats() {
+  @Get("/stats")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "stats")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AdminStatsResponse stats() {
     guard.requireAdmin();
     return AdminStatsResponse.from(port.stats());
   }
 
-  @GetMapping("/users")
-  public AdminPageResponse<AdminUserResponse> users(
-      @RequestParam(required = false) String q,
-      @RequestParam(required = false) Integer offset,
-      @RequestParam(required = false) Integer limit) {
+  @Get("/users")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "users")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AdminPageResponse<AdminUserResponse> users(
+      @QueryValue @Nullable String q,
+      @QueryValue @Nullable Integer offset,
+      @QueryValue @Nullable Integer limit) {
     guard.requireAdmin();
     int off = clampOffset(offset);
     int lim = clampLimit(limit);
@@ -71,11 +88,14 @@ public class AdminController {
         lim);
   }
 
-  @GetMapping("/orgs")
-  public AdminPageResponse<AdminOrgResponse> orgs(
-      @RequestParam(required = false) String q,
-      @RequestParam(required = false) Integer offset,
-      @RequestParam(required = false) Integer limit) {
+  @Get("/orgs")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "orgs")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AdminPageResponse<AdminOrgResponse> orgs(
+      @QueryValue @Nullable String q,
+      @QueryValue @Nullable Integer offset,
+      @QueryValue @Nullable Integer limit) {
     guard.requireAdmin();
     int off = clampOffset(offset);
     int lim = clampLimit(limit);
@@ -86,41 +106,48 @@ public class AdminController {
         lim);
   }
 
-  @GetMapping("/orgs/{orgId}")
-  public AdminOrgResponse org(@PathVariable long orgId) {
+  @Get("/orgs/{orgId}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "org")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AdminOrgResponse org(@PathVariable long orgId) {
     guard.requireAdmin();
     return port.getOrg(orgId)
         .map(AdminOrgResponse::from)
         .orElseThrow(() -> new OrgNotFoundException("Organization " + orgId + " not found."));
   }
 
-  /**
-   * Per-user tier grant — the canonical OSS-era surface. The granted tier covers every org the user
-   * owns automatically (per-user billing model). Set {@code months = 0} for a permanent grant;
-   * positive values write a {@code tier_expires_at} which the worker downgrades to regular on
-   * lapse.
-   */
-  @PostMapping(value = "/users/{userId}/grant", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<Void> grantUser(
-      @PathVariable UUID userId, @RequestBody GrantBonusRequest body) {
+  // Per-user tier grant. The granted tier covers every org the user owns (per-user billing model).
+  // months = 0 is a permanent grant; positive values write a tier_expires_at which the worker
+  // downgrades to regular on lapse.
+  @Post("/users/{userId}/grant")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "grantUser")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> grantUser(@PathVariable UUID userId, @Body GrantBonusRequest body) {
     String adminEmail = guard.requireAdmin();
-    UUID adminUser = AuthActor.currentUserId();
-    grants.grantToUser(userId, body.tier(), body.months(), body.reason(), adminUser, adminEmail);
-    return ResponseEntity.noContent().build();
+    grants.grantToUser(
+        userId, body.tier(), body.months(), body.reason(), actor.userId(), adminEmail);
+    return HttpResponse.noContent();
   }
 
-  @DeleteMapping("/users/{userId}/grant")
-  public ResponseEntity<Void> revokeUser(@PathVariable UUID userId) {
+  @Delete("/users/{userId}/grant")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "revokeUser")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> revokeUser(@PathVariable UUID userId) {
     String adminEmail = guard.requireAdmin();
-    UUID adminUser = AuthActor.currentUserId();
-    grants.revokeUser(userId, adminUser, adminEmail);
-    return ResponseEntity.noContent().build();
+    grants.revokeUser(userId, actor.userId(), adminEmail);
+    return HttpResponse.noContent();
   }
 
-  @GetMapping("/audit")
-  public AdminPageResponse<AdminAuditResponse> audit(
-      @RequestParam(required = false) Integer offset,
-      @RequestParam(required = false) Integer limit) {
+  @Get("/audit")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "audit")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AdminPageResponse<AdminAuditResponse> audit(
+      @QueryValue @Nullable Integer offset, @QueryValue @Nullable Integer limit) {
     guard.requireAdmin();
     int off = clampOffset(offset);
     int lim = clampLimit(limit);
@@ -131,44 +158,30 @@ public class AdminController {
         lim);
   }
 
-  // ── error handlers ────────────────────────────────────────────────────────
-
-  @ExceptionHandler(AdminAccessDeniedException.class)
-  ResponseEntity<ProblemDetail> handleForbidden(AdminAccessDeniedException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage());
-    body.setTitle("Forbidden");
-    body.setType(URI.create("https://arguslog.org/problems/admin-forbidden"));
-    return ResponseEntity.status(HttpStatus.FORBIDDEN)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
+  // Local to this controller: an application-wide handler would also claim the
+  // IllegalArgumentException of every other endpoint.
+  @Error(exception = IllegalArgumentException.class)
+  HttpResponse<?> invalidRequest(HttpRequest<?> request, IllegalArgumentException e) {
+    log.warn("Admin request rejected: {}", singleLine(e.getMessage()));
+    return ProblemResponses.problem(
+        request,
+        HttpStatus.BAD_REQUEST,
+        "admin-invalid",
+        "Invalid admin request",
+        "The admin request is invalid.");
   }
 
-  @ExceptionHandler(IllegalArgumentException.class)
-  ResponseEntity<ProblemDetail> handleBadRequest(IllegalArgumentException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid admin request");
-    body.setType(URI.create("https://arguslog.org/problems/admin-invalid"));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
+  // The message quotes caller input, which must not be able to forge log lines.
+  private static String singleLine(@Nullable String text) {
+    return String.valueOf(text).replaceAll("[\\r\\n]+", " ");
   }
 
-  @ExceptionHandler(OrgNotFoundException.class)
-  ResponseEntity<ProblemDetail> handleNotFound(OrgNotFoundException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
-    body.setTitle("Org not found");
-    body.setType(URI.create("https://arguslog.org/problems/org-not-found"));
-    return ResponseEntity.status(HttpStatus.NOT_FOUND)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
-  private static int clampOffset(Integer offset) {
+  private static int clampOffset(@Nullable Integer offset) {
     if (offset == null || offset < 0) return 0;
     return offset;
   }
 
-  private static int clampLimit(Integer limit) {
+  private static int clampLimit(@Nullable Integer limit) {
     if (limit == null || limit <= 0) return DEFAULT_LIMIT;
     return Math.min(limit, MAX_LIMIT);
   }

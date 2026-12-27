@@ -2,8 +2,6 @@ package org.arguslog.api.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -16,6 +14,8 @@ import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Catches the most common SDK release mistake: bumping a manifest version (package.json /
@@ -109,7 +109,7 @@ class PlatformsCatalogParityTest {
 
   private static String readNodeVersion(Path packageJson) throws IOException {
     JsonNode root = new ObjectMapper().readTree(packageJson.toFile());
-    String version = root.path("version").asText(null);
+    String version = root.path("version").asString(null);
     assertThat(version).as("missing or empty .version in %s", packageJson).isNotBlank();
     return version;
   }

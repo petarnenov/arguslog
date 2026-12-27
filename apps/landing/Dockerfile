@@ -28,8 +28,8 @@ RUN pnpm install --frozen-lockfile
 COPY apps/landing ./apps/landing
 COPY packages ./packages
 
-# Build-time public env — Railway injects via VITE_* build args. Baked into the static bundle;
-# rebuilds are required to change them.
+# Build-time public env, passed as VITE_* build args. Baked into the static bundle as
+# fallbacks; a mounted /srv/runtime-config.js overrides them without a rebuild.
 ARG VITE_API_BASE_URL
 ARG VITE_APP_BASE_URL
 ARG VITE_DOGFOOD_DSN
@@ -48,6 +48,10 @@ RUN pnpm --filter @arguslog/sdk-core build \
 FROM caddy:2.8-alpine AS runtime
 COPY --from=builder /workspace/apps/landing/dist /srv
 COPY apps/landing/Caddyfile /etc/caddy/Caddyfile
+# The upstream binary carries a file capability, which makes exec fail when all capabilities are
+# dropped and privilege escalation is off. Caddy writes under /config and /data.
+RUN setcap -r /usr/bin/caddy && chown -R 10001:10001 /config /data
+USER 10001
 
 ENV PORT=8080
 EXPOSE 8080

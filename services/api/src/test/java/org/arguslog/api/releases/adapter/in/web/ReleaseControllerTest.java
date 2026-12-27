@@ -1,81 +1,107 @@
 package org.arguslog.api.releases.adapter.in.web;
 
-import static org.hamcrest.Matchers.startsWith;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
-import org.arguslog.api.application.IssuesByReleaseUseCase;
-import org.arguslog.api.auth.adapter.in.web.PatAuthenticationFilter.PatAuthentication;
-import org.arguslog.api.auth.domain.PatScope;
-import org.arguslog.api.auth.domain.PersonalAccessToken;
+import org.arguslog.api.characterisation.support.Http;
+import org.arguslog.api.characterisation.support.Person;
+import org.arguslog.api.characterisation.support.Replies;
+import org.arguslog.api.characterisation.support.Reply;
 import org.arguslog.api.domain.Issue;
+import org.arguslog.api.releases.application.IssuesByReleaseUseCase;
+import org.arguslog.api.releases.application.ReleaseUseCase;
 import org.arguslog.api.releases.application.ReleaseUseCase.DuplicateReleaseException;
 import org.arguslog.api.releases.application.ReleaseUseCase.InvalidReleaseException;
 import org.arguslog.api.releases.application.ReleaseUseCase.ReleaseNotFoundException;
 import org.arguslog.api.releases.domain.Release;
 import org.arguslog.api.releases.domain.ReleaseInput;
-import org.arguslog.api.testsupport.AbstractControllerTest;
+import org.arguslog.api.security.domain.PatScope;
+import org.arguslog.api.testsupport.ApiWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 
-class ReleaseControllerTest extends AbstractControllerTest {
+class ReleaseControllerTest {
+
+  private static final long PROJECT_ID = 101L;
+  private static final long ORG_ID = 1L;
+  private static final String ROUTE = "/api/v1/projects/101/releases";
+  private static final Instant NOON = Instant.parse("2026-05-05T12:00:00Z");
+  private static final String DUPLICATE = "release version already exists for this project: 1.2.3";
+
+  private static ApiWebServer api;
+  private static ReleaseUseCase releases;
+  private static IssuesByReleaseUseCase issuesByRelease;
+
+  private final Person member = ApiWebServer.person("member");
+
+  @BeforeAll
+  static void start() {
+    api = ApiWebServer.start(ReleaseUseCase.class, IssuesByReleaseUseCase.class);
+    releases = api.mock(ReleaseUseCase.class);
+    issuesByRelease = api.mock(IssuesByReleaseUseCase.class);
+  }
+
+  @AfterAll
+  static void stop() {
+    api.close();
+  }
+
+  @BeforeEach
+  void reset() {
+    api.resetMocks();
+    api.ownProject(PROJECT_ID, ORG_ID);
+    api.joinOrganization(member.id(), ORG_ID);
+  }
 
   @Test
-  void listReturnsReleasesNewestFirst() throws Exception {
-    when(releaseUseCase.list(101L))
+  void listReturnsReleasesNewestFirst() {
+    when(releases.list(PROJECT_ID))
         .thenReturn(
             List.of(
-                new Release(2L, 101L, "1.0.1", Instant.parse("2026-05-05T12:00:00Z")),
-                new Release(1L, 101L, "1.0.0", Instant.parse("2026-05-05T11:00:00Z"))));
+                release(2L, "1.0.1"),
+                new Release(1L, PROJECT_ID, "1.0.0", Instant.parse("2026-05-05T11:00:00Z"))));
 
-    mvc.perform(get("/api/v1/projects/101/releases"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value(2))
-        .andExpect(jsonPath("$[0].version").value("1.0.1"))
-        .andExpect(jsonPath("$[1].id").value(1));
+    Reply reply = api.as(member).get(ROUTE);
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.objects())
+        .extracting(row -> row.get("id"))
+        .containsExactly(BigDecimal.valueOf(2), BigDecimal.valueOf(1));
+    assertThat(reply.objects().get(0)).containsEntry("version", "1.0.1");
   }
 
   @Test
-  void postCreatesAndReturns201() throws Exception {
-    when(releaseUseCase.create(eq(101L), argThat(i -> "1.2.3".equals(i.version()))))
-        .thenReturn(new Release(7L, 101L, "1.2.3", Instant.parse("2026-05-05T12:00:00Z")));
+  void postCreatesAndReturns201() {
+    stubCreate("1.2.3", release(7L, "1.2.3"));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"1.2.3\"}"))
-        .andExpect(status().isCreated())
-        .andExpect(header().string("Location", "7"))
-        .andExpect(jsonPath("$.id").value(7))
-        .andExpect(jsonPath("$.version").value("1.2.3"));
+    Reply reply = api.as(member).post(ROUTE, version("1.2.3"));
 
-    verify(releaseUseCase).create(eq(101L), argThat(i -> "1.2.3".equals(i.version())));
+    assertThat(reply.status()).isEqualTo(201);
+    assertThat(reply.header("location")).isEqualTo("7");
+    assertThat(reply.object())
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("version", "1.2.3");
+    verify(releases).create(eq(PROJECT_ID), argThat(i -> "1.2.3".equals(i.version())));
   }
 
   @Test
-  void postWithFullMetadataForwardsAllFields() throws Exception {
-    when(releaseUseCase.create(eq(101L), any(ReleaseInput.class)))
+  void postWithFullMetadataForwardsAllFields() {
+    when(releases.create(eq(PROJECT_ID), any(ReleaseInput.class)))
         .thenReturn(
             new Release(
                 8L,
-                101L,
+                PROJECT_ID,
                 "1.3.0",
                 Instant.parse("2026-05-14T12:00:00Z"),
                 Instant.parse("2026-05-14T10:00:00Z"),
@@ -84,240 +110,235 @@ class ReleaseControllerTest extends AbstractControllerTest {
                 "production",
                 "ship notes"));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"version\":\"1.3.0\",\"releasedAt\":\"2026-05-14T10:00:00Z\","
-                        + "\"gitSha\":\"abc1234\",\"gitRef\":\"main\","
-                        + "\"deployStage\":\"production\",\"changelog\":\"ship notes\"}"))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.gitSha").value("abc1234"))
-        .andExpect(jsonPath("$.deployStage").value("production"))
-        .andExpect(jsonPath("$.changelog").value("ship notes"));
+    Reply reply =
+        api.as(member)
+            .post(
+                ROUTE,
+                "{\"version\":\"1.3.0\",\"releasedAt\":\"2026-05-14T10:00:00Z\","
+                    + "\"gitSha\":\"abc1234\",\"gitRef\":\"main\","
+                    + "\"deployStage\":\"production\",\"changelog\":\"ship notes\"}");
 
-    verify(releaseUseCase)
+    assertThat(reply.status()).isEqualTo(201);
+    assertThat(reply.object())
+        .containsEntry("gitSha", "abc1234")
+        .containsEntry("deployStage", "production")
+        .containsEntry("changelog", "ship notes");
+    verify(releases)
         .create(
-            eq(101L),
-            argThat(
-                i ->
-                    "1.3.0".equals(i.version())
-                        && "abc1234".equals(i.gitSha())
-                        && "main".equals(i.gitRef())
-                        && "production".equals(i.deployStage())
-                        && "ship notes".equals(i.changelog())));
+            PROJECT_ID,
+            new ReleaseInput(
+                "1.3.0",
+                Instant.parse("2026-05-14T10:00:00Z"),
+                "abc1234",
+                "main",
+                "production",
+                "ship notes"));
   }
 
   @Test
-  void blankVersionReturnsProblemBadRequest() throws Exception {
-    when(releaseUseCase.create(eq(101L), argThat(i -> "  ".equals(i.version()))))
+  void blankVersionReturnsProblemBadRequest() {
+    when(releases.create(eq(PROJECT_ID), argThat(i -> i != null && "  ".equals(i.version()))))
         .thenThrow(new InvalidReleaseException("version is required"));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"  \"}"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(startsWith("Invalid")))
-        .andExpect(jsonPath("$.detail").value("version is required"));
+    Reply reply = api.as(member).post(ROUTE, version("  "));
+
+    Replies.assertProblem(
+        reply, 400, "invalid-release", "Invalid release", "version is required", ROUTE);
   }
 
   @Test
-  void duplicateVersionReturnsProblemConflict() throws Exception {
-    when(releaseUseCase.create(eq(101L), argThat(i -> "1.2.3".equals(i.version()))))
-        .thenThrow(new DuplicateReleaseException("release version already exists"));
+  void duplicateVersionReturnsProblemConflict() {
+    when(releases.create(eq(PROJECT_ID), any(ReleaseInput.class)))
+        .thenThrow(new DuplicateReleaseException(DUPLICATE));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"1.2.3\"}"))
-        .andExpect(status().isConflict())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(startsWith("Duplicate")));
+    Reply reply = api.as(member).post(ROUTE, version("1.2.3"));
+
+    Replies.assertProblem(reply, 409, "duplicate-release", "Duplicate release", DUPLICATE, ROUTE);
   }
 
   @Test
-  void getMissingReturns404() throws Exception {
-    when(releaseUseCase.get(101L, 9999L)).thenReturn(Optional.empty());
+  void renamingToATakenVersionReturnsProblemConflict() {
+    when(releases.update(eq(PROJECT_ID), eq(7L), any(ReleaseInput.class)))
+        .thenThrow(new DuplicateReleaseException(DUPLICATE));
 
-    mvc.perform(get("/api/v1/projects/101/releases/9999")).andExpect(status().isNotFound());
+    Reply reply = api.as(member).put(ROUTE + "/7", version("1.2.3"));
+
+    Replies.assertProblem(
+        reply, 409, "duplicate-release", "Duplicate release", DUPLICATE, ROUTE + "/7");
   }
 
   @Test
-  void postWithPatLackingReleasesWriteIs403() throws Exception {
-    PatAuthentication patWithoutScope =
-        new PatAuthentication(
-            new PersonalAccessToken(
-                7L,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "ci",
-                "ABCDEFGH",
-                null,
-                null,
-                Instant.parse("2026-05-05T12:00:00Z"),
-                EnumSet.of(PatScope.ISSUES_READ)));
+  void aNullBodyIsRejectedBeforeTheUseCase() {
+    Reply reply = api.as(member).post(ROUTE, "null");
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .with(authentication(patWithoutScope))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"1.2.3\"}"))
-        .andExpect(status().isForbidden());
+    assertThat(reply.status()).as(reply.body()).isEqualTo(400);
+    verifyNoInteractions(releases);
   }
 
   @Test
-  void postWithPatHoldingReleasesWriteSucceeds() throws Exception {
-    PatAuthentication patWithScope =
-        new PatAuthentication(
-            new PersonalAccessToken(
-                7L,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "ci",
-                "ABCDEFGH",
-                null,
-                null,
-                Instant.parse("2026-05-05T12:00:00Z"),
-                EnumSet.of(PatScope.RELEASES_WRITE)));
-    when(releaseUseCase.create(eq(101L), argThat(i -> "1.2.3".equals(i.version()))))
-        .thenReturn(new Release(7L, 101L, "1.2.3", Instant.parse("2026-05-05T12:00:00Z")));
+  void getMissingReturns404() {
+    when(releases.get(PROJECT_ID, 9999L)).thenReturn(Optional.empty());
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases")
-                .with(authentication(patWithScope))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"1.2.3\"}"))
-        .andExpect(status().isCreated());
+    Reply reply = api.as(member).get(ROUTE + "/9999");
+
+    Replies.assertNotFound(reply, 9999L, ROUTE + "/9999");
   }
 
   @Test
-  void getReturnsTheRelease() throws Exception {
-    when(releaseUseCase.get(101L, 7L))
-        .thenReturn(
-            Optional.of(new Release(7L, 101L, "1.2.3", Instant.parse("2026-05-05T12:00:00Z"))));
+  void postWithPatLackingReleasesWriteIs403() {
+    Reply reply = tokenWith(PatScope.ISSUES_READ).post(ROUTE, version("1.2.3"));
 
-    mvc.perform(get("/api/v1/projects/101/releases/7"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.version").value("1.2.3"));
+    assertForbidden(reply);
   }
 
   @Test
-  void putUpdatesReleaseVersion() throws Exception {
-    when(releaseUseCase.update(eq(101L), eq(7L), argThat(i -> "2.0.0".equals(i.version()))))
-        .thenReturn(new Release(7L, 101L, "2.0.0", Instant.parse("2026-05-05T12:00:00Z")));
+  void postWithPatHoldingReleasesWriteSucceeds() {
+    stubCreate("1.2.3", release(7L, "1.2.3"));
 
-    mvc.perform(
-            put("/api/v1/projects/101/releases/7")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"2.0.0\"}"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.id").value(7))
-        .andExpect(jsonPath("$.version").value("2.0.0"));
+    Reply reply = tokenWith(PatScope.RELEASES_WRITE).post(ROUTE, version("1.2.3"));
 
-    verify(releaseUseCase).update(eq(101L), eq(7L), argThat(i -> "2.0.0".equals(i.version())));
+    assertThat(reply.status()).isEqualTo(201);
   }
 
   @Test
-  void putUnknownReleaseReturns404() throws Exception {
-    when(releaseUseCase.update(eq(101L), eq(9999L), argThat(i -> "x".equals(i.version()))))
+  void getReturnsTheRelease() {
+    when(releases.get(PROJECT_ID, 7L)).thenReturn(Optional.of(release(7L, "1.2.3")));
+
+    Reply reply = api.as(member).get(ROUTE + "/7");
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.object()).containsEntry("version", "1.2.3");
+  }
+
+  @Test
+  void putUpdatesReleaseVersion() {
+    when(releases.update(
+            eq(PROJECT_ID), eq(7L), argThat(i -> i != null && "2.0.0".equals(i.version()))))
+        .thenReturn(release(7L, "2.0.0"));
+
+    Reply reply = api.as(member).put(ROUTE + "/7", version("2.0.0"));
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.object())
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("version", "2.0.0");
+    verify(releases).update(eq(PROJECT_ID), eq(7L), argThat(i -> "2.0.0".equals(i.version())));
+  }
+
+  @Test
+  void putUnknownReleaseReturns404() {
+    when(releases.update(eq(PROJECT_ID), eq(9999L), any(ReleaseInput.class)))
         .thenThrow(new ReleaseNotFoundException("release 9999 does not exist in project 101"));
 
-    mvc.perform(
-            put("/api/v1/projects/101/releases/9999")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"x\"}"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.title").value("Release not found"));
+    Reply reply = api.as(member).put(ROUTE + "/9999", version("x"));
+
+    Replies.assertProblem(
+        reply,
+        404,
+        "release-not-found",
+        "Release not found",
+        "release 9999 does not exist in project 101",
+        ROUTE + "/9999");
   }
 
   @Test
-  void putWithPatLackingReleasesWriteIs403() throws Exception {
-    PatAuthentication patWithoutScope =
-        new PatAuthentication(
-            new PersonalAccessToken(
-                7L,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "ci",
-                "ABCDEFGH",
-                null,
-                null,
-                Instant.parse("2026-05-05T12:00:00Z"),
-                EnumSet.of(PatScope.ISSUES_READ)));
+  void putWithPatLackingReleasesWriteIs403() {
+    Reply reply = tokenWith(PatScope.ISSUES_READ).put(ROUTE + "/7", version("2.0.0"));
 
-    mvc.perform(
-            put("/api/v1/projects/101/releases/7")
-                .with(authentication(patWithoutScope))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"version\":\"2.0.0\"}"))
-        .andExpect(status().isForbidden());
+    assertForbidden(reply);
   }
 
   @Test
-  void deleteReturns204() throws Exception {
-    when(releaseUseCase.delete(101L, 7L)).thenReturn(true);
-    mvc.perform(delete("/api/v1/projects/101/releases/7")).andExpect(status().isNoContent());
-    verify(releaseUseCase).delete(101L, 7L);
+  void deleteReturns204() {
+    when(releases.delete(PROJECT_ID, 7L)).thenReturn(true);
+
+    Reply reply = api.as(member).delete(ROUTE + "/7");
+
+    Replies.assertEmpty(reply, 204);
+    verify(releases).delete(PROJECT_ID, 7L);
   }
 
   @Test
-  void deleteUnknownReleaseReturns404() throws Exception {
-    when(releaseUseCase.delete(101L, 9999L)).thenReturn(false);
-    mvc.perform(delete("/api/v1/projects/101/releases/9999")).andExpect(status().isNotFound());
+  void deleteUnknownReleaseReturns404() {
+    when(releases.delete(PROJECT_ID, 9999L)).thenReturn(false);
+
+    Reply reply = api.as(member).delete(ROUTE + "/9999");
+
+    Replies.assertNotFound(reply, 9999L, ROUTE + "/9999");
   }
 
   @Test
-  void deleteWithPatLackingReleasesWriteIs403() throws Exception {
-    PatAuthentication patWithoutScope =
-        new PatAuthentication(
-            new PersonalAccessToken(
-                7L,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "ci",
-                "ABCDEFGH",
-                null,
-                null,
-                Instant.parse("2026-05-05T12:00:00Z"),
-                EnumSet.of(PatScope.RELEASES_READ)));
+  void deleteWithPatLackingReleasesWriteIs403() {
+    Reply reply = tokenWith(PatScope.RELEASES_READ).delete(ROUTE + "/7");
 
-    mvc.perform(delete("/api/v1/projects/101/releases/7").with(authentication(patWithoutScope)))
-        .andExpect(status().isForbidden());
+    assertForbidden(reply);
   }
 
   @Test
-  void issuesEndpointReturnsTheUseCaseList() throws Exception {
+  void issuesEndpointReturnsTheUseCaseList() {
     Issue issue =
         new Issue(
             42L,
-            101L,
+            PROJECT_ID,
             "fp",
             Issue.Status.UNRESOLVED,
             Issue.Level.ERROR,
             "boom",
             null,
             Instant.parse("2026-05-05T10:00:00Z"),
-            Instant.parse("2026-05-05T12:00:00Z"),
+            NOON,
             3L,
             null,
             7L,
             "v1.0.0");
-    when(issuesByReleaseUseCase.list(101L, 7L)).thenReturn(java.util.List.of(issue));
+    when(issuesByRelease.list(PROJECT_ID, 7L)).thenReturn(List.of(issue));
 
-    mvc.perform(get("/api/v1/projects/101/releases/7/issues"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value(42))
-        .andExpect(jsonPath("$[0].firstSeenReleaseVersion").value("v1.0.0"))
-        .andExpect(jsonPath("$[0].occurrenceCount").value(3));
+    Reply reply = api.as(member).get(ROUTE + "/7/issues");
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.objects().get(0))
+        .containsEntry("id", BigDecimal.valueOf(42))
+        .containsEntry("firstSeenReleaseVersion", "v1.0.0")
+        .containsEntry("occurrenceCount", BigDecimal.valueOf(3));
   }
 
   @Test
-  void issuesEndpointReturns404WhenReleaseUnknown() throws Exception {
-    when(issuesByReleaseUseCase.list(101L, 9999L))
+  void issuesEndpointReturns404WhenReleaseUnknown() {
+    when(issuesByRelease.list(PROJECT_ID, 9999L))
         .thenThrow(
             new IssuesByReleaseUseCase.ReleaseNotFoundException(
                 "release 9999 not found in project 101"));
 
-    mvc.perform(get("/api/v1/projects/101/releases/9999/issues"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.title").value("Release not found"));
+    Reply reply = api.as(member).get(ROUTE + "/9999/issues");
+
+    Replies.assertProblem(
+        reply,
+        404,
+        "release-not-found",
+        "Release not found",
+        "release 9999 not found in project 101",
+        ROUTE + "/9999/issues");
+  }
+
+  private Http tokenWith(PatScope scope) {
+    return api.asToken(member.id(), scope);
+  }
+
+  private static void assertForbidden(Reply reply) {
+    assertThat(reply.status()).as(reply.body()).isEqualTo(403);
+    verifyNoInteractions(releases);
+  }
+
+  private static void stubCreate(String version, Release created) {
+    when(releases.create(eq(PROJECT_ID), argThat(i -> i != null && version.equals(i.version()))))
+        .thenReturn(created);
+  }
+
+  private static Release release(long id, String version) {
+    return new Release(id, PROJECT_ID, version, NOON);
+  }
+
+  private static String version(String version) {
+    return "{\"version\":\"" + version + "\"}";
   }
 }

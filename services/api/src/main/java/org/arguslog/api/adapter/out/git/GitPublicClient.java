@@ -1,7 +1,7 @@
 package org.arguslog.api.adapter.out.git;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -16,8 +16,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.arguslog.api.domain.GitProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unauthenticated public-API client for the Git hosts that drive the "Create release" branch
@@ -30,7 +31,7 @@ import org.springframework.stereotype.Component;
  * rate budget (60 req/h/IP on GitHub, ~300 req/min on GitLab) when a whole team has the release
  * modal open simultaneously.
  */
-@Component
+@Singleton
 public class GitPublicClient {
 
   private static final Logger log = LoggerFactory.getLogger(GitPublicClient.class);
@@ -58,7 +59,7 @@ public class GitPublicClient {
   private final Clock clock;
   private final ConcurrentHashMap<CacheKey, CacheEntry> cache = new ConcurrentHashMap<>();
 
-  @Autowired
+  @Inject
   public GitPublicClient(GitPublicProperties props, ObjectMapper mapper) {
     this(
         props,
@@ -142,7 +143,7 @@ public class GitPublicClient {
     JsonNode array;
     try {
       array = mapper.readTree(resp.body());
-    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+    } catch (JacksonException e) {
       return new BranchListResult.TransportError("parse_error");
     }
     if (!array.isArray()) {
@@ -150,10 +151,10 @@ public class GitPublicClient {
     }
     List<Branch> branches = new ArrayList<>(array.size());
     for (JsonNode node : array) {
-      String name = node.path("name").asText(null);
+      String name = node.path("name").asString(null);
       // GitHub: commit.sha. GitLab: commit.id. Both are 40-char hex SHAs.
       String sha =
-          node.path("commit").path(provider == GitProvider.GITHUB ? "sha" : "id").asText(null);
+          node.path("commit").path(provider == GitProvider.GITHUB ? "sha" : "id").asString(null);
       if (name != null && sha != null) branches.add(new Branch(name, sha));
     }
     return new BranchListResult.Ok(branches);

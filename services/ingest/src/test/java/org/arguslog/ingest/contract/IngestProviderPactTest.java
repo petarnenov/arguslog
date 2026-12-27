@@ -5,28 +5,28 @@ import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junit5.PactVerificationInvocationContextProvider;
 import au.com.dius.pact.provider.junitsupport.Provider;
 import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
+import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.test.annotation.MockBean;
+import io.micronaut.test.extensions.junit5.annotation.MicronautTest;
+import io.micronaut.test.support.TestPropertyProvider;
+import jakarta.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.util.List;
-import javax.sql.DataSource;
+import java.util.Map;
+import org.arguslog.ingest.adapter.out.redis.RedisStreamEventPublisher;
 import org.arguslog.ingest.application.port.EventStreamPublisher;
 import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.TestTemplate;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
-import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.mockito.Mockito;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
@@ -38,37 +38,41 @@ import org.testcontainers.utility.DockerImageName;
  */
 @Provider("arguslog-ingest")
 @PactFolder("../../pacts")
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
-@TestPropertySource(
-    properties = {
-      "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration"
-    })
-@Testcontainers
-class IngestProviderPactTest {
+@MicronautTest(transactional = false)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class IngestProviderPactTest implements TestPropertyProvider {
 
   private static final DockerImageName TIMESCALE_IMAGE =
       DockerImageName.parse("timescale/timescaledb:latest-pg16")
           .asCompatibleSubstituteFor("postgres");
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(TIMESCALE_IMAGE)
+  static final PostgreSQLContainer POSTGRES =
+      new PostgreSQLContainer(TIMESCALE_IMAGE)
           .withDatabaseName("arguslog")
           .withUsername("arguslog")
           .withPassword("arguslog");
 
-  @DynamicPropertySource
-  static void datasource(DynamicPropertyRegistry registry) {
-    registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-    registry.add("spring.datasource.username", POSTGRES::getUsername);
-    registry.add("spring.datasource.password", POSTGRES::getPassword);
+  @Override
+  public Map<String, String> getProperties() {
+    POSTGRES.start();
+    return Map.of(
+        "micronaut.server.port", "-1",
+        "datasources.default.url", POSTGRES.getJdbcUrl(),
+        "datasources.default.username", POSTGRES.getUsername(),
+        "datasources.default.password", POSTGRES.getPassword());
   }
 
-  @MockitoBean EventStreamPublisher eventStreamPublisher;
+  @AfterAll
+  static void stopDatabase() {
+    POSTGRES.stop();
+  }
 
-  @LocalServerPort int port;
+  @MockBean(RedisStreamEventPublisher.class)
+  EventStreamPublisher eventStreamPublisher() {
+    return Mockito.mock(EventStreamPublisher.class);
+  }
 
-  @Autowired DataSource dataSource;
+  @Inject EmbeddedServer server;
 
   private static volatile boolean migrated = false;
 
@@ -77,17 +81,18 @@ class IngestProviderPactTest {
     if (!migrated) {
       synchronized (IngestProviderPactTest.class) {
         if (!migrated) {
+          // The injected DataSource only hands out connections inside a Micronaut Data scope.
           Flyway.configure()
-              .dataSource(dataSource)
+              .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
               .locations(resolveMigrationsLocation())
               .load()
               .migrate();
-          seed(dataSource);
+          seed();
           migrated = true;
         }
       }
     }
-    context.setTarget(new HttpTestTarget("localhost", port));
+    context.setTarget(new HttpTestTarget("localhost", server.getPort()));
   }
 
   @TestTemplate
@@ -109,8 +114,10 @@ class IngestProviderPactTest {
         .orElseThrow(() -> new IllegalStateException("Cannot locate api migrations"));
   }
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn =
+        DriverManager.getConnection(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(
           conn,

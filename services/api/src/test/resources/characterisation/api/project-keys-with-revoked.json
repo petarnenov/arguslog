@@ -1,0 +1,1 @@
+[{"id":1,"projectId":1,"dsnPublic":"recorded-public-key","active":true,"createdAt":"2026-01-02T03:04:05.123456Z"},{"id":2,"projectId":1,"dsnPublic":"recorded-revoked-key","active":false,"createdAt":"2026-01-01T00:00:00Z"}]

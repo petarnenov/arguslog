@@ -17,12 +17,12 @@ A deploy replaces what testers and other developers are using right now, so the 
 before it starts, and nothing is dispatched until the user confirms the exact plan.
 
 **Target status.** TODO(target): arguslog has no QA namespace, so the catalog is empty and `plan` and
-`apply` stop with exit code 3; nothing is dispatched. The repository deploys to Railway instead: a push to
-`main` runs `.github/workflows/deploy-staging.yml`, production is manual through
-`.github/workflows/deploy.yml` (`workflow_dispatch`, inputs `services` and `environment`) or
-`make deploy-prod`, and Keycloak deploys through `make deploy-keycloak`. Those take a service list and a fixed
-environment, not a namespace with a branch per project, so this skill must be redesigned before it can drive
-them. Never point it at a guessed workflow.
+`apply` stop with exit code 3; nothing is dispatched. The repository deploys with the Helm chart
+`infra/helm/arguslog` instead: `.github/workflows/images.yml` publishes the images on a push to `main` or a `v*`
+tag, and `.github/workflows/helm-deploy.yml` is manual (`workflow_dispatch`, inputs `environment`, `image-tag`
+and `namespace`). It takes one image tag for the whole chart, a GitHub environment and a namespace, not a
+namespace with a branch per project, so this skill must be redesigned before it can drive it. Never point it at a
+guessed workflow.
 
 ## Hosts
 

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import org.arguslog.api.alerts.domain.AlertDestination;
 
-/**
+/*
  * Read-side projection of {@link AlertDestination}. Note: {@code config} is intentionally absent —
  * destination secrets never leave the api process. The dashboard only needs metadata to render the
  * list / picker; editing replaces the whole config blob.

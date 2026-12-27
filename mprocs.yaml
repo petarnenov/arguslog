@@ -1,21 +1,21 @@
 # mprocs config for `make dev`.
 # Start order is irrelevant — each panel is independent. Infra is brought up
 # (and waited on) by `make dev` before mprocs launches, so JVM services see a
-# healthy Postgres/Redis/Keycloak/MinIO from boot.
+# healthy Postgres/Redis/Keycloak/object storage from boot.
 #
 # Keys:  q quit · r restart focused · x kill focused · ↑/↓ scroll · Tab switch
 
 procs:
   ingest:
-    shell: './gradlew --console=plain :services:ingest:bootRun'
+    shell: './gradlew --console=plain :services:ingest:run'
     autostart: true
 
   api:
-    shell: './gradlew --console=plain :services:api:bootRun'
+    shell: '. infra/kind/host-env.sh && ./gradlew --console=plain :services:api:run'
     autostart: true
 
   worker:
-    shell: './gradlew --console=plain :services:worker:bootRun'
+    shell: '. infra/kind/host-env.sh && ./gradlew --console=plain :services:worker:run'
     autostart: true
 
   web:
@@ -30,5 +30,5 @@ procs:
     autostart: true
 
   infra-logs:
-    shell: 'docker compose -f infra/docker/docker-compose.yml logs -f --tail=50'
+    shell: 'bash infra/kind/cluster.sh logs'
     autostart: false

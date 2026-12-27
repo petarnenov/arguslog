@@ -22,8 +22,9 @@ service runbooks.
 
 - `dev` is the integration branch. Open PRs against `dev`.
 - `main` is staging — the maintainer fast-forward-merges `dev` into `main`
-  after green CI, which triggers the staging deploy.
-- Production is manual (no auto-deploy from `main`).
+  after green CI, which publishes the container images (`Images` workflow).
+- Deployment is manual for every environment: the `Helm deploy` workflow is
+  started by hand.
 
 ## Quality gates
 
@@ -105,7 +106,7 @@ fix(worker-billing): keep stream pollers alive on transient connection drops
 
 The default cancelSubscriptionOnError = t -> true silently cancelled the
 poller on the first Lettuce "Connection closed" — which is a routine TCP
-lifecycle event in Railway's network, not a real bug. This change keeps the
+lifecycle event in a managed network, not a real bug. This change keeps the
 poller alive and lets Lettuce auto-reconnect on the next iteration.
 ```
 
@@ -118,7 +119,7 @@ poller alive and lets Lettuce auto-reconnect on the next iteration.
       description
 - [ ] If the change touches a public API (REST endpoints, SDK shape, MCP
       tools), regenerate `services/api/openapi.json` via
-      `./gradlew :services:api:test --tests OpenApiContractTest`
+      `ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests '*OpenApiContractTest'`
 
 ## Security
 

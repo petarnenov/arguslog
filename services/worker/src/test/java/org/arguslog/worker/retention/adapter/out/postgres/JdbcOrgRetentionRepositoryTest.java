@@ -1,40 +1,35 @@
 package org.arguslog.worker.retention.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.util.List;
 import org.arguslog.worker.retention.application.port.OrgRetentionRepository;
 import org.arguslog.worker.retention.domain.OrgRetention;
-import org.flywaydb.core.Flyway;
+import org.arguslog.worker.support.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcOrgRetentionRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
   private static HikariDataSource dataSource;
+  private static ApplicationContext context;
   private static OrgRetentionRepository repo;
 
   @BeforeAll
@@ -44,21 +39,21 @@ class JdbcOrgRetentionRepositoryTest {
     config.setUsername(POSTGRES.getUsername());
     config.setPassword(POSTGRES.getPassword());
     dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations(resolveMigrations()).load().migrate();
-    repo = new JdbcOrgRetentionRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    context = PostgresSupport.context(POSTGRES);
+    repo = context.getBean(JdbcOrgRetentionRepository.class);
   }
 
   @AfterAll
   static void stop() {
+    if (context != null) context.close();
     if (dataSource != null) dataSource.close();
   }
 
   @BeforeEach
   void truncate() throws Exception {
-    new org.springframework.jdbc.core.JdbcTemplate(dataSource)
-        .execute("TRUNCATE organizations RESTART IDENTITY CASCADE");
-    new org.springframework.jdbc.core.JdbcTemplate(dataSource)
-        .execute("DELETE FROM users WHERE email LIKE 'retention-test-%'");
+    execute("TRUNCATE organizations RESTART IDENTITY CASCADE");
+    execute("DELETE FROM users WHERE email LIKE 'retention-test-%'");
   }
 
   @Test
@@ -113,6 +108,18 @@ class JdbcOrgRetentionRepositoryTest {
             new OrgRetention(4L, Duration.ofDays(90)));
   }
 
+  @Test
+  void aDatabaseFailureIsReported() throws Exception {
+    execute("ALTER TABLE org_members RENAME TO org_members_away");
+    try {
+      assertThatThrownBy(() -> repo.orgsBelowFloor(Duration.ofDays(365)))
+          .isExactlyInstanceOf(RuntimeException.class)
+          .hasMessage("Failed to read org retention");
+    } finally {
+      execute("ALTER TABLE org_members_away RENAME TO org_members");
+    }
+  }
+
   private static void insertOrg(long id, String tier, Integer overrideDays) throws Exception {
     // V30+: users.tier; seed a user with that tier and own the org so the JOIN through the
     // primary owner returns the desired effective tier.
@@ -150,16 +157,10 @@ class JdbcOrgRetentionRepositoryTest {
     }
   }
 
-  private static String resolveMigrations() {
-    List<Path> candidates =
-        List.of(
-            Path.of("../api/src/main/resources/db/migration"),
-            Path.of("services/api/src/main/resources/db/migration"));
-    return candidates.stream()
-        .map(Path::toAbsolutePath)
-        .filter(Files::isDirectory)
-        .findFirst()
-        .map(p -> "filesystem:" + p)
-        .orElseThrow(() -> new IllegalStateException("Cannot locate api migrations"));
+  private static void execute(String sql) throws SQLException {
+    try (Connection conn = dataSource.getConnection();
+        Statement statement = conn.createStatement()) {
+      statement.execute(sql);
+    }
   }
 }

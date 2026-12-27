@@ -1,41 +1,45 @@
 package org.arguslog.ingest.adapter.out.redis;
 
+import io.lettuce.core.api.StatefulRedisConnection;
+import io.micronaut.context.annotation.Property;
+import jakarta.inject.Provider;
+import jakarta.inject.Singleton;
 import java.util.Map;
 import org.arguslog.ingest.application.port.EventStreamPublisher;
 import org.arguslog.ingest.domain.EventEnvelope;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.connection.stream.MapRecord;
-import org.springframework.data.redis.connection.stream.StreamRecords;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.stereotype.Component;
 
-@Component
+@Singleton
 public class RedisStreamEventPublisher implements EventStreamPublisher {
 
-  private final StringRedisTemplate redis;
+  private final Provider<StatefulRedisConnection<String, String>> redis;
   private final String streamKey;
 
+  /**
+   * @param redis resolved on first use, so that the service starts while Redis is unreachable
+   */
   public RedisStreamEventPublisher(
-      StringRedisTemplate redis,
-      @Value("${arguslog.ingest.stream-key:events:incoming}") String streamKey) {
+      Provider<StatefulRedisConnection<String, String>> redis,
+      @Property(name = "arguslog.ingest.stream-key", defaultValue = "events:incoming")
+          String streamKey) {
     this.redis = redis;
     this.streamKey = streamKey;
   }
 
   @Override
   public void publish(EventEnvelope envelope) {
-    MapRecord<String, String, String> record =
-        StreamRecords.mapBacked(
-                Map.of(
-                    "eventId", envelope.eventId().toString(),
-                    "projectId", String.valueOf(envelope.projectId()),
-                    "dsnPublicKey", envelope.dsnPublicKey(),
-                    "receivedAt", envelope.receivedAt().toString(),
-                    "rawPayload", envelope.rawPayload(),
-                    "clientIp", nullSafe(envelope.clientIp()),
-                    "userAgent", nullSafe(envelope.userAgent())))
-            .withStreamKey(streamKey);
-    redis.opsForStream().add(record);
+    redis
+        .get()
+        .sync()
+        .xadd(
+            streamKey,
+            Map.of(
+                "eventId", envelope.eventId().toString(),
+                "projectId", String.valueOf(envelope.projectId()),
+                "dsnPublicKey", envelope.dsnPublicKey(),
+                "receivedAt", envelope.receivedAt().toString(),
+                "rawPayload", envelope.rawPayload(),
+                "clientIp", nullSafe(envelope.clientIp()),
+                "userAgent", nullSafe(envelope.userAgent())));
   }
 
   private static String nullSafe(String value) {

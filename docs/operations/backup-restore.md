@@ -11,7 +11,7 @@
 - To restore: `scripts/restore-postgres.sh` downloads any snapshot by S3 key and pipes it
   through `pg_restore` into a target database.
 - The end-to-end shape of both scripts is exercised every Monday by
-  `.github/workflows/restore-smoke.yml` against a MinIO stand-in. Locally, run
+  `.github/workflows/restore-smoke.yml` against a SeaweedFS stand-in. Locally, run
   `bash scripts/restore-smoke.sh` for the same round-trip in Docker.
 
 ---
@@ -45,8 +45,8 @@ Repo → **Settings → Secrets and variables → Actions → New repository sec
 | `R2_BACKUP_KEY_ID`   | R2 access key ID for the bucket-scoped token                       |
 | `R2_BACKUP_SECRET`   | R2 secret access key for the bucket-scoped token                   |
 
-> **Why a libpq URL and not the existing Railway-style `jdbc:postgresql://`?** Because
-> `pg_dump` uses libpq, not JDBC. Convert by stripping `jdbc:` prefix and folding credentials
+> **Why a libpq URL and not the `jdbc:postgresql://` URL of the chart (`database.url`)?**
+> Because `pg_dump` uses libpq, not JDBC. Convert by stripping `jdbc:` prefix and folding credentials
 > into the URL: `postgres://username:password@host:port/dbname`.
 
 ### 3. Verify
@@ -98,11 +98,14 @@ psql "$TARGET_DATABASE_URL" -At -c "
 Same flow, but `TARGET_DATABASE_URL` points at a brand-new Postgres instance you provisioned
 to take over from the broken one. Steps:
 
-1. Create a fresh Postgres on Railway (or wherever) at the same major version (16).
-2. Set `TARGET_DATABASE_URL` to its connection string.
+1. Create a fresh PostgreSQL 16 with TimescaleDB, with the roles and grants described in
+   [SELF_HOSTING.md](../../SELF_HOSTING.md#2-prepare-the-databases).
+2. Set `TARGET_DATABASE_URL` to its connection string, signing in as the database owner role.
 3. Run `scripts/restore-postgres.sh` with the latest snapshot.
-4. Update each Railway app service's `DATABASE_URL` to the new host.
-5. Trigger `railway redeploy` for `arguslog-api` + `arguslog-worker` + `arguslog-ingest`.
+4. Point `database.url` in your values file at the new host (and update the database Secrets
+   if the credentials changed), then run `helm upgrade`.
+5. Restart the services: `kubectl rollout restart deployment/arguslog-api
+deployment/arguslog-worker deployment/arguslog-ingest --namespace arguslog`.
 6. Validate: visit the dashboard, confirm issues + recent events are present; ingest a test
    event with the SDK and confirm it lands.
 
@@ -140,10 +143,10 @@ workflow uses (you'll need DB-host network access).
 
 A real DR drill against a prod backup is the only thing that proves the restore path works
 top-to-bottom — but it's heavy. To catch script-level regressions cheaply, two harnesses
-exercise both scripts end-to-end against a MinIO bucket and ephemeral Postgres:
+exercise both scripts end-to-end against a SeaweedFS bucket and ephemeral Postgres:
 
 - **Locally** — `bash scripts/restore-smoke.sh` (needs Docker). Spins up source + target +
-  MinIO, seeds 1000 rows, runs the real backup + restore scripts, asserts row-count and
+  SeaweedFS, seeds 1000 rows, runs the real backup + restore scripts, asserts row-count and
   payload parity, then tears everything down. ~60 seconds.
 - **CI** — `.github/workflows/restore-smoke.yml` runs the same flow every Monday at 05:00 UTC
   and on any PR that touches the backup/restore scripts or this doc.

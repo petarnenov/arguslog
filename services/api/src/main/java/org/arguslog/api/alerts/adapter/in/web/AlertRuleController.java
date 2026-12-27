@@ -1,126 +1,170 @@
 package org.arguslog.api.alerts.adapter.in.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.net.URI;
+import io.micronaut.core.convert.exceptions.ConversionErrorException;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Error;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.http.annotation.Put;
+import io.micronaut.http.server.exceptions.response.ErrorContext;
+import io.micronaut.http.server.exceptions.response.ErrorResponseProcessor;
+import io.micronaut.json.JsonSyntaxException;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.micronaut.web.router.exceptions.UnsatisfiedBodyRouteException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import java.util.Set;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleRequest;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleResponse;
 import org.arguslog.api.alerts.application.AlertRuleUseCase;
-import org.arguslog.api.alerts.application.AlertRuleUseCase.InvalidAlertRuleException;
 import org.arguslog.api.alerts.domain.AlertRule;
 import org.arguslog.api.auth.PatScopeGuard;
-import org.arguslog.api.auth.domain.PatScope;
+import org.arguslog.api.problem.ProblemResponses;
 import org.arguslog.api.security.AccessException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.domain.PatScope;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
-@RestController
-@RequestMapping(
-    value = "/api/v1/projects/{projectId}/alert-rules",
-    produces = MediaType.APPLICATION_JSON_VALUE)
-public class AlertRuleController {
+@Controller("/api/v1/projects/{projectId}/alert-rules")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "alert-rule-controller")
+class AlertRuleController {
+
+  private static final Set<String> PATH_VARIABLES = Set.of("projectId", "id");
 
   private final AlertRuleUseCase useCase;
+  private final PatScopeGuard scopes;
   private final ObjectMapper mapper;
+  private final ErrorResponseProcessor<?> errorResponses;
 
-  public AlertRuleController(AlertRuleUseCase useCase, ObjectMapper mapper) {
+  AlertRuleController(
+      AlertRuleUseCase useCase,
+      PatScopeGuard scopes,
+      ObjectMapper mapper,
+      ErrorResponseProcessor<?> errorResponses) {
     this.useCase = useCase;
+    this.scopes = scopes;
     this.mapper = mapper;
+    this.errorResponses = errorResponses;
   }
 
-  @GetMapping
-  public List<AlertRuleResponse> list(@PathVariable long projectId) {
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_3")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<AlertRuleResponse> list(long projectId) {
     return useCase.list(projectId).stream().map(r -> AlertRuleResponse.from(r, mapper)).toList();
   }
 
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<AlertRuleResponse> create(
-      @PathVariable long projectId, @RequestBody AlertRuleRequest body) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Post
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "create_3")
+  @ApiResponse(responseCode = "200", description = "OK")
+  MutableHttpResponse<AlertRuleResponse> create(long projectId, @Body AlertRuleRequest body) {
+    scopes.require(PatScope.ALERTS_WRITE);
     AlertRule created =
         useCase.create(
             projectId,
             body.name(),
-            body.conditions(),
-            body.actions(),
+            body.toRuleConditions(),
+            body.toRuleActions(),
             body.throttleOrDefault(),
             body.enabledOrDefault());
-    return ResponseEntity.created(URI.create(String.valueOf(created.id())))
+    return HttpResponse.<AlertRuleResponse>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, String.valueOf(created.id()))
         .body(AlertRuleResponse.from(created, mapper));
   }
 
-  @GetMapping("/{id}")
-  public AlertRuleResponse get(@PathVariable long projectId, @PathVariable long id) {
+  @Get("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "get_1")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AlertRuleResponse get(long projectId, long id) {
     return useCase
         .get(projectId, id)
         .map(r -> AlertRuleResponse.from(r, mapper))
         .orElseThrow(() -> AccessException.notFound(id));
   }
 
-  @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public AlertRuleResponse update(
-      @PathVariable long projectId, @PathVariable long id, @RequestBody AlertRuleRequest body) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Put("/{id}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "update_1")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AlertRuleResponse update(long projectId, long id, @Body AlertRuleRequest body) {
+    scopes.require(PatScope.ALERTS_WRITE);
     return useCase
         .update(
             projectId,
             id,
             body.name(),
-            body.conditions(),
-            body.actions(),
+            body.toRuleConditions(),
+            body.toRuleActions(),
             body.throttleOrDefault(),
             body.enabledOrDefault())
         .map(r -> AlertRuleResponse.from(r, mapper))
         .orElseThrow(() -> AccessException.notFound(id));
   }
 
-  @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable long projectId, @PathVariable long id) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Delete("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "delete_1")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> delete(long projectId, long id) {
+    scopes.require(PatScope.ALERTS_WRITE);
     if (!useCase.delete(projectId, id)) {
       throw AccessException.notFound(id);
     }
-    return ResponseEntity.noContent().build();
+    return HttpResponse.noContent();
   }
 
-  @ExceptionHandler(InvalidAlertRuleException.class)
-  ResponseEntity<ProblemDetail> handleInvalid(InvalidAlertRuleException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid alert rule");
-    body.setType(URI.create("https://arguslog.org/problems/invalid-alert-rule"));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
+  @Error(exception = JsonSyntaxException.class)
+  HttpResponse<?> malformedJson(HttpRequest<?> request) {
+    return malformedPayload(request);
   }
 
-  /**
-   * Jackson can throw before the request reaches the validator — e.g. {@code "level":"error"}
-   * (string where an object is expected). Surface as 400 with the same problem+json shape rather
-   * than a 500 from the upstream dispatcher servlet.
-   */
-  @ExceptionHandler(HttpMessageNotReadableException.class)
-  ResponseEntity<ProblemDetail> handleUnreadable(HttpMessageNotReadableException e) {
-    ProblemDetail body =
-        ProblemDetail.forStatusAndDetail(
-            HttpStatus.BAD_REQUEST,
-            "request body does not match the alert rule schema — see the OpenAPI spec for"
-                + " AlertRuleRequest");
-    body.setTitle("Malformed alert rule payload");
-    body.setType(URI.create("https://arguslog.org/problems/invalid-alert-rule"));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
+  // A value of the wrong type, such as text where a number belongs.
+  @Error(exception = JacksonException.class)
+  HttpResponse<?> mistypedValue(HttpRequest<?> request) {
+    return malformedPayload(request);
+  }
+
+  @Error(exception = UnsatisfiedBodyRouteException.class)
+  HttpResponse<?> missingBody(HttpRequest<?> request) {
+    return malformedPayload(request);
+  }
+
+  // The same exception reports an unreadable path variable, which keeps the API's default answer.
+  @Error(exception = ConversionErrorException.class)
+  HttpResponse<?> unreadableValue(HttpRequest<?> request, ConversionErrorException e) {
+    if (PATH_VARIABLES.contains(e.getArgument().getName())) {
+      return errorResponses.processResponse(
+          ErrorContext.builder(request).cause(e).build(), HttpResponse.badRequest());
+    }
+    return malformedPayload(request);
+  }
+
+  private static HttpResponse<?> malformedPayload(HttpRequest<?> request) {
+    return ProblemResponses.problem(
+        request,
+        HttpStatus.BAD_REQUEST,
+        "invalid-alert-rule",
+        "Malformed alert rule payload",
+        "request body does not match the alert rule schema — see the OpenAPI spec for"
+            + " AlertRuleRequest");
   }
 }

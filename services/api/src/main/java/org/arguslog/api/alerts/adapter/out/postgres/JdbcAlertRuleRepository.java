@@ -1,36 +1,41 @@
 package org.arguslog.api.alerts.adapter.out.postgres;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.IOException;
+import io.micronaut.data.jdbc.runtime.ConnectionCallback;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
 import org.arguslog.api.alerts.domain.AlertRule;
-import org.arguslog.api.security.OrgContext;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Component;
+import org.arguslog.api.security.application.port.CurrentOrganization;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-@Component
+@Singleton
 public class JdbcAlertRuleRepository implements AlertRuleRepository, AlertRuleWriteRepository {
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
   private final ObjectMapper json;
-  private final RowMapper<AlertRule> rowMapper = this::mapRow;
+  private final CurrentOrganization organization;
 
-  public JdbcAlertRuleRepository(DataSource dataSource, ObjectMapper json) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcAlertRuleRepository(
+      JdbcOperations jdbc, ObjectMapper json, CurrentOrganization organization) {
+    this.jdbc = jdbc;
     this.json = json;
+    this.organization = organization;
   }
 
   @Override
+  @Transactional
   public AlertRule create(
       long projectId,
       String name,
@@ -38,59 +43,63 @@ public class JdbcAlertRuleRepository implements AlertRuleRepository, AlertRuleWr
       JsonNode actions,
       int throttleSeconds,
       boolean enabled) {
-    pinOrgContextForRls();
-    return jdbc.queryForObject(
-        """
-            INSERT INTO alert_rules (project_id, name, conditions, actions, throttle_seconds, enabled)
-                 VALUES (?, ?, ?::jsonb, ?::jsonb, ?, ?)
-              RETURNING id, project_id, name, conditions::text, actions::text,
-                        throttle_seconds, enabled, created_at
-            """,
-        new Object[] {
-          projectId, name, serialize(conditions), serialize(actions), throttleSeconds, enabled
-        },
-        new int[] {
-          Types.BIGINT, Types.VARCHAR, Types.OTHER, Types.OTHER, Types.INTEGER, Types.BOOLEAN,
-        },
-        rowMapper);
+    return pinned(
+            connection -> {
+              try (PreparedStatement ps =
+                  connection.prepareStatement(
+                      """
+                      INSERT INTO alert_rules
+                             (project_id, name, conditions, actions, throttle_seconds, enabled)
+                           VALUES (?, ?, ?::jsonb, ?::jsonb, ?, ?)
+                        RETURNING id, project_id, name, conditions::text, actions::text,
+                                  throttle_seconds, enabled, created_at
+                      """)) {
+                ps.setLong(1, projectId);
+                ps.setString(2, name);
+                ps.setObject(3, serialize(conditions), Types.OTHER);
+                ps.setObject(4, serialize(actions), Types.OTHER);
+                ps.setInt(5, throttleSeconds);
+                ps.setBoolean(6, enabled);
+                return first(ps);
+              }
+            })
+        .orElseThrow(() -> new IllegalStateException("alert rule INSERT returned no row"));
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<AlertRule> listForProject(long projectId) {
-    pinOrgContextForRls();
-    return jdbc.query(
-        """
-            SELECT id, project_id, name, conditions::text, actions::text,
-                   throttle_seconds, enabled, created_at
-              FROM alert_rules
-             WHERE project_id = ?
-             ORDER BY created_at DESC, id DESC
-            """,
-        rowMapper,
-        projectId);
-  }
-
-  @Override
-  public Optional<AlertRule> find(long projectId, long id) {
-    pinOrgContextForRls();
-    try {
-      return Optional.ofNullable(
-          jdbc.queryForObject(
-              """
+    return pinned(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  """
                   SELECT id, project_id, name, conditions::text, actions::text,
                          throttle_seconds, enabled, created_at
                     FROM alert_rules
-                   WHERE project_id = ? AND id = ?
-                  """,
-              rowMapper,
-              projectId,
-              id));
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
-    }
+                   WHERE project_id = ?
+                   ORDER BY created_at DESC, id DESC
+                  """)) {
+            ps.setLong(1, projectId);
+            try (ResultSet rs = ps.executeQuery()) {
+              List<AlertRule> rules = new ArrayList<>();
+              while (rs.next()) {
+                rules.add(mapRow(rs));
+              }
+              return rules;
+            }
+          }
+        });
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public Optional<AlertRule> find(long projectId, long id) {
+    return pinned(connection -> select(connection, projectId, id));
+  }
+
+  @Override
+  @Transactional
   public Optional<AlertRule> update(
       long projectId,
       long id,
@@ -99,40 +108,83 @@ public class JdbcAlertRuleRepository implements AlertRuleRepository, AlertRuleWr
       JsonNode actions,
       int throttleSeconds,
       boolean enabled) {
-    pinOrgContextForRls();
-    int updated =
-        jdbc.update(
-            """
-            UPDATE alert_rules
-               SET name = ?, conditions = ?::jsonb, actions = ?::jsonb,
-                   throttle_seconds = ?, enabled = ?
-             WHERE project_id = ? AND id = ?
-            """,
-            name,
-            serialize(conditions),
-            serialize(actions),
-            throttleSeconds,
-            enabled,
-            projectId,
-            id);
-    if (updated == 0) return Optional.empty();
-    return find(projectId, id);
+    return pinned(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  """
+                  UPDATE alert_rules
+                     SET name = ?, conditions = ?::jsonb, actions = ?::jsonb,
+                         throttle_seconds = ?, enabled = ?
+                   WHERE project_id = ? AND id = ?
+                  """)) {
+            ps.setString(1, name);
+            ps.setString(2, serialize(conditions));
+            ps.setString(3, serialize(actions));
+            ps.setInt(4, throttleSeconds);
+            ps.setBoolean(5, enabled);
+            ps.setLong(6, projectId);
+            ps.setLong(7, id);
+            return ps.executeUpdate() == 0 ? Optional.empty() : select(connection, projectId, id);
+          }
+        });
   }
 
   @Override
+  @Transactional
   public boolean delete(long projectId, long id) {
-    pinOrgContextForRls();
-    return jdbc.update("DELETE FROM alert_rules WHERE project_id = ? AND id = ?", projectId, id)
-        > 0;
+    return pinned(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "DELETE FROM alert_rules WHERE project_id = ? AND id = ?")) {
+            ps.setLong(1, projectId);
+            ps.setLong(2, id);
+            return ps.executeUpdate() > 0;
+          }
+        });
   }
 
-  private void pinOrgContextForRls() {
-    long orgId = OrgContext.requireCurrent();
-    jdbc.queryForObject(
-        "SELECT set_config('arguslog.org_id', ?, true)", String.class, String.valueOf(orgId));
+  private Optional<AlertRule> select(Connection connection, long projectId, long id)
+      throws SQLException {
+    try (PreparedStatement ps =
+        connection.prepareStatement(
+            """
+            SELECT id, project_id, name, conditions::text, actions::text,
+                   throttle_seconds, enabled, created_at
+              FROM alert_rules
+             WHERE project_id = ? AND id = ?
+            """)) {
+      ps.setLong(1, projectId);
+      ps.setLong(2, id);
+      return first(ps);
+    }
   }
 
-  private AlertRule mapRow(ResultSet rs, int rowNum) throws SQLException {
+  private Optional<AlertRule> first(PreparedStatement query) throws SQLException {
+    try (ResultSet rs = query.executeQuery()) {
+      return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+    }
+  }
+
+  /** Runs the work on the transaction's connection with the organization set for RLS. */
+  private <R> R pinned(ConnectionCallback<R> work) {
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          return work.call(connection);
+        });
+  }
+
+  private void pinOrganization(Connection connection) throws SQLException {
+    try (PreparedStatement pin =
+        connection.prepareStatement("SELECT set_config('arguslog.org_id', ?, true)")) {
+      pin.setString(1, String.valueOf(organization.require()));
+      pin.execute();
+    }
+  }
+
+  private AlertRule mapRow(ResultSet rs) throws SQLException {
     return new AlertRule(
         rs.getLong("id"),
         rs.getLong("project_id"),
@@ -147,7 +199,7 @@ public class JdbcAlertRuleRepository implements AlertRuleRepository, AlertRuleWr
   private String serialize(JsonNode node) {
     try {
       return json.writeValueAsString(node);
-    } catch (Exception e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("alert rule JSON serialize failed", e);
     }
   }
@@ -155,7 +207,7 @@ public class JdbcAlertRuleRepository implements AlertRuleRepository, AlertRuleWr
   private JsonNode parse(String raw) {
     try {
       return json.readTree(raw);
-    } catch (IOException e) {
+    } catch (JacksonException e) {
       throw new IllegalStateException("alert_rules row had invalid JSON: " + raw, e);
     }
   }

@@ -23,7 +23,7 @@ const HOST_FILES = ['AGENTS.md', '.codex/config.toml', '.codex/hooks.json', '.gi
 const GRADLE_FILES = ['build.gradle.kts'];
 const PROJECT_DIRS = {
     'services/ingest': GRADLE_FILES, 'services/api': GRADLE_FILES, 'services/worker': GRADLE_FILES, 'java-sdk': GRADLE_FILES,
-    lib: ['crypto-aes-gcm', 'plan-tier', 'r2-config'].map((name) => `${name}/build.gradle.kts`),
+    lib: ['crypto-aes-gcm', 'plan-tier', 'r2-config', 'service-operations'].map((name) => `${name}/build.gradle.kts`),
     'apps/web': ['package.json', 'vite.config.ts'], 'apps/landing': ['package.json', 'vite.config.ts'],
     'apps/browser-extension': ['package.json', 'wxt.config.ts'], 'packages/mcp-server': ['package.json'],
     cli: ['package.json'], e2e: ['package.json', 'playwright.config.ts'], 'python-sdk': ['pyproject.toml', 'uv.lock'], infra: [],

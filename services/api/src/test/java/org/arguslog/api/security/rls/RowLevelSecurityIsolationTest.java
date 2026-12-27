@@ -5,22 +5,41 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import io.micronaut.context.ApplicationContext;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Base64;
 import java.util.List;
-import org.flywaydb.core.Flyway;
+import java.util.Map;
+import java.util.UUID;
+import org.arguslog.api.adapter.out.postgres.JdbcIssueRepository;
+import org.arguslog.api.alerts.adapter.out.postgres.JdbcAlertDestinationRepository;
+import org.arguslog.api.alerts.adapter.out.postgres.JdbcAlertRuleRepository;
+import org.arguslog.api.alerts.domain.DestinationKind;
+import org.arguslog.api.alerts.userrouting.adapter.out.postgres.JdbcUserAlertRoutingRepository;
+import org.arguslog.api.alerts.userrouting.domain.UserAlertRoutingOverride;
+import org.arguslog.api.alerts.userrouting.domain.UserAlertRoutingOverride.Mode;
+import org.arguslog.api.domain.Issue;
+import org.arguslog.api.releases.adapter.out.postgres.JdbcReleaseRepository;
+import org.arguslog.api.releases.adapter.out.postgres.JdbcSourceMapArtifactRepository;
+import org.arguslog.api.releases.domain.Release;
+import org.arguslog.api.releases.domain.ReleaseInput;
+import org.arguslog.api.security.application.port.CurrentOrganization;
+import org.arguslog.api.slack.adapter.out.postgres.JdbcSlackWorkspaceRepository;
+import org.arguslog.api.testsupport.PostgresSupport;
+import org.arguslog.crypto.SecretCipher;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Locks the row-level security policies in {@code V1__initial_schema.sql} as a real isolation
@@ -40,32 +59,25 @@ import org.testcontainers.utility.DockerImageName;
  *       CHECK} clauses.
  * </ol>
  *
- * <p>The owner-vs-app split mirrors what Railway's managed Postgres requires anyway — the {@code
- * postgres} role provisions the schema, app connections use a separate role with the minimum needed
- * grants and NOBYPASSRLS.
+ * <p>The owner-vs-app split mirrors what a managed Postgres requires anyway — the {@code postgres}
+ * role provisions the schema, app connections use a separate role with the minimum needed grants
+ * and NOBYPASSRLS.
  */
 @Testcontainers
 class RowLevelSecurityIsolationTest {
 
-  private static final DockerImageName TIMESCALE =
-      DockerImageName.parse("timescale/timescaledb:latest-pg16")
-          .asCompatibleSubstituteFor("postgres");
-
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(TIMESCALE)
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
   private static HikariDataSource ownerDs;
   private static HikariDataSource appDs;
+  private static ApplicationContext app;
+  private static CurrentOrganization organization;
 
   @BeforeAll
   static void boot() throws Exception {
     ownerDs = pool(POSTGRES.getUsername(), POSTGRES.getPassword());
 
-    Flyway.configure().dataSource(ownerDs).locations(resolveMigrations()).load().migrate();
+    PostgresSupport.migrate(POSTGRES);
 
     // Seed two orgs + one project each so the RLS-checked reads have something to filter.
     try (Connection conn = ownerDs.getConnection();
@@ -91,10 +103,28 @@ class RowLevelSecurityIsolationTest {
     }
 
     appDs = pool("app_role", "app_pwd");
+
+    // One connection, so every repository call reuses the one the previous organization used.
+    app =
+        PostgresSupport.context(
+            POSTGRES,
+            Map.of(
+                "datasources.default.username",
+                "app_role",
+                "datasources.default.password",
+                "app_pwd",
+                "datasources.default.maximum-pool-size",
+                1,
+                "datasources.default.minimum-idle",
+                0,
+                "flyway.datasources.default.enabled",
+                false));
+    organization = app.getBean(CurrentOrganization.class);
   }
 
   @AfterAll
   static void stop() {
+    if (app != null) app.close();
     if (appDs != null) appDs.close();
     if (ownerDs != null) ownerDs.close();
   }
@@ -165,6 +195,183 @@ class RowLevelSecurityIsolationTest {
     }
   }
 
+  // ── repositories on a reused connection ─────────────────────────────────
+
+  @Test
+  void releaseAndSourceMapRepositoriesNeverCrossOrganizations() {
+    JdbcReleaseRepository releases = app.getBean(JdbcReleaseRepository.class);
+    JdbcSourceMapArtifactRepository artifacts = app.getBean(JdbcSourceMapArtifactRepository.class);
+    Release theirs =
+        organization.runAs(2L, () -> releases.create(201L, ReleaseInput.versionOnly("b-1")));
+    long theirArtifact =
+        organization
+            .runAs(2L, () -> artifacts.upsert(theirs.id(), "k", "dist/b.js", "b".repeat(64), 1L))
+            .id();
+
+    organization.runAs(
+        1L,
+        () -> {
+          assertThat(releases.listForProject(201L)).isEmpty();
+          assertThat(releases.find(201L, theirs.id())).isEmpty();
+          assertThat(releases.findByVersion(201L, "b-1")).isEmpty();
+          assertThat(releases.update(201L, theirs.id(), ReleaseInput.versionOnly("x"))).isEmpty();
+          assertThat(releases.delete(201L, theirs.id())).isFalse();
+          assertThat(artifacts.listForRelease(theirs.id())).isEmpty();
+          assertThat(artifacts.findUnderRelease(theirs.id(), theirArtifact)).isEmpty();
+          assertThat(artifacts.delete(theirs.id(), theirArtifact)).isFalse();
+          return null;
+        });
+
+    organization.runAs(
+        2L,
+        () -> {
+          assertThat(releases.listForProject(201L)).containsExactly(theirs);
+          assertThat(artifacts.listForRelease(theirs.id())).hasSize(1);
+          return null;
+        });
+  }
+
+  @Test
+  void alertRuleAndDestinationRepositoriesNeverCrossOrganizations() {
+    JdbcAlertRuleRepository rules = app.getBean(JdbcAlertRuleRepository.class);
+    JdbcAlertDestinationRepository destinations = app.getBean(JdbcAlertDestinationRepository.class);
+    ObjectMapper mapper = app.getBean(ObjectMapper.class);
+    long theirRule =
+        organization
+            .runAs(
+                2L,
+                () ->
+                    rules.create(
+                        201L, "b", mapper.createObjectNode(), mapper.createObjectNode(), 1, true))
+            .id();
+    long theirDestination =
+        organization
+            .runAs(2L, () -> destinations.create(2L, DestinationKind.WEBHOOK, "b", "{}"))
+            .id();
+
+    organization.runAs(
+        1L,
+        () -> {
+          assertThat(rules.listForProject(201L)).isEmpty();
+          assertThat(rules.find(201L, theirRule)).isEmpty();
+          assertThat(rules.delete(201L, theirRule)).isFalse();
+          assertThat(destinations.listForOrg(2L)).isEmpty();
+          assertThat(destinations.find(2L, theirDestination)).isEmpty();
+          assertThat(destinations.setEnabled(2L, theirDestination, false)).isEmpty();
+          assertThat(destinations.delete(2L, theirDestination)).isFalse();
+          return null;
+        });
+
+    organization.runAs(
+        2L,
+        () -> {
+          assertThat(rules.listForProject(201L)).hasSize(1);
+          assertThat(destinations.listForOrg(2L)).hasSize(1);
+          return null;
+        });
+  }
+
+  @Test
+  void userRoutingRepositoryNeverCrossesOrganizations() throws SQLException {
+    JdbcUserAlertRoutingRepository routing = app.getBean(JdbcUserAlertRoutingRepository.class);
+    JdbcAlertDestinationRepository destinations = app.getBean(JdbcAlertDestinationRepository.class);
+    UUID user = UUID.randomUUID();
+    PostgresSupport.execute(
+        POSTGRES, "INSERT INTO users (id, email) VALUES ('" + user + "', 'routing@example.com')");
+    long destination =
+        organization
+            .runAs(1L, () -> destinations.create(1L, DestinationKind.WEBHOOK, "routing", "{}"))
+            .id();
+    UserAlertRoutingOverride mine =
+        organization.runAs(1L, () -> routing.upsert(1L, user, null, destination, Mode.ADDITIVE));
+
+    organization.runAs(
+        2L,
+        () -> {
+          assertThat(routing.listForUser(1L, user)).isEmpty();
+          assertThat(routing.find(1L, user, mine.id())).isEmpty();
+          assertThat(routing.update(1L, user, mine.id(), null, destination, Mode.REPLACE))
+              .isEmpty();
+          assertThat(routing.delete(1L, user, mine.id())).isFalse();
+          return null;
+        });
+
+    assertThat(organization.runAs(1L, () -> routing.listForUser(1L, user))).containsExactly(mine);
+  }
+
+  @Test
+  void issueAndSlackRepositoriesNeverCrossOrganizations() throws SQLException {
+    JdbcIssueRepository issues = app.getBean(JdbcIssueRepository.class);
+    JdbcSlackWorkspaceRepository slack = app.getBean(JdbcSlackWorkspaceRepository.class);
+    PostgresSupport.execute(
+        POSTGRES,
+        "INSERT INTO issues (id, project_id, fingerprint, status, level, title, first_seen_at,"
+            + " last_seen_at, occurrence_count) VALUES (900, 201, 'f', 'unresolved', 'error',"
+            + " 't', NOW(), NOW(), 1)");
+    // The install callback writes without an organization, so the row is planted as the owner.
+    PostgresSupport.execute(
+        POSTGRES,
+        "INSERT INTO slack_workspaces (slack_team_id, slack_team_name, install_token_encrypted,"
+            + " org_id) VALUES ('TB', 'B', '"
+            + Base64.getEncoder()
+                .encodeToString(
+                    app.getBean(SecretCipher.class).encrypt("tok".getBytes(StandardCharsets.UTF_8)))
+            + "', 2)");
+
+    organization.runAs(
+        1L,
+        () -> {
+          assertThat(issues.findByProjectAndId(201L, 900L)).isEmpty();
+          assertThat(issues.updateStatus(201L, 900L, Issue.Status.RESOLVED)).isEmpty();
+          assertThat(slack.listForOrg(2L)).isEmpty();
+          return null;
+        });
+
+    organization.runAs(
+        2L,
+        () -> {
+          assertThat(issues.findByProjectAndId(201L, 900L))
+              .hasValueSatisfying(
+                  issue -> assertThat(issue.status()).isEqualTo(Issue.Status.UNRESOLVED));
+          assertThat(slack.listForOrg(2L)).hasSize(1);
+          return null;
+        });
+  }
+
+  @Test
+  void aWriteIntoAnotherOrganizationIsRefusedAndRolledBack() throws SQLException {
+    JdbcReleaseRepository releases = app.getBean(JdbcReleaseRepository.class);
+
+    assertThatThrownBy(
+            () ->
+                organization.runAs(
+                    1L, () -> releases.create(201L, ReleaseInput.versionOnly("intruder"))))
+        .satisfies(e -> assertThat(PostgresSupport.sqlState(e)).isEqualTo("42501"));
+
+    assertThat(
+            PostgresSupport.value(
+                POSTGRES, "SELECT count(*) FROM releases WHERE version = 'intruder'"))
+        .isEqualTo("0");
+    assertThat(organization.runAs(1L, () -> releases.listForProject(101L))).isEmpty();
+  }
+
+  @Test
+  void tenantScopedCallsWithoutAnOrganizationAreRefused() {
+    List<ThrowingCallable> calls =
+        List.of(
+            () -> app.getBean(JdbcReleaseRepository.class).listForProject(101L),
+            () -> app.getBean(JdbcSourceMapArtifactRepository.class).listForRelease(1L),
+            () -> app.getBean(JdbcAlertRuleRepository.class).listForProject(101L),
+            () -> app.getBean(JdbcAlertDestinationRepository.class).listForOrg(1L),
+            () -> app.getBean(JdbcSlackWorkspaceRepository.class).listForOrg(1L),
+            () -> app.getBean(JdbcIssueRepository.class).findByProjectAndId(101L, 1L),
+            () ->
+                app.getBean(JdbcUserAlertRoutingRepository.class)
+                    .listForUser(1L, UUID.randomUUID()));
+
+    calls.forEach(call -> assertThatThrownBy(call).isInstanceOf(IllegalStateException.class));
+  }
+
   // ── owner sanity ────────────────────────────────────────────────────────
 
   @Test
@@ -199,15 +406,5 @@ class RowLevelSecurityIsolationTest {
       while (rs.next()) out.add(rs.getLong(1));
     }
     return out;
-  }
-
-  private static String resolveMigrations() {
-    List<Path> candidates = List.of(Path.of("src/main/resources/db/migration"));
-    return candidates.stream()
-        .map(Path::toAbsolutePath)
-        .filter(Files::isDirectory)
-        .findFirst()
-        .map(p -> "filesystem:" + p)
-        .orElseThrow(() -> new IllegalStateException("Cannot locate api migrations"));
   }
 }

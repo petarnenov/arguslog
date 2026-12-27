@@ -14,7 +14,7 @@ import { SDK_VERSION } from './version.generated.js';
  *
  * The function is intentionally allocator-only — no fetch, no DSN parsing. Callers wrap it
  * in the appropriate transport: the wizard uses {@code fetch} directly, the CLI uses Node's
- * undici, and the MCP server hits Railway's internal ingest URL.
+ * undici, and the MCP server posts to the ingest URL it is configured with.
  */
 export interface BuildSyntheticEventOptions {
   /** Free-form annotation surfaced as the event value + tag.source. */

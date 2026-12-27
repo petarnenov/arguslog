@@ -10,9 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase.InvalidDestinationConfigException;
 import org.arguslog.api.alerts.application.port.AlertDestinationRepository;
@@ -23,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @ExtendWith(MockitoExtension.class)
 class AlertDestinationServiceTest {
@@ -198,6 +199,39 @@ class AlertDestinationServiceTest {
     assertThatThrownBy(() -> service.create(1L, DestinationKind.GITHUB_ISSUE, "triage", config))
         .isInstanceOf(InvalidDestinationConfigException.class)
         .hasMessageContaining("labels");
+  }
+
+  @Test
+  void rejectsConfigFieldThatIsNotAString() {
+    ObjectNode config = mapper.createObjectNode().put("webhookUrl", 5);
+    assertThatThrownBy(() -> service.create(1L, DestinationKind.SLACK, "x", config))
+        .isInstanceOf(InvalidDestinationConfigException.class)
+        .hasMessageContaining("webhookUrl");
+  }
+
+  @Test
+  void rejectsGithubIssueWithBlankOrNonStringAssignee() {
+    ObjectNode blank = githubConfig().put("assignee", " ");
+    ObjectNode number = githubConfig().put("assignee", 5);
+    for (ObjectNode config : List.of(blank, number)) {
+      assertThatThrownBy(() -> service.create(1L, DestinationKind.GITHUB_ISSUE, "triage", config))
+          .isInstanceOf(InvalidDestinationConfigException.class)
+          .hasMessageContaining("assignee");
+    }
+  }
+
+  @Test
+  void updateTreatsJsonNullConfigAsKeepExisting() {
+    AlertDestination existing = sample(DestinationKind.SLACK, "old-name");
+    when(repository.find(1L, 7L)).thenReturn(Optional.of(existing));
+
+    service.update(1L, 7L, "new-name", mapper.nullNode());
+
+    verify(writes).update(1L, 7L, "new-name", existing.configJson());
+  }
+
+  private ObjectNode githubConfig() {
+    return mapper.createObjectNode().put("owner", "acme").put("repo", "web").put("token", "t");
   }
 
   @Test

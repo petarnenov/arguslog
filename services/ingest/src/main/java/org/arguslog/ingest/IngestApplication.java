@@ -1,12 +1,13 @@
 package org.arguslog.ingest;
 
-import org.springframework.boot.SpringApplication;
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import io.micronaut.runtime.Micronaut;
+import io.swagger.v3.oas.annotations.OpenAPIDefinition;
+import io.swagger.v3.oas.annotations.info.Info;
 
-@SpringBootApplication
+@OpenAPIDefinition(info = @Info(title = "OpenAPI definition", version = "v0"))
 public class IngestApplication {
 
   public static void main(String[] args) {
-    SpringApplication.run(IngestApplication.class, args);
+    Micronaut.run(IngestApplication.class, args);
   }
 }

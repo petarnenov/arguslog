@@ -1,124 +1,96 @@
 package org.arguslog.api.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Patch;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.UUID;
 import org.arguslog.api.adapter.in.web.dto.MemberInviteRequest;
 import org.arguslog.api.adapter.in.web.dto.MemberResponse;
 import org.arguslog.api.adapter.in.web.dto.MemberRoleUpdateRequest;
-import org.arguslog.api.application.MemberCapExceededException;
 import org.arguslog.api.application.MemberUseCase;
-import org.arguslog.api.application.MemberUseCase.DuplicateMemberException;
-import org.arguslog.api.application.MemberUseCase.InvalidMemberException;
-import org.arguslog.api.application.MemberUseCase.LastOwnerException;
-import org.arguslog.api.application.MemberUseCase.MemberAccessDeniedException;
-import org.arguslog.api.application.MemberUseCase.MemberNotFoundException;
 import org.arguslog.api.auth.PatScopeGuard;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.domain.Member;
-import org.arguslog.api.security.AuthActor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.application.port.CurrentActor;
+import org.arguslog.api.security.domain.PatScope;
 
-/**
- * Org-member management. {@link org.arguslog.api.security.OrgAccessGuard} already enforces that the
- * caller is at least a member of {@code orgId} for any URL under /api/v1/orgs/*∕** — owner-only
- * checks for write operations live in {@link MemberUseCase}.
- */
-@RestController
-@RequestMapping(value = "/api/v1/orgs/{orgId}/members", produces = MediaType.APPLICATION_JSON_VALUE)
-public class MemberController {
+@Controller("/api/v1/orgs/{orgId}/members")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "member-controller")
+class MemberController {
 
   private final MemberUseCase useCase;
+  private final PatScopeGuard scopeGuard;
+  private final CurrentActor actor;
 
-  public MemberController(MemberUseCase useCase) {
+  MemberController(MemberUseCase useCase, PatScopeGuard scopeGuard, CurrentActor actor) {
     this.useCase = useCase;
+    this.scopeGuard = scopeGuard;
+    this.actor = actor;
   }
 
-  @GetMapping
-  public List<MemberResponse> list(@PathVariable long orgId) {
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_5")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<MemberResponse> list(@PathVariable long orgId) {
     return useCase.list(orgId).stream().map(MemberResponse::from).toList();
   }
 
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<MemberResponse> invite(
-      @PathVariable long orgId, @RequestBody MemberInviteRequest body) {
-    PatScopeGuard.require(PatScope.ORGS_WRITE);
-    UUID actorId = AuthActor.currentUserId();
-    Member created = useCase.invite(actorId, orgId, body.email(), body.role());
-    return ResponseEntity.created(URI.create(created.userId().toString()))
+  // The answer is 201; the published document has always declared 200.
+  @Post
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "invite")
+  @ApiResponse(
+      responseCode = "200",
+      description = "OK",
+      content = @Content(schema = @Schema(implementation = MemberResponse.class)))
+  MutableHttpResponse<MemberResponse> invite(
+      @PathVariable long orgId, @Body MemberInviteRequest body) {
+    scopeGuard.require(PatScope.ORGS_WRITE);
+    Member created = useCase.invite(actor.userId(), orgId, body.email(), body.role());
+    return HttpResponse.<MemberResponse>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, created.userId().toString())
         .body(MemberResponse.from(created));
   }
 
-  @PatchMapping(value = "/{userId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public MemberResponse changeRole(
-      @PathVariable long orgId,
-      @PathVariable UUID userId,
-      @RequestBody MemberRoleUpdateRequest body) {
-    PatScopeGuard.require(PatScope.ORGS_WRITE);
-    UUID actorId = AuthActor.currentUserId();
-    return MemberResponse.from(useCase.changeRole(actorId, orgId, userId, body.role()));
+  @Patch("/{userId}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "changeRole")
+  @ApiResponse(responseCode = "200", description = "OK")
+  MemberResponse changeRole(
+      @PathVariable long orgId, @PathVariable UUID userId, @Body MemberRoleUpdateRequest body) {
+    scopeGuard.require(PatScope.ORGS_WRITE);
+    return MemberResponse.from(useCase.changeRole(actor.userId(), orgId, userId, body.role()));
   }
 
-  @DeleteMapping("/{userId}")
-  public ResponseEntity<Void> remove(@PathVariable long orgId, @PathVariable UUID userId) {
-    PatScopeGuard.require(PatScope.ORGS_WRITE);
-    UUID actorId = AuthActor.currentUserId();
-    useCase.remove(actorId, orgId, userId);
-    return ResponseEntity.noContent().build();
-  }
-
-  // ── exception → ProblemDetail mapping ────────────────────────────────────
-
-  @ExceptionHandler(InvalidMemberException.class)
-  ResponseEntity<ProblemDetail> handleInvalid(InvalidMemberException e) {
-    return problem(HttpStatus.BAD_REQUEST, "Invalid member", "invalid-member", e.getMessage());
-  }
-
-  @ExceptionHandler(DuplicateMemberException.class)
-  ResponseEntity<ProblemDetail> handleDuplicate(DuplicateMemberException e) {
-    return problem(HttpStatus.CONFLICT, "Already a member", "duplicate-member", e.getMessage());
-  }
-
-  @ExceptionHandler(LastOwnerException.class)
-  ResponseEntity<ProblemDetail> handleLastOwner(LastOwnerException e) {
-    return problem(HttpStatus.CONFLICT, "Last owner", "last-owner", e.getMessage());
-  }
-
-  @ExceptionHandler(MemberAccessDeniedException.class)
-  ResponseEntity<ProblemDetail> handleForbidden(MemberAccessDeniedException e) {
-    return problem(HttpStatus.FORBIDDEN, "Forbidden", "member-access-denied", e.getMessage());
-  }
-
-  @ExceptionHandler(MemberNotFoundException.class)
-  ResponseEntity<ProblemDetail> handleNotFound(MemberNotFoundException e) {
-    return problem(HttpStatus.NOT_FOUND, "Member not found", "member-not-found", e.getMessage());
-  }
-
-  @ExceptionHandler(MemberCapExceededException.class)
-  ResponseEntity<ProblemDetail> handleCapExceeded(MemberCapExceededException e) {
-    return problem(
-        HttpStatus.PAYMENT_REQUIRED, "Member cap exceeded", "member-cap-exceeded", e.getMessage());
-  }
-
-  // ── helpers ──────────────────────────────────────────────────────────────
-
-  private static ResponseEntity<ProblemDetail> problem(
-      HttpStatus status, String title, String typeSlug, String detail) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(status, detail);
-    body.setTitle(title);
-    body.setType(URI.create("https://arguslog.org/problems/" + typeSlug));
-    return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
+  @Delete("/{userId}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "remove")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> remove(@PathVariable long orgId, @PathVariable UUID userId) {
+    scopeGuard.require(PatScope.ORGS_WRITE);
+    useCase.remove(actor.userId(), orgId, userId);
+    return HttpResponse.noContent();
   }
 }

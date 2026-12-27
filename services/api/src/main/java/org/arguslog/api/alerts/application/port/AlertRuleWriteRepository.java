@@ -1,8 +1,8 @@
 package org.arguslog.api.alerts.application.port;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Optional;
 import org.arguslog.api.alerts.domain.AlertRule;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Write-side port for alert_rules. Kept separate from {@link AlertRuleRepository} so read-only call

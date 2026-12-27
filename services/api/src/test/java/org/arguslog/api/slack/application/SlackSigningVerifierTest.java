@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,7 @@ class SlackSigningVerifierTest {
     String body = "token=xyz&team_id=T123&command=%2Farguslog&text=issues";
     String sig = sign(ts, body);
 
-    assertThat(verifier.verify(String.valueOf(ts), body, sig)).isTrue();
+    assertThat(verifier.verify(String.valueOf(ts), bytes(body), sig)).isTrue();
   }
 
   @Test
@@ -38,7 +39,7 @@ class SlackSigningVerifierTest {
     String sig = sign(ts, body);
     // Attacker swaps `issues` → `resolve+999` keeping the original signature.
     String tampered = "token=xyz&team_id=T123&command=%2Farguslog&text=resolve+999";
-    assertThat(verifier.verify(String.valueOf(ts), tampered, sig)).isFalse();
+    assertThat(verifier.verify(String.valueOf(ts), bytes(tampered), sig)).isFalse();
   }
 
   @Test
@@ -50,7 +51,7 @@ class SlackSigningVerifierTest {
             + hexHmacSha256(
                 "different-secret".getBytes(StandardCharsets.UTF_8), "v0:" + ts + ":" + body);
 
-    assertThat(verifier.verify(String.valueOf(ts), body, sig)).isFalse();
+    assertThat(verifier.verify(String.valueOf(ts), bytes(body), sig)).isFalse();
   }
 
   @Test
@@ -59,7 +60,7 @@ class SlackSigningVerifierTest {
     String body = "token=xyz";
     String sig = sign(oldTs, body);
 
-    assertThat(verifier.verify(String.valueOf(oldTs), body, sig)).isFalse();
+    assertThat(verifier.verify(String.valueOf(oldTs), bytes(body), sig)).isFalse();
   }
 
   @Test
@@ -68,7 +69,7 @@ class SlackSigningVerifierTest {
     String body = "token=xyz";
     String sig = sign(ts, body);
 
-    assertThat(verifier.verify(String.valueOf(ts), body, sig)).isTrue();
+    assertThat(verifier.verify(String.valueOf(ts), bytes(body), sig)).isTrue();
   }
 
   @Test
@@ -77,14 +78,14 @@ class SlackSigningVerifierTest {
     String body = "token=xyz";
     String sig = sign(futureTs, body);
 
-    assertThat(verifier.verify(String.valueOf(futureTs), body, sig)).isFalse();
+    assertThat(verifier.verify(String.valueOf(futureTs), bytes(body), sig)).isFalse();
   }
 
   @Test
   void unsetSecretAlwaysFailsClosed() {
     SlackSigningVerifier unconfigured = new SlackSigningVerifier("", FROZEN);
     long ts = NOW.getEpochSecond();
-    assertThat(unconfigured.verify(String.valueOf(ts), "anything", "v0=" + "0".repeat(64)))
+    assertThat(unconfigured.verify(String.valueOf(ts), bytes("anything"), "v0=" + "0".repeat(64)))
         .isFalse();
   }
 
@@ -94,26 +95,45 @@ class SlackSigningVerifierTest {
     String body = "token=xyz";
     String sig = sign(ts, body);
     String withoutPrefix = sig.substring(3); // strip "v0="
-    assertThat(verifier.verify(String.valueOf(ts), body, withoutPrefix)).isFalse();
+    assertThat(verifier.verify(String.valueOf(ts), bytes(body), withoutPrefix)).isFalse();
   }
 
   @Test
   void nonNumericTimestampFails() {
     String body = "token=xyz";
     String sig = sign(NOW.getEpochSecond(), body);
-    assertThat(verifier.verify("not-a-number", body, sig)).isFalse();
+    assertThat(verifier.verify("not-a-number", bytes(body), sig)).isFalse();
   }
 
   @Test
   void nullInputsFailWithoutThrowing() {
     long ts = NOW.getEpochSecond();
     String sig = sign(ts, "body");
-    assertThat(verifier.verify(null, "body", sig)).isFalse();
+    assertThat(verifier.verify(null, bytes("body"), sig)).isFalse();
     assertThat(verifier.verify(String.valueOf(ts), null, sig)).isFalse();
-    assertThat(verifier.verify(String.valueOf(ts), "body", null)).isFalse();
+    assertThat(verifier.verify(String.valueOf(ts), bytes("body"), null)).isFalse();
+  }
+
+  @Test
+  void signatureCoversTheRawBytesNotTheirDecodedText() throws Exception {
+    long ts = NOW.getEpochSecond();
+    byte[] sent = {'t', '=', (byte) 0xC3, (byte) 0x28};
+    byte[] sameTextOtherBytes =
+        new String(sent, StandardCharsets.UTF_8).getBytes(StandardCharsets.UTF_8);
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+    mac.update(bytes("v0:" + ts + ":"));
+    String sig = "v0=" + HexFormat.of().formatHex(mac.doFinal(sent));
+
+    assertThat(verifier.verify(String.valueOf(ts), sent, sig)).isTrue();
+    assertThat(verifier.verify(String.valueOf(ts), sameTextOtherBytes, sig)).isFalse();
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────
+
+  private static byte[] bytes(String body) {
+    return body.getBytes(StandardCharsets.UTF_8);
+  }
 
   private static String sign(long timestamp, String body) {
     return "v0="

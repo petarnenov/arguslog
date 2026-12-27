@@ -15,11 +15,10 @@ interface ImportMeta {
 }
 
 /**
- * Runtime config injected by the container entrypoint via /runtime-config.js BEFORE the main
- * bundle parses. env.ts reads this first, then falls back to the build-time VITE_* values.
- * Every field is optional + may be the empty string when the corresponding ARGUSLOG_WEB_*
- * env var isn't set on the container — env.ts treats empty as "unset" so the dev defaults
- * still win.
+ * Runtime config served as /runtime-config.js and loaded BEFORE the main bundle parses (the
+ * Helm chart mounts it). env.ts reads this first, then falls back to the build-time VITE_*
+ * values. Every field is optional + may be the empty string — env.ts treats empty as "unset"
+ * so the dev defaults still win.
  */
 interface ArguslogRuntimeConfig {
   apiBaseUrl?: string;

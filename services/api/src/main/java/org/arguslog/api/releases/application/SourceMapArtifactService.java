@@ -1,5 +1,7 @@
 package org.arguslog.api.releases.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -15,16 +17,14 @@ import org.arguslog.api.releases.domain.Release;
 import org.arguslog.api.releases.domain.SourceMapArtifact;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class SourceMapArtifactService implements SourceMapArtifactUseCase {
 
   private static final Logger log = LoggerFactory.getLogger(SourceMapArtifactService.class);
 
   // 50 MB upper bound. Real-world sourcemaps for monolithic SPAs hover around 5–20 MB; 50 leaves
-  // headroom while still capping abuse (a malicious key could otherwise PUT GBs into R2).
+  // headroom while still capping abuse (a malicious key could otherwise PUT GBs into storage).
   static final long MAX_SIZE_BYTES = 50L * 1024 * 1024;
   static final int MAX_PATH_LENGTH = 512;
 
@@ -75,10 +75,10 @@ public class SourceMapArtifactService implements SourceMapArtifactUseCase {
             .orElseThrow(
                 () -> new ReleaseNotFoundException("project " + projectId + " no longer exists"));
 
-    String r2Key = buildR2Key(orgId, projectId, release.id(), path);
-    SourceMapArtifact stored = artifactWrites.upsert(release.id(), r2Key, path, hash, size);
+    String objectKey = buildObjectKey(orgId, projectId, release.id(), path);
+    SourceMapArtifact stored = artifactWrites.upsert(release.id(), objectKey, path, hash, size);
 
-    URI uploadUrl = storage.presignPut(r2Key, size, PRESIGN_TTL);
+    URI uploadUrl = storage.presignPut(objectKey, size, PRESIGN_TTL);
     Instant expiresAt = Instant.now(clock).plus(PRESIGN_TTL);
     return new CreatedUpload(stored, uploadUrl, expiresAt);
   }
@@ -96,7 +96,8 @@ public class SourceMapArtifactService implements SourceMapArtifactUseCase {
                     new ReleaseNotFoundException(
                         "release " + releaseId + " not found in project " + projectId));
 
-    // Pull the row before the DELETE so we have its r2_key for the blob removal. If the artifact
+    // Pull the row before the DELETE so we have its object key for the blob removal. If the
+    // artifact
     // is missing the controller will translate the false return into a 404.
     SourceMapArtifact existing = artifacts.findUnderRelease(release.id(), artifactId).orElse(null);
     if (existing == null) return false;
@@ -104,14 +105,14 @@ public class SourceMapArtifactService implements SourceMapArtifactUseCase {
     boolean removedRow = artifactWrites.delete(release.id(), artifactId);
     if (removedRow) {
       try {
-        storage.deleteObject(existing.r2Key());
+        storage.deleteObject(existing.objectKey());
       } catch (RuntimeException e) {
-        // Stranded blob is cheap; api row is the source of truth. The R2 lifecycle policy GCs
+        // Stranded blob is cheap; api row is the source of truth. The storage lifecycle policy GCs
         // un-referenced keys on its own schedule.
         log.warn(
-            "sourcemap row {} dropped but r2 delete failed for key {}: {}",
+            "sourcemap row {} dropped but object delete failed for key {}: {}",
             artifactId,
-            existing.r2Key(),
+            existing.objectKey(),
             e.getMessage());
       }
     }
@@ -132,7 +133,7 @@ public class SourceMapArtifactService implements SourceMapArtifactUseCase {
                     "release " + releaseId + " not found in project " + projectId));
   }
 
-  static String buildR2Key(long orgId, long projectId, long releaseId, String originalPath) {
+  static String buildObjectKey(long orgId, long projectId, long releaseId, String originalPath) {
     String trimmed = originalPath.startsWith("/") ? originalPath.substring(1) : originalPath;
     return orgId + "/" + projectId + "/" + releaseId + "/" + trimmed + ".map";
   }
@@ -146,7 +147,7 @@ public class SourceMapArtifactService implements SourceMapArtifactUseCase {
           "originalPath must be " + MAX_PATH_LENGTH + " characters or fewer");
     }
     if (trimmed.contains("..")) {
-      // r2 keys are flat strings, but the worker expects a deterministic mapping back to
+      // object keys are flat strings, but the worker expects a deterministic mapping back to
       // source paths — banning .. avoids ambiguous "../foo/bar" collisions.
       throw new InvalidSourceMapException("originalPath must not contain '..'");
     }

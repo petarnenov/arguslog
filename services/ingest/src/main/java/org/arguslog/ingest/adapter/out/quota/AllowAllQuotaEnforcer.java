@@ -1,8 +1,8 @@
 package org.arguslog.ingest.adapter.out.quota;
 
+import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Singleton;
 import org.arguslog.ingest.application.port.QuotaEnforcer;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * Bypass-all enforcer used in two situations:
@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Off by default — production uses {@link RealQuotaEnforcer}.
  */
-@Component
-@ConditionalOnProperty(name = "arguslog.ingest.quota.bypass", havingValue = "true")
+@Singleton
+@Requires(property = "arguslog.ingest.quota.bypass", value = "true")
 public class AllowAllQuotaEnforcer implements QuotaEnforcer {
 
   @Override

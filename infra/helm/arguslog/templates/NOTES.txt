@@ -1,0 +1,12 @@
+Arguslog {{ .Chart.AppVersion }} installed as release "{{ .Release.Name }}".
+
+Check the workloads:
+  kubectl get pods --namespace {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }}
+{{- if .Values.ingress.enabled }}
+
+Point the DNS records of the ingress.hosts entries at the ingress controller.
+{{- end }}
+{{- if .Values.bundled.secrets.create }}
+
+WARNING: development-only credentials were created. Do not expose this installation.
+{{- end }}

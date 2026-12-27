@@ -31,7 +31,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./apps/web
 COPY packages ./packages
 
-# Build-time public env — Railway injects these via VITE_* build args. The values are baked into
+# Build-time public env, passed as VITE_* build args. The values are baked into
 # the static bundle; rebuilds are required to change them.
 ARG VITE_API_BASE_URL
 ARG VITE_KEYCLOAK_URL
@@ -52,20 +52,17 @@ RUN pnpm --filter @arguslog/sdk-core build \
  && pnpm --filter @arguslog/web build
 
 # Runtime stage — Caddy serves the static bundle with SPA fallback so deep links like
-# /orgs/acme/issues don't 404 on hard refresh. The entrypoint regenerates
-# /srv/runtime-config.js from ARGUSLOG_WEB_* env vars at boot, so self-hosters can point
-# at their own api / Keycloak / ingest without rebuilding the image.
+# /orgs/acme/issues don't 404 on hard refresh. The Helm chart mounts /srv/runtime-config.js from a
+# ConfigMap, so one image serves any api / Keycloak / ingest address without a rebuild; without
+# the mount the empty file shipped with the bundle leaves the build-time values in effect.
 FROM caddy:2.8-alpine AS runtime
 COPY --from=builder /workspace/apps/web/dist /srv
 COPY apps/web/Caddyfile /etc/caddy/Caddyfile
-COPY apps/web/runtime-config.sh /usr/local/bin/arguslog-config.sh
-RUN chmod +x /usr/local/bin/arguslog-config.sh
+# The upstream binary carries a file capability, which makes exec fail when all capabilities are
+# dropped and privilege escalation is off. Caddy writes under /config and /data.
+RUN setcap -r /usr/bin/caddy && chown -R 10001:10001 /config /data
+USER 10001
 
-# Railway sets $PORT; the Caddyfile reads it via {$PORT:8080}.
+# The Caddyfile reads $PORT via {$PORT:8080}.
 ENV PORT=8080
 EXPOSE 8080
-
-# Wrap Caddy in the runtime-config entrypoint. CMD mirrors the upstream caddy:alpine
-# default so `docker run` still gets a working Caddy without overriding here.
-ENTRYPOINT ["/usr/local/bin/arguslog-config.sh"]
-CMD ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

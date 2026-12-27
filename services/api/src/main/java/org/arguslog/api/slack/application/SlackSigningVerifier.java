@@ -1,5 +1,8 @@
 package org.arguslog.api.slack.application;
 
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
@@ -7,9 +10,6 @@ import java.time.Duration;
 import java.time.Instant;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * Verifies Slack signed-request payloads. Slack signs every slash-command POST with {@code
@@ -18,15 +18,15 @@ import org.springframework.stereotype.Component;
  * https://docs.slack.dev/authentication/verifying-requests-from-slack.
  *
  * <p>This class is intentionally a pure function over (timestamp, body, signature) — the HTTP
- * filter that wires it (Phase 3) reads the headers + body buffer; we don't take a dependency on
- * servlets here so the verifier can be unit-tested without the controller stack.
+ * filter that wires it reads the headers and raw body; we don't take a dependency on the web
+ * framework here so the verifier can be unit-tested without the controller stack.
  *
  * <p>Replay protection: signatures older than {@link #REPLAY_WINDOW} are rejected even if the MAC
  * matches. Slack's own guidance is ±5 minutes; we pick exactly 5 minutes both directions to match.
  * A short tolerance for future-skew is included (≤30s) so a slightly fast Slack load-balancer clock
  * doesn't blacklist real traffic.
  */
-@Component
+@Singleton
 public class SlackSigningVerifier {
 
   static final Duration REPLAY_WINDOW = Duration.ofMinutes(5);
@@ -35,7 +35,7 @@ public class SlackSigningVerifier {
   private final byte[] signingSecret;
   private final Clock clock;
 
-  @Autowired
+  @Inject
   public SlackSigningVerifier(@Value("${SLACK_SIGNING_SECRET:}") String signingSecret) {
     this(signingSecret, Clock.systemUTC());
   }
@@ -61,7 +61,7 @@ public class SlackSigningVerifier {
    * Caller is expected to log {@code false} returns at info level — these are the only signal that
    * something is wrong on the boundary.
    */
-  public boolean verify(String timestampHeader, String body, String signatureHeader) {
+  public boolean verify(String timestampHeader, byte[] body, String signatureHeader) {
     if (signingSecret.length == 0) return false;
     if (timestampHeader == null || body == null || signatureHeader == null) return false;
     if (!signatureHeader.startsWith("v0=")) return false;
@@ -78,18 +78,19 @@ public class SlackSigningVerifier {
     if (signed.isBefore(now.minus(REPLAY_WINDOW))) return false;
     if (signed.isAfter(now.plus(FUTURE_SKEW))) return false;
 
-    String basestring = "v0:" + timestamp + ":" + body;
-    String expected = "v0=" + hexHmacSha256(signingSecret, basestring);
+    byte[] prefix = ("v0:" + timestamp + ":").getBytes(StandardCharsets.UTF_8);
+    String expected = "v0=" + hexHmacSha256(signingSecret, prefix, body);
     return constantTimeEquals(
         expected.getBytes(StandardCharsets.UTF_8),
         signatureHeader.getBytes(StandardCharsets.UTF_8));
   }
 
-  private static String hexHmacSha256(byte[] key, String message) {
+  private static String hexHmacSha256(byte[] key, byte[] prefix, byte[] body) {
     try {
       Mac mac = Mac.getInstance("HmacSHA256");
       mac.init(new SecretKeySpec(key, "HmacSHA256"));
-      byte[] sig = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+      mac.update(prefix);
+      byte[] sig = mac.doFinal(body);
       StringBuilder hex = new StringBuilder(sig.length * 2);
       for (byte b : sig) {
         hex.append(String.format("%02x", b));

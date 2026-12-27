@@ -1,12 +1,29 @@
 package org.arguslog.api.slack.adapter.in.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Patch;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -17,29 +34,21 @@ import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.domain.DestinationKind;
 import org.arguslog.api.application.port.ProjectRepository;
 import org.arguslog.api.security.AccessException;
-import org.arguslog.api.security.AuthActor;
+import org.arguslog.api.security.application.port.CurrentActor;
 import org.arguslog.api.slack.adapter.in.web.dto.SlackWorkspaceDto;
 import org.arguslog.api.slack.application.port.SlackWorkspaceRepository;
 import org.arguslog.api.slack.application.port.SlackWorkspaceWriteRepository;
 import org.arguslog.api.slack.domain.SlackWorkspace;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
-/**
+/*
  * Dashboard-facing CRUD for Slack workspace installs. Sits under {@code /api/v1/orgs/{orgId}/...}
- * so OrgAccessGuard pins OrgContext + verifies membership before any handler runs.
+ * so membership is verified and the organization set before any handler runs.
  *
  * <p>The {@link SlackWorkspaceDto} response intentionally <strong>excludes the install
  * token</strong>. Listing the bot token would be a leak — the token never leaves the server except
@@ -48,16 +57,16 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>DELETE / PATCH explicitly look the row up via {@link SlackWorkspaceRepository#listForOrg}
  * before mutating, so a caller in org A trying to act on org B's workspace id gets a 404 (not 403 —
  * never confirm a row's existence to a non-member). The downstream {@code deactivate}/{@code
- * setDefaultProject} also pin OrgContext for RLS — defence in depth.
+ * setDefaultProject} also set the organization for RLS — defence in depth.
  */
-@RestController
-@RequestMapping(
-    value = "/api/v1/orgs/{orgId}/integrations/slack/workspaces",
-    produces = MediaType.APPLICATION_JSON_VALUE)
-@ConditionalOnProperty(name = "arguslog.slack.enabled", havingValue = "true", matchIfMissing = true)
-public class IntegrationsSlackController {
+@Requires(property = "arguslog.slack.enabled", value = "true", defaultValue = "true")
+@Controller("/api/v1/orgs/{orgId}/integrations/slack/workspaces")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "integrations-slack-controller")
+class IntegrationsSlackController {
 
   private static final Duration TEST_TIMEOUT = Duration.ofSeconds(5);
+  private static final Logger log = LoggerFactory.getLogger(IntegrationsSlackController.class);
 
   private final SlackWorkspaceRepository reads;
   private final SlackWorkspaceWriteRepository writes;
@@ -65,27 +74,33 @@ public class IntegrationsSlackController {
   private final AlertDestinationUseCase alertDestinations;
   private final ObjectMapper mapper;
   private final HttpClient http;
+  private final CurrentActor actor;
 
-  public IntegrationsSlackController(
+  IntegrationsSlackController(
       SlackWorkspaceRepository reads,
       SlackWorkspaceWriteRepository writes,
       ProjectRepository projects,
       AlertDestinationUseCase alertDestinations,
-      ObjectMapper mapper) {
+      ObjectMapper mapper,
+      CurrentActor actor) {
     this.reads = reads;
     this.writes = writes;
     this.projects = projects;
     this.alertDestinations = alertDestinations;
     this.mapper = mapper;
+    this.actor = actor;
     this.http = HttpClient.newBuilder().connectTimeout(TEST_TIMEOUT).build();
   }
 
-  @GetMapping
-  public List<SlackWorkspaceDto> list(@PathVariable long orgId) {
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_7")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<SlackWorkspaceDto> list(long orgId) {
     return reads.listForOrg(orgId).stream().map(SlackWorkspaceDto::from).toList();
   }
 
-  /**
+  /*
    * Manual connect — used by self-hosters who don't want to run the OAuth roundtrip (no public
    * callback URL, no Slack app credentials configured, BYO bot token from an existing Slack app).
    * Caller pastes the bot token + team id + optional incoming-webhook URL; we encrypt the secrets
@@ -94,12 +109,12 @@ public class IntegrationsSlackController {
    * <p>Idempotent on {@code slackTeamId}: re-posting refreshes the token and clears any prior
    * {@code deactivatedAt}, so this is also the "rotate token" entry point.
    */
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<SlackWorkspaceDto> create(
-      @PathVariable long orgId, @RequestBody ManualConnectBody body) {
-    if (body == null) {
-      throw new InvalidConnectBodyException("request body is required");
-    }
+  @Post
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "create_7")
+  @ApiResponse(responseCode = "200", description = "OK")
+  MutableHttpResponse<SlackWorkspaceDto> create(long orgId, @Body ManualConnectBody body) {
     String teamId = trimOrNull(body.slackTeamId());
     String teamName = trimOrNull(body.slackTeamName());
     String botToken = trimOrNull(body.botToken());
@@ -126,7 +141,7 @@ public class IntegrationsSlackController {
             "project " + body.defaultProjectId() + " does not belong to this org");
       }
     }
-    UUID installedBy = AuthActor.currentUserId();
+    UUID installedBy = actor.userId();
     SlackWorkspace saved =
         writes.upsert(
             teamId,
@@ -137,7 +152,8 @@ public class IntegrationsSlackController {
             installedBy,
             webhookUrl,
             webhookChannel);
-    return ResponseEntity.created(URI.create(String.valueOf(saved.id())))
+    return HttpResponse.<SlackWorkspaceDto>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, String.valueOf(saved.id()))
         .body(SlackWorkspaceDto.from(saved));
   }
 
@@ -147,19 +163,25 @@ public class IntegrationsSlackController {
     return trimmed.isEmpty() ? null : trimmed;
   }
 
-  @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable long orgId, @PathVariable long id) {
+  @Delete("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "delete_5")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> delete(long orgId, long id) {
     SlackWorkspace workspace = findOwnedOrThrow(orgId, id);
     if (workspace.isActive()) {
       writes.deactivate(id);
     }
     // Idempotent — already-deactivated workspaces return 204 the same way.
-    return ResponseEntity.noContent().build();
+    return HttpResponse.noContent();
   }
 
-  @PatchMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public SlackWorkspaceDto patch(
-      @PathVariable long orgId, @PathVariable long id, @RequestBody PatchBody body) {
+  @Patch("/{id}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "patch")
+  @ApiResponse(responseCode = "200", description = "OK")
+  SlackWorkspaceDto patch(long orgId, long id, @Body PatchBody body) {
     findOwnedOrThrow(orgId, id);
     if (body.defaultProjectId() != null) {
       // Validate project belongs to the same org — the column has ON DELETE SET NULL but no
@@ -175,7 +197,7 @@ public class IntegrationsSlackController {
     return SlackWorkspaceDto.from(updated);
   }
 
-  /**
+  /*
    * Creates an Alert Destination of kind SLACK using the workspace's stored incoming-webhook URL.
    * One-click setup: user installs the Slack app → comes back to this page → clicks "Create alert
    * destination" → no copy-paste of the webhook URL required.
@@ -183,11 +205,13 @@ public class IntegrationsSlackController {
    * <p>Returns 422 if the workspace has no captured webhook (legacy row, or installer skipped the
    * channel selector during OAuth). Caller's expected to surface the right UI hint.
    */
-  @PostMapping(value = "/{id}/alert-destination", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<AlertDestinationDto> createAlertDestination(
-      @PathVariable long orgId,
-      @PathVariable long id,
-      @RequestBody(required = false) CreateDestinationBody body) {
+  @Post("/{id}/alert-destination")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "createAlertDestination")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<AlertDestinationDto> createAlertDestination(
+      long orgId, long id, @Body @Nullable CreateDestinationBody body) {
     SlackWorkspace workspace = findOwnedOrThrow(orgId, id);
     if (!workspace.hasWebhook()) {
       throw new MissingWebhookException(
@@ -206,14 +230,15 @@ public class IntegrationsSlackController {
     try {
       AlertDestination created =
           alertDestinations.create(orgId, DestinationKind.SLACK, name, config);
-      return ResponseEntity.status(HttpStatus.CREATED).body(AlertDestinationDto.from(created));
+      return HttpResponse.<AlertDestinationDto>status(HttpStatus.CREATED)
+          .body(AlertDestinationDto.from(created));
     } catch (DuplicateDestinationException e) {
       AlertDestination existing =
           alertDestinations.list(orgId).stream()
               .filter(d -> d.kind() == DestinationKind.SLACK && name.equals(d.name()))
               .findFirst()
               .orElseThrow(() -> e);
-      return ResponseEntity.ok(AlertDestinationDto.from(existing));
+      return HttpResponse.ok(AlertDestinationDto.from(existing));
     }
   }
 
@@ -223,27 +248,32 @@ public class IntegrationsSlackController {
     return "Slack: " + w.slackTeamName() + suffix;
   }
 
-  public record CreateDestinationBody(String name) {}
+  @Schema(name = "CreateDestinationBody")
+  record CreateDestinationBody(String name) {}
 
-  /** Response body for the create-alert-destination endpoint — config is stripped. */
-  public record AlertDestinationDto(long id, long orgId, String kind, String name) {
+  /* Response body for the create-alert-destination endpoint — config is stripped. */
+  @Schema(name = "AlertDestinationDto")
+  record AlertDestinationDto(long id, long orgId, String kind, String name) {
     static AlertDestinationDto from(AlertDestination d) {
       return new AlertDestinationDto(d.id(), d.orgId(), d.kind().dbValue(), d.name());
     }
   }
 
-  /**
+  /*
    * Sends a small test message to the workspace's incoming-webhook so the operator can verify
    * "alert lands in the right channel" without firing a real rule. Same wire shape as the worker
    * {@code SlackAlertDispatcher} uses, so a green response here means alert dispatch will work too.
    *
    * <p>Returns 422 when the workspace has no captured webhook URL (legacy install, or manual-
    * connect without a webhook), and 502 when Slack itself rejects the post (revoked webhook, Slack
-   * 5xx, network timeout). The 502 carries the Slack response body so the operator can tell
-   * "no_service" from "channel_not_found" from a TLS error.
+   * 5xx, network timeout). The 502 carries a fixed text with the HTTP status, never Slack's response
+   * body.
    */
-  @PostMapping("/{id}/test")
-  public TestResultDto sendTest(@PathVariable long orgId, @PathVariable long id) {
+  @Post("/{id}/test")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "sendTest")
+  @ApiResponse(responseCode = "200", description = "OK")
+  TestResultDto sendTest(long orgId, long id) {
     SlackWorkspace workspace = findOwnedOrThrow(orgId, id);
     if (!workspace.hasWebhook()) {
       throw new MissingWebhookException(
@@ -258,42 +288,41 @@ public class IntegrationsSlackController {
               + (workspace.webhookChannel() == null ? "this channel" : workspace.webhookChannel())
               + " is working.");
       payload = mapper.writeValueAsString(body);
-    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-      throw new SlackTestFailedException("could not encode test payload: " + e.getMessage());
+    } catch (JacksonException e) {
+      throw failed("could not encode test payload", e);
     }
-    HttpRequest req =
-        HttpRequest.newBuilder(URI.create(workspace.webhookUrl()))
+    java.net.http.HttpRequest req =
+        java.net.http.HttpRequest.newBuilder(URI.create(workspace.webhookUrl()))
             .timeout(TEST_TIMEOUT)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(payload))
+            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(payload))
             .build();
     try {
-      HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+      java.net.http.HttpResponse<String> resp =
+          http.send(req, java.net.http.HttpResponse.BodyHandlers.ofString());
       if (resp.statusCode() / 100 != 2) {
-        // Slack's webhook returns plaintext ("invalid_token", "no_service", "channel_is_archived").
-        // Pass the body straight back so the operator sees the actual Slack reason.
-        throw new SlackTestFailedException(
-            "Slack returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
+        // The response body never reaches the user or the log: it can echo the webhook URL.
+        log.warn("slack test message rejected: HTTP {}", resp.statusCode());
+        throw new SlackTestFailedException("Slack returned HTTP " + resp.statusCode());
       }
       return new TestResultDto(true, workspace.webhookChannel());
     } catch (IOException e) {
-      throw new SlackTestFailedException("network error talking to Slack: " + e.getMessage());
+      throw failed("network error talking to Slack", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new SlackTestFailedException("interrupted while waiting for Slack");
     }
   }
 
-  private static String truncate(String s) {
-    if (s == null) return "";
-    String trimmed = s.trim();
-    return trimmed.length() <= 200 ? trimmed : trimmed.substring(0, 200) + "…";
+  // The cause's message can carry the webhook URL, so only its class is logged.
+  private static SlackTestFailedException failed(String message, Exception cause) {
+    log.warn("slack test message failed: {} ({})", message, cause.getClass().getSimpleName());
+    return new SlackTestFailedException(message, cause);
   }
 
-  /** Response body for {@code POST /{id}/test}. */
-  public record TestResultDto(
-      @com.fasterxml.jackson.annotation.JsonProperty("ok") boolean ok,
-      @com.fasterxml.jackson.annotation.JsonProperty("channel") String channel) {}
+  /* Response body for {@code POST /{id}/test}. */
+  @Schema(name = "TestResultDto")
+  record TestResultDto(@JsonProperty("ok") boolean ok, @JsonProperty("channel") String channel) {}
 
   static class SlackTestFailedException extends RuntimeException {
     private static final long serialVersionUID = 1L;
@@ -301,15 +330,10 @@ public class IntegrationsSlackController {
     SlackTestFailedException(String message) {
       super(message);
     }
-  }
 
-  @ExceptionHandler(SlackTestFailedException.class)
-  ResponseEntity<ProblemDetail> handleTestFailed(SlackTestFailedException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
-    body.setTitle("Slack test message failed");
-    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
+    SlackTestFailedException(String message, Throwable cause) {
+      super(message, cause);
+    }
   }
 
   static class MissingWebhookException extends RuntimeException {
@@ -320,16 +344,6 @@ public class IntegrationsSlackController {
     }
   }
 
-  @ExceptionHandler(MissingWebhookException.class)
-  ResponseEntity<ProblemDetail> handleMissingWebhook(MissingWebhookException e) {
-    ProblemDetail body =
-        ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
-    body.setTitle("Slack workspace has no incoming webhook");
-    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
   private SlackWorkspace findOwnedOrThrow(long orgId, long workspaceId) {
     return reads.listForOrg(orgId).stream()
         .filter(w -> w.id() == workspaceId)
@@ -337,15 +351,17 @@ public class IntegrationsSlackController {
         .orElseThrow(() -> AccessException.notFound(workspaceId));
   }
 
-  /** PATCH body — {@code defaultProjectId: null} clears the default; missing field is a no-op. */
-  public record PatchBody(Long defaultProjectId) {}
+  /* PATCH body — {@code defaultProjectId: null} clears the default; missing field is a no-op. */
+  @Schema(name = "PatchBody")
+  record PatchBody(Long defaultProjectId) {}
 
-  /**
+  /*
    * Body for the manual-connect POST. {@code webhookUrl}/{@code webhookChannel} optional — without
    * them the workspace row exists but the one-click "Create alert destination" button stays hidden
    * until the user creates a Slack destination by hand.
    */
-  public record ManualConnectBody(
+  @Schema(name = "ManualConnectBody")
+  record ManualConnectBody(
       String slackTeamId,
       String slackTeamName,
       String botToken,
@@ -361,29 +377,11 @@ public class IntegrationsSlackController {
     }
   }
 
-  @ExceptionHandler(InvalidConnectBodyException.class)
-  ResponseEntity<ProblemDetail> handleInvalidConnect(InvalidConnectBodyException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid Slack workspace connect request");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
   static class InvalidProjectException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     InvalidProjectException(String message) {
       super(message);
     }
-  }
-
-  @ExceptionHandler(InvalidProjectException.class)
-  ResponseEntity<ProblemDetail> handleInvalidProject(InvalidProjectException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid project for workspace");
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
   }
 }

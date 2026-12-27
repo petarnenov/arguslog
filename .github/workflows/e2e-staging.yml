@@ -1,24 +1,24 @@
 name: E2E (staging)
 
-# Runs the Playwright happy-path suite against the live staging environment after
-# every successful deploy, plus a nightly cron to catch drift (config rot, expired
-# tokens, Cloudflare config issues, …) and a manual dispatch for ad-hoc runs.
+# Runs the Playwright happy-path suite against the live staging environment on a
+# nightly cron to catch drift (config rot, expired tokens, Cloudflare config issues, …)
+# and on manual dispatch for ad-hoc runs.
+#
+# Required repository variables (Settings → Actions → Variables): E2E_BASE_URL, E2E_API_URL,
+# E2E_INGEST_URL, E2E_KEYCLOAK_URL. The job is skipped until all four are set.
 #
 # Required secret (configure once in repo settings → Actions → Secrets):
 #   E2E_RUNNER_PAT — long-lived PAT minted on staging for the test user with full CRUD
 #                    scopes. The auth fixture seeds it into the page's localStorage as
 #                    the OIDC user blob's `access_token`; the dashboard treats the
 #                    user as signed in (no Keycloak round-trip), and every API call
-#                    ships the PAT as Bearer — accepted by SecurityConfig's PAT bearer
+#                    ships the PAT as Bearer — accepted by the api's PAT bearer
 #                    resolver.
 #
 # That's the entire prereq. No Keycloak seed client, no separate test-user password,
 # no OIDC password grant. See e2e/README.md.
 
 on:
-  workflow_run:
-    workflows: ['Deploy to staging']
-    types: [completed]
   workflow_dispatch:
     inputs:
       grep:
@@ -38,20 +38,17 @@ jobs:
     name: Playwright happy-path
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # workflow_run fires for any conclusion — only run when staging actually shipped.
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ vars.E2E_BASE_URL != '' && vars.E2E_API_URL != '' && vars.E2E_INGEST_URL != '' && vars.E2E_KEYCLOAK_URL != '' }}
     permissions:
       contents: read
     env:
-      # Real staging URLs (per `railway variables --service arguslog-web --environment staging`).
-      # `app.arguslog.org` and `arguslog.org` are PROD — never point E2E at them.
-      # Note: deploy-staging.yml only deploys api/ingest/worker/web. Landing is prod-only,
-      # so landing specs default to the prod URL (read-only, no mutations).
-      ARGUSLOG_E2E_BASE_URL: https://arguslog-web-staging.up.railway.app
+      # `app.arguslog.org` is PROD — never point the variables at it. Landing has no staging
+      # deployment, so landing specs use the prod URL (read-only, no mutations).
+      ARGUSLOG_E2E_BASE_URL: ${{ vars.E2E_BASE_URL }}
       ARGUSLOG_E2E_LANDING_URL: https://arguslog.org
-      ARGUSLOG_E2E_API_URL: https://arguslog-api-staging.up.railway.app
-      ARGUSLOG_E2E_INGEST_URL: https://arguslog-ingest-staging.up.railway.app
-      ARGUSLOG_E2E_KEYCLOAK_URL: https://arguslog-keycloak-staging.up.railway.app
+      ARGUSLOG_E2E_API_URL: ${{ vars.E2E_API_URL }}
+      ARGUSLOG_E2E_INGEST_URL: ${{ vars.E2E_INGEST_URL }}
+      ARGUSLOG_E2E_KEYCLOAK_URL: ${{ vars.E2E_KEYCLOAK_URL }}
       ARGUSLOG_E2E_KEYCLOAK_REALM: arguslog
       ARGUSLOG_E2E_DASHBOARD_CLIENT_ID: arguslog-web
       ARGUSLOG_E2E_RUNNER_PAT: ${{ secrets.E2E_RUNNER_PAT }}

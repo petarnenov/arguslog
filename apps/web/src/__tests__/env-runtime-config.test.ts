@@ -82,7 +82,7 @@ describe('env runtime-config resolution', () => {
       window.__ARGUSLOG_CONFIG__ = {};
       // The error fires inside zod's .default() when it evaluates the missing field.
       // Importing env.ts is what triggers the parse — wrap in a rejecting expect.
-      await expect(import('../env')).rejects.toThrow(/ARGUSLOG_WEB_API_BASE_URL is required/);
+      await expect(import('../env')).rejects.toThrow(/^apiBaseUrl is required.*VITE_API_BASE_URL/);
     });
 
     it('does not throw when the runtime config supplies all required URLs on a public host', async () => {

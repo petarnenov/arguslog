@@ -1,15 +1,20 @@
 package org.arguslog.api.email;
 
+import io.micronaut.context.annotation.ConfigurationProperties;
 import java.time.Duration;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Resend HTTP API config for invitation emails. {@code apiKey} blank → invite emails log-and-drop
  * at runtime; the membership row is still inserted so the invitee can log in and see the org.
  */
-@ConfigurationProperties(prefix = "arguslog.invites.email")
+@ConfigurationProperties("arguslog.invites.email")
 public record InviteEmailProperties(
-    String apiBaseUrl, String apiKey, String from, String dashboardBaseUrl, Duration timeout) {
+    @Nullable String apiBaseUrl,
+    @Nullable String apiKey,
+    @Nullable String from,
+    @Nullable String dashboardBaseUrl,
+    @Nullable Duration timeout) {
 
   public InviteEmailProperties {
     if (apiBaseUrl == null || apiBaseUrl.isBlank()) apiBaseUrl = "https://api.resend.com";

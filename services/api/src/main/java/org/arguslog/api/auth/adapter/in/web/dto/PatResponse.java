@@ -4,10 +4,11 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
+import org.arguslog.api.security.domain.PatScope;
+import org.jspecify.annotations.Nullable;
 
-/**
+/*
  * Read-side projection. {@code token} is populated only on the create response — list / get
  * responses omit it because the server cannot recover the plaintext from the argon2 hash.
  *
@@ -18,13 +19,13 @@ import org.arguslog.api.auth.domain.PersonalAccessToken;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PatResponse(
     long id,
-    String name,
-    String prefix,
-    String token,
-    @JsonProperty("expiresAt") Instant expiresAt,
-    @JsonProperty("lastUsedAt") Instant lastUsedAt,
-    @JsonProperty("createdAt") Instant createdAt,
-    @JsonProperty("scopes") List<String> scopes) {
+    @Nullable String name,
+    @Nullable String prefix,
+    @Nullable String token,
+    @JsonProperty("expiresAt") @Nullable Instant expiresAt,
+    @JsonProperty("lastUsedAt") @Nullable Instant lastUsedAt,
+    @JsonProperty("createdAt") @Nullable Instant createdAt,
+    @JsonProperty("scopes") @Nullable List<String> scopes) {
 
   public static PatResponse from(PersonalAccessToken t) {
     return new PatResponse(
@@ -50,7 +51,7 @@ public record PatResponse(
         scopesWire(t));
   }
 
-  private static List<String> scopesWire(PersonalAccessToken t) {
+  private static @Nullable List<String> scopesWire(PersonalAccessToken t) {
     return t.scopes() == null ? null : t.scopes().stream().map(PatScope::wire).sorted().toList();
   }
 }

@@ -1,38 +1,51 @@
-spring:
+micronaut:
   application:
     name: arguslog-worker
-  threads:
-    virtual:
+    default-charset: UTF-8
+  server:
+    port: ${PORT:8082}
+  codec:
+    json:
+      additional-types:
+        - application/vnd.spring-boot.actuator.v3+json
+  lifecycle:
+    graceful-shutdown:
       enabled: true
-  datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/arguslog}
+
+datasources:
+  default:
+    url: ${DATABASE_URL:`jdbc:postgresql://localhost:5432/arguslog`}
     username: ${DATABASE_USER:arguslog}
     password: ${DATABASE_PASSWORD:arguslog}
-  data:
-    redis:
-      url: ${REDIS_URL:redis://localhost:6379}
-  flyway:
-    enabled: false # api owns migrations
-  jackson:
-    default-property-inclusion: non_null
+    dialect: POSTGRES
+    pool-name: arguslog-worker-pool
+    # The service starts while the database is unreachable and reports it through health.
+    initialization-fail-timeout: -1
 
-server:
-  port: ${PORT:8082}
-  shutdown: graceful
+redis:
+  uri: ${REDIS_URL:`redis://localhost:6379`}
 
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,prometheus
-  endpoint:
-    health:
-      probes:
-        enabled: true
+jackson:
+  serialization-inclusion: NON_NULL
+
+endpoints:
+  all:
+    path: /actuator
+    enabled: false
+  health:
+    enabled: true
+    sensitive: false
+    details-visible: NEVER
+  info:
+    enabled: true
+    sensitive: false
+  metrics:
+    enabled: true
+    sensitive: false
 
 arguslog:
   # Dogfood — see services/api/src/main/resources/application.yml for rationale.
-  dsn: ${ARGUSLOG_DSN:}
+  # arguslog.dsn has no default: ARGUSLOG_DSN binds to it directly, and unset means off.
   environment: ${ARGUSLOG_ENVIRONMENT:dev}
   release: ${ARGUSLOG_RELEASE:0.0.1-SNAPSHOT}
   worker:
@@ -40,19 +53,20 @@ arguslog:
     consumer-group: worker
     consumer-name: ${HOSTNAME:worker-1}
     batch-size: 50
-    poll-timeout-ms: 1000
+    alerts:
+      consumer-name: ${HOSTNAME:worker-alerts-1}
   retention:
     # Safety default — first deploy logs scope without mutating data. Flip to false after one
     # cycle confirms the count is sane.
     dry-run: ${RETENTION_DRY_RUN:true}
     batch-size: ${RETENTION_BATCH_SIZE:10000}
-    cron: ${RETENTION_CRON:0 0 3 * * *}
+    cron: ${RETENTION_CRON:`0 0 3 * * *`}
   billing:
     # 04:00 UTC sits an hour after the retention job — keeps the two daily passes from
-    # competing for connection-pool slots on a small Railway box.
-    downgrade-cron: ${BILLING_DOWNGRADE_CRON:0 0 4 * * *}
+    # competing for connection-pool slots on a small database.
+    downgrade-cron: ${BILLING_DOWNGRADE_CRON:`0 0 4 * * *`}
   r2:
-    endpoint: ${R2_ENDPOINT:http://localhost:9000}
+    endpoint: ${R2_ENDPOINT:`http://localhost:9000`}
     bucket: ${R2_BUCKET:arguslog-sourcemaps}
     access-key: ${R2_ACCESS_KEY:minioadmin}
     secret-key: ${R2_SECRET_KEY:minioadmin}
@@ -62,14 +76,14 @@ arguslog:
     # dispatcher used to own its own copy of this value but only the email path was actually
     # bound here, so prod kept emitting localhost URLs in Slack/Telegram/Webhook payloads even
     # though ALERTS_DASHBOARD_BASE_URL was set. See AlertsProperties.
-    dashboard-base-url: ${ALERTS_DASHBOARD_BASE_URL:http://localhost:5173}
+    dashboard-base-url: ${ALERTS_DASHBOARD_BASE_URL:`http://localhost:5173`}
     telegram:
       bot-token: ${TELEGRAM_BOT_TOKEN:}
     email:
       api-key: ${RESEND_API_KEY:}
       from: ${RESEND_FROM:alerts@arguslog.org}
 
-logging:
-  level:
+logger:
+  levels:
     root: INFO
     org.arguslog: INFO

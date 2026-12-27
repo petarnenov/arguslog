@@ -8,13 +8,11 @@
 -- that's already been migrated is a no-op (zero rows match).
 --
 -- DSN public keys (project_keys.dsn_public) are intentionally NOT touched — they
--- are opaque random IDs and the Railway env vars (ARGUSLOG_DSN) still point at
+-- are opaque random IDs and the services' ARGUSLOG_DSN values still point at
 -- the original `01HXYZARGUS*` strings. seed.sql was reverted to match.
 --
--- Apply via:
---   railway ssh --service timescaledb --environment <staging|production> \
---     -- 'psql -U arguslog -d arguslog -c "<each statement>"'
--- (One statement per invocation; ssh quoting layer doesn't survive heredocs.)
+-- Apply as the schema owner:
+--   psql -h <database-host> -U arguslog -d arguslog -f infra/dogfood/migrate-argus-to-arguslog-slugs.sql
 
 UPDATE projects SET slug = 'arguslog-api',    name = 'Arguslog API'    WHERE org_id = 2 AND slug = 'argus-api';
 UPDATE projects SET slug = 'arguslog-ingest', name = 'Arguslog Ingest' WHERE org_id = 2 AND slug = 'argus-ingest';

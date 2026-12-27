@@ -9,11 +9,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.function.Supplier;
 import org.arguslog.api.application.GetIssueUseCase;
 import org.arguslog.api.application.IssueTriageUseCase;
-import org.arguslog.api.application.IssuesByReleaseUseCase;
 import org.arguslog.api.application.ListIssuesUseCase;
 import org.arguslog.api.application.ListIssuesUseCase.Page;
 import org.arguslog.api.application.port.OrgWriteRepository;
@@ -21,10 +23,10 @@ import org.arguslog.api.application.port.ProjectWriteRepository;
 import org.arguslog.api.domain.Issue;
 import org.arguslog.api.domain.Org;
 import org.arguslog.api.domain.Project;
+import org.arguslog.api.releases.application.IssuesByReleaseUseCase;
 import org.arguslog.api.releases.application.port.ReleaseRepository;
 import org.arguslog.api.releases.domain.Release;
-import org.arguslog.api.slack.adapter.in.web.dto.SlackCommandPayload;
-import org.arguslog.api.slack.adapter.in.web.dto.SlackCommandResponse;
+import org.arguslog.api.security.application.port.CurrentOrganization;
 import org.arguslog.api.slack.application.port.SlackWorkspaceRepository;
 import org.arguslog.api.slack.application.port.SlackWorkspaceWriteRepository;
 import org.arguslog.api.slack.domain.SlackWorkspace;
@@ -51,6 +53,8 @@ class SlackCommandDispatcherTest {
   @Mock IssueTriageUseCase triage;
   @Mock ReleaseRepository releases;
   @Mock IssuesByReleaseUseCase issuesByRelease;
+
+  private final ScopeRecorder organization = new ScopeRecorder();
 
   SlackCommandDispatcher dispatcher;
 
@@ -83,22 +87,23 @@ class SlackCommandDispatcherTest {
             triage,
             releases,
             issuesByRelease,
-            "https://app.arguslog.org");
+            "https://app.arguslog.org",
+            organization);
   }
 
   @Test
   void unknownTeamSurfacesInstallPrompt() {
     when(workspaces.findActiveByTeamId("T999")).thenReturn(Optional.empty());
-    SlackCommandResponse r = dispatcher.dispatch(payload("T999", "help"));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T999", "help"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.text()).contains("isn't connected");
   }
 
   @Test
   void helpReturnsBlockKit() {
     primeWorkspace();
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "help"));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T123", "help"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.blocks()).isNotEmpty();
     verify(listIssues, never()).list(any());
   }
@@ -106,8 +111,8 @@ class SlackCommandDispatcherTest {
   @Test
   void emptyTextDefaultsToHelp() {
     primeWorkspace();
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", ""));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T123", ""));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.blocks()).isNotEmpty();
   }
 
@@ -129,8 +134,8 @@ class SlackCommandDispatcherTest {
             null);
     when(listIssues.list(any())).thenReturn(new Page(List.of(sample), Optional.<String>empty()));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "issues"));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T123", "issues"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.blocks()).isNotEmpty();
     verify(listIssues)
         .list(
@@ -159,8 +164,8 @@ class SlackCommandDispatcherTest {
             null);
     when(getIssue.get(101L, 42L)).thenReturn(Optional.of(sample));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "issue 42"));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T123", "issue 42"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.blocks()).isNotEmpty();
     verify(getIssue).get(101L, 42L);
   }
@@ -169,7 +174,7 @@ class SlackCommandDispatcherTest {
   void issueDetailMissingReturnsFriendlyError() {
     primeWorkspace();
     when(getIssue.get(101L, 9999L)).thenReturn(Optional.empty());
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "issue 9999"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "issue 9999"));
     assertThat(r.text()).contains("not found");
   }
 
@@ -192,8 +197,8 @@ class SlackCommandDispatcherTest {
     when(triage.updateStatus(1L, 101L, 42L, Issue.Status.RESOLVED))
         .thenReturn(Optional.of(resolved));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "resolve 42"));
-    assertThat(r.response_type()).isEqualTo("in_channel"); // Mutations broadcast.
+    SlackReply r = dispatcher.dispatch(payload("T123", "resolve 42"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.IN_CHANNEL); // Mutations broadcast.
     verify(triage).updateStatus(1L, 101L, 42L, Issue.Status.RESOLVED);
   }
 
@@ -215,8 +220,8 @@ class SlackCommandDispatcherTest {
             null);
     when(triage.updateStatus(1L, 101L, 42L, Issue.Status.IGNORED)).thenReturn(Optional.of(ignored));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "ignore 42"));
-    assertThat(r.response_type()).isEqualTo("in_channel");
+    SlackReply r = dispatcher.dispatch(payload("T123", "ignore 42"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.IN_CHANNEL);
     verify(triage).updateStatus(1L, 101L, 42L, Issue.Status.IGNORED);
   }
 
@@ -239,8 +244,8 @@ class SlackCommandDispatcherTest {
     when(triage.updateStatus(1L, 101L, 42L, Issue.Status.UNRESOLVED))
         .thenReturn(Optional.of(reopened));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "reopen 42"));
-    assertThat(r.response_type()).isEqualTo("in_channel");
+    SlackReply r = dispatcher.dispatch(payload("T123", "reopen 42"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.IN_CHANNEL);
     verify(triage).updateStatus(1L, 101L, 42L, Issue.Status.UNRESOLVED);
   }
 
@@ -251,8 +256,8 @@ class SlackCommandDispatcherTest {
     when(releases.findByVersion(101L, "v1.2.3")).thenReturn(Optional.of(release));
     when(issuesByRelease.list(101L, 9L)).thenReturn(List.of());
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "release v1.2.3"));
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    SlackReply r = dispatcher.dispatch(payload("T123", "release v1.2.3"));
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.blocks()).isNotEmpty();
     verify(issuesByRelease).list(101L, 9L);
   }
@@ -261,7 +266,7 @@ class SlackCommandDispatcherTest {
   void releaseUnknownVersionReturnsFriendlyError() {
     primeWorkspace();
     when(releases.findByVersion(eq(101L), any())).thenReturn(Optional.empty());
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "release nope"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "release nope"));
     assertThat(r.text()).contains("not found");
     verify(issuesByRelease, never()).list(any(Long.class), any(Long.class));
   }
@@ -272,10 +277,10 @@ class SlackCommandDispatcherTest {
     Project apiProject = new Project(202L, 1L, "api", "Api", "java", Instant.now(), null, null);
     when(projects.listForOrg(1L)).thenReturn(List.of(apiProject));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "set-project api"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "set-project api"));
 
     // Mutations broadcast to the channel — same posture as resolve.
-    assertThat(r.response_type()).isEqualTo("in_channel");
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.IN_CHANNEL);
     verify(workspaceWrites).setDefaultProject(7L, 202L);
   }
 
@@ -284,9 +289,9 @@ class SlackCommandDispatcherTest {
     primeWorkspace();
     when(projects.listForOrg(1L)).thenReturn(List.of());
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "set-project nope"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "set-project nope"));
 
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.text()).contains("not found");
     verify(workspaceWrites, never()).setDefaultProject(anyLong(), any());
   }
@@ -295,9 +300,9 @@ class SlackCommandDispatcherTest {
   void setProjectWithMissingSlugShowsUsage() {
     primeWorkspace();
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "set-project"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "set-project"));
 
-    assertThat(r.response_type()).isEqualTo("ephemeral");
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
     assertThat(r.text()).contains("Usage:");
     verify(projects, never()).listForOrg(anyLong());
   }
@@ -305,7 +310,7 @@ class SlackCommandDispatcherTest {
   @Test
   void unknownSubcommandSurfacesHelpHint() {
     primeWorkspace();
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "frobnicate 7"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "frobnicate 7"));
     assertThat(r.text()).contains("Unknown subcommand");
   }
 
@@ -318,9 +323,58 @@ class SlackCommandDispatcherTest {
                     7L, "T123", "Acme", "xoxb", 1L, null, null, Instant.now(), null, null, null)));
     when(orgs.findById(1L)).thenReturn(Optional.of(ORG));
 
-    SlackCommandResponse r = dispatcher.dispatch(payload("T123", "issues"));
+    SlackReply r = dispatcher.dispatch(payload("T123", "issues"));
     assertThat(r.text()).contains("No default project");
     verify(listIssues, never()).list(any());
+  }
+
+  @Test
+  void everySubcommandRunsInsideTheOrganizationOfTheWorkspace() {
+    primeWorkspace();
+    List<OptionalLong> scopes = new ArrayList<>();
+    when(getIssue.get(101L, 42L))
+        .thenAnswer(
+            call -> {
+              scopes.add(organization.id());
+              return Optional.empty();
+            });
+    when(triage.updateStatus(1L, 101L, 42L, Issue.Status.RESOLVED))
+        .thenAnswer(
+            call -> {
+              scopes.add(organization.id());
+              return Optional.empty();
+            });
+
+    dispatcher.dispatch(payload("T123", "issue 42"));
+    dispatcher.dispatch(payload("T123", "resolve 42"));
+
+    assertThat(scopes).containsExactly(OptionalLong.of(1), OptionalLong.of(1));
+    assertThat(organization.id()).isEmpty();
+  }
+
+  @Test
+  void unknownWorkspaceNeverEntersAnOrganization() {
+    when(workspaces.findActiveByTeamId("T999")).thenReturn(Optional.empty());
+
+    dispatcher.dispatch(payload("T999", "issues"));
+
+    assertThat(organization.entered).isEmpty();
+  }
+
+  @Test
+  void failingCommandAnswersWithAFixedText() {
+    primeWorkspace();
+    when(getIssue.get(101L, 42L))
+        .thenThrow(
+            new IllegalStateException(
+                "connection to db-primary.corp.internal:5432 refused for role arguslog"));
+
+    SlackReply r = dispatcher.dispatch(payload("T123", "issue 42"));
+
+    assertThat(r.visibility()).isEqualTo(SlackReply.Visibility.EPHEMERAL);
+    assertThat(r.text()).isEqualTo("⚠️ Internal error — check the api logs.");
+    assertThat(r.blocks()).isNullOrEmpty();
+    assertThat(organization.id()).isEmpty();
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────
@@ -330,7 +384,30 @@ class SlackCommandDispatcherTest {
     when(orgs.findById(1L)).thenReturn(Optional.of(ORG));
   }
 
-  private static SlackCommandPayload payload(String teamId, String text) {
-    return new SlackCommandPayload(teamId, "acme", "C9", "U42", "/arguslog", text, "");
+  private static SlackCommand payload(String teamId, String text) {
+    return new SlackCommand(teamId, "acme", "C9", "U42", "/arguslog", text, "");
+  }
+
+  private static final class ScopeRecorder implements CurrentOrganization {
+
+    private final List<Long> entered = new ArrayList<>();
+    private OptionalLong current = OptionalLong.empty();
+
+    @Override
+    public OptionalLong id() {
+      return current;
+    }
+
+    @Override
+    public <T> T runAs(long orgId, Supplier<T> work) {
+      OptionalLong previous = current;
+      current = OptionalLong.of(orgId);
+      entered.add(orgId);
+      try {
+        return work.get();
+      } finally {
+        current = previous;
+      }
+    }
   }
 }

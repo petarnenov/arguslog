@@ -2,8 +2,6 @@ package org.arguslog.api.alerts.application;
 
 import java.util.List;
 import java.util.Optional;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleActions;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleConditions;
 import org.arguslog.api.alerts.domain.AlertRule;
 
 public interface AlertRuleUseCase {
@@ -11,8 +9,8 @@ public interface AlertRuleUseCase {
   AlertRule create(
       long projectId,
       String name,
-      AlertRuleConditions conditions,
-      AlertRuleActions actions,
+      RuleConditions conditions,
+      RuleActions actions,
       int throttleSeconds,
       boolean enabled);
 
@@ -24,8 +22,8 @@ public interface AlertRuleUseCase {
       long projectId,
       long id,
       String name,
-      AlertRuleConditions conditions,
-      AlertRuleActions actions,
+      RuleConditions conditions,
+      RuleActions actions,
       int throttleSeconds,
       boolean enabled);
 

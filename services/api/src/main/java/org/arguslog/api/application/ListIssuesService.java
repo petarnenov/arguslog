@@ -1,14 +1,14 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import org.arguslog.api.application.CursorCodec.LongCursor;
 import org.arguslog.api.application.port.IssueRepository;
 import org.arguslog.api.domain.Issue;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class ListIssuesService implements ListIssuesUseCase {
 
   private final IssueRepository repository;
@@ -17,7 +17,7 @@ public class ListIssuesService implements ListIssuesUseCase {
     this.repository = repository;
   }
 
-  // Read-only TX so the SET LOCAL inside JdbcIssueRepository.pinOrgContextForRls scopes to this
+  // Read-only TX so the set_config inside the repository scopes to this
   // request, and PG can route to a hot-standby when we add one in P5.
   @Override
   @Transactional(readOnly = true)

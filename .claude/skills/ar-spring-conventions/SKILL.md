@@ -1,11 +1,11 @@
 ---
 name: ar-spring-conventions
-description: 'Production rules for arguslog: Java 21 Spring Boot services in a ports-and-adapters layout, tenancy and credential handling, Flyway migrations, generated contracts (OpenAPI, MCP catalog, Pact), and the React/TypeScript apps, SDKs, CLI and Python SDK. Preloaded into the writer and reviewer.'
+description: 'Production rules for arguslog: Java 25 Micronaut services in a ports-and-adapters layout, tenancy and credential handling, Flyway migrations, generated contracts (OpenAPI, MCP catalog, Pact), and the React/TypeScript apps, SDKs, CLI and Python SDK. Preloaded into the writer and reviewer.'
 user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ar-spring@2026-12-26.1
+RULEBOOK: ar-spring@2026-12-27.2
 
 # Production rules
 
@@ -17,24 +17,24 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 ## §K1. Ports-and-adapters architecture
 
 - **§K1.1 (P1)** Place every service type in its layer under `org.arguslog.<service>`: `domain` (core types), `application` (use cases and ports; an `application.port` subpackage where the service has one), `adapter.in.*` (`web` controllers, `redis` consumers) and `adapter.out.*` (`postgres`, `email`, `auth` and other infrastructure). In `services/api` a type of an existing feature slice (`admin`, `alerts`, `auth`, `releases`, `slack`, `tier`) stays in that slice.
-- **§K1.2 (P1)** `domain` and port interfaces use no Spring Web, JDBC, Redis, HTTP-client or vendor types. Keep new `application` code free of infrastructure types; Spring stereotypes and `@Transactional` are allowed there.
+- **§K1.2 (P1)** `domain` and port interfaces use no web-framework (Micronaut HTTP, Spring Web), JDBC, Redis, HTTP-client or vendor types. Keep new `application` code free of infrastructure types; dependency-injection annotations (`@Singleton`) and Micronaut `@Transactional` are allowed there.
 - **§K1.3 (P1)** Controllers and consumers call use cases, never an `adapter.out` class directly. An outbound adapter implements a port that `application` owns (pattern: `services/ingest/src/main/java/org/arguslog/ingest/adapter/out/auth/PostgresProjectAuthenticator.java`).
 - **§K1.4 (P1)** Add a provider (alert destination, storage, mail, Git host) as a new outbound adapter behind the existing port; do not branch on the provider inside the use case.
 - **§K1.5 (P1)** No dependency cycles between top-level packages of a service.
 - **§K1.6 (P2)** No automated architecture test enforces these rules, so the reviewer checks the imports of every added or moved type.
-- **§K1.7 (P2)** Wiring lives in `config` packages and adapters. Settings are `@ConfigurationProperties` records (pattern: `services/worker/src/main/java/org/arguslog/worker/adapter/out/email/EmailProperties.java`).
+- **§K1.7 (P2)** Wiring lives in `config` packages and adapters. Settings are `@ConfigurationProperties` records (pattern: `services/worker/src/main/java/org/arguslog/worker/alert/adapter/out/email/EmailProperties.java`).
 
 ## §K2. Contracts and project boundaries
 
 - **§K2.1 (P1)** A change to the REST surface regenerates and commits `services/api/openapi.json` and then `packages/mcp-server/src/generated/*` in the same change (commands in stack.md).
-- **§K2.2 (P1)** Never edit a generated file by hand: `services/api/openapi.json`, `packages/mcp-server/src/generated/*`, `pacts/*` or `services/keycloak/realm/arguslog-realm.json`.
+- **§K2.2 (P1)** Never edit a generated file by hand: `services/api/openapi.json`, `packages/mcp-server/src/generated/*`, or `pacts/*`.
 - **§K2.3 (P1)** Removing or renaming a public REST field, SDK export, CLI flag, MCP tool or ingest wire field is a breaking change: stop for a user decision. Published SDKs in the field keep sending the old wire format.
 - **§K2.4 (P1)** A change to event ingestion or an SDK payload checks every SDK (`packages/sdk-*`, `java-sdk`, `python-sdk`), the CLI upload flow and the Pact files in `pacts/`.
 - **§K2.5 (P1)** A service never imports another service's code. Shared Java code goes to `lib/*`, shared TypeScript code to `packages/*`; a library holds no service policy.
 
 ## §K3. Data and persistence
 
-- **§K3.1 (P1)** Persistence lives only in `adapter.out` behind a port. Follow the existing `JdbcTemplate` with SQL text blocks; do not introduce JPA entities or jOOQ for one change.
+- **§K3.1 (P1)** Persistence lives only in `adapter.out` behind a port. Follow the existing Micronaut Data `JdbcOperations` with SQL text blocks; do not introduce JPA entities or jOOQ for one change.
 - **§K3.2 (P1)** Bind every data value as a query parameter; take sort columns and identifiers from an allowlist, never from the caller.
 - **§K3.3 (P1)** Only `services/api` owns the schema: forward-only `services/api/src/main/resources/db/migration/V<N>__<description>.sql` with the next free number. Never edit an applied migration. Expand first (additive, nullable or defaulted) and contract in a later release, because ingest and worker deploy separately.
 - **§K3.4 (P1)** A new tenant table gets a row-level security policy, and every tenant query in `services/api` runs in a transaction that pins `arguslog.org_id` (pattern: `JdbcIssueRepository`).
@@ -45,36 +45,37 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 - **§K4.1 (P1)** No secrets, tokens, PATs, DSN secrets, customer event data or internal URLs in code, tests, fixtures, configuration defaults or logs.
 - **§K4.2 (P1)** Never log tokens, credentials, authorization headers, raw event payloads or unredacted exception text of a client.
 - **§K4.3 (P1)** Organization and project access is decided by the server-side guards, never by a caller-supplied id alone. Non-members receive 404, not 403 (pattern: `OrgAccessGuard`), and `OrgContext` is always cleared.
-- **§K4.4 (P1)** A new write endpoint requires a PAT scope through `PatScopeGuard`; platform-admin endpoints never accept a PAT. An endpoint opened in `SecurityConfig` verifies its own signature or credential.
+- **§K4.4 (P1)** A new write endpoint requires a PAT scope through `PatScopeGuard`; platform-admin endpoints never accept a PAT. An endpoint opened in `micronaut.security.intercept-url-map` (`services/api/src/main/resources/application.yml`) verifies its own signature or credential.
 - **§K4.5 (P1)** Event data is scrubbed in the worker before it is persisted or sent to an alert destination; a new field or destination does not bypass the scrubber.
 - **§K4.6 (P1)** Stored third-party credentials are encrypted through `lib/crypto-aes-gcm`. A change to the byte layout is a data migration that api and worker must both read.
 - **§K4.7 (P2)** Requests to user-supplied URLs (webhooks, Git hosts) validate scheme and target and use timeouts.
 
 ## §K5. HTTP and messaging behavior
 
-- **§K5.1 (P1)** Handle invalid, unauthenticated, forbidden, not found, rate-limited and unavailable states distinctly. Api errors are RFC 7807 `ProblemDetail`; ingest errors are `{"error":"<code>"}`. Never convert a failure into an empty success or expose raw exception text.
-- **§K5.2 (P2)** Validate size, format and range of every external value at the inbound adapter. Bean Validation is not wired in `services/api` today, so an annotation alone is not validation.
+- **§K5.1 (P1)** Handle invalid, unauthenticated, forbidden, not found, rate-limited and unavailable states distinctly. Api errors are RFC 7807 problem documents (`ProblemResponses` in `org.arguslog.api.problem`); ingest errors are `{"error":"<code>"}`. Never convert a failure into an empty success or expose raw exception text.
+- **§K5.2 (P2)** Validate size, format and range of every external value at the inbound adapter. No inbound type in `services/api` uses Bean Validation today, so do not assume an annotation alone is validation.
 - **§K5.3 (P1)** Redis Streams delivery is at-least-once: processing is idempotent and a message is acknowledged only after its effects are durable.
 - **§K5.4 (P2)** Pollers and consumers survive a transient connection drop and stop cleanly on shutdown.
 - **§K5.5 (P2)** Request and response bodies are records named `*Request` and `*Response` under `adapter.in.web.dto`; never return a domain type or a database row.
 
 ## §K6. Runtime and deployment
 
-- **§K6.1 (P1)** A change that alters a service's runtime (port, file, native dependency, build input) updates its `Dockerfile` and `railway.toml` in the same change.
-- **§K6.2 (P1)** A new environment variable has a safe default and an entry in `SELF_HOSTING.md`; the compose files in `infra/docker/` pass it on when self-hosting needs it.
+- **§K6.1 (P1)** A change that alters a service's runtime (port, file, native dependency, build input) updates its `Dockerfile` and the Helm chart (`infra/helm/arguslog`) in the same change.
+- **§K6.2 (P1)** A new environment variable has a safe default and an entry in `SELF_HOSTING.md`; the Helm chart (`infra/helm/arguslog`) passes it on when self-hosting needs it.
 - **§K6.3 (P1)** Services stay stateless and expose readiness on `/actuator/health/readiness`; readiness and liveness claim only what they check.
 - **§K6.4 (P1)** Ingest, api and worker deploy independently: a change across them works in any deployment order.
-- **§K6.5 (P2)** When adding a listening port, check the compose files, `mprocs.yaml` and `Makefile` for conflicts.
+- **§K6.5 (P2)** When adding a listening port, check the Helm chart, the kind scripts in `infra/kind/`, `mprocs.yaml` and `Makefile` for conflicts.
 
-## §K7. Java and Spring implementation
+## §K7. Java and Micronaut implementation
 
-- **§K7.1 (P1)** Use Java 21 and the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
-- **§K7.2 (P1)** Services compile without warnings (`-Xlint:all -Werror`). Never relax the flag or suppress a warning globally.
+- **§K7.1 (P1)** Use Java 25 (Amazon Corretto; the published `java-sdk` keeps Java 21 bytecode and its Spring Boot integration) and the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
+- **§K7.2 (P1)** Services compile without warnings (`-Xlint:all,-processing -Werror`). Never relax the flag or suppress a warning globally.
 - **§K7.3 (P1)** Java and Kotlin build files pass `./gradlew spotlessCheck`; fix with `spotlessApply`, not by hand.
 - **§K7.4 (P1)** Never change a published version (SDK, CLI, MCP server) or create a release tag unless the task is that release. A `java-sdk` version bump also updates `R__platforms_catalog.sql`.
-- **§K7.5 (P2)** Use constructor injection; `@Autowired` only to pick one of several constructors. No Lombok, no static mutable state.
+- **§K7.5 (P2)** Use constructor injection; `@Inject` (`@Autowired` in the `java-sdk` Spring integration) only to pick one of several constructors. No Lombok, no static mutable state.
 - **§K7.6 (P2)** Keep `@Transactional` on the use case that owns the unit of work, not around remote calls.
 - **§K7.7 (P1)** Tier limits are methods on `org.arguslog.billing.PlanTier` read through `TierLookupRepository`; never compare tier names in business logic. There is no checkout flow to extend.
+- **§K7.8** (P1) Register a body writer for every returned media type that Micronaut cannot already encode; list vendor JSON types under `micronaut.codec.json.additional-types` in the `application.yml` of each service that returns them (K01).
 
 ## §K8. Secrets and repository hygiene
 
@@ -110,7 +111,7 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 
 Applies to every Java type a change adds or edits, production and test code alike. Placing and shaping new code to satisfy these rules is part of every task's scope; it is never an "opportunistic refactor" under §K11.1.
 
-- **§K13.1 (P1)** The base package of a service holds only its Spring Boot application class. Inside each layer (§K1.1), group types by the feature or capability they serve (e.g. `adapter.out.slack` in the worker) together with that feature's configuration, exceptions and value types. No dumping-ground packages (`util`, `common`, `helper`, `exception`, `model`, `impl`).
+- **§K13.1 (P1)** The base package of a service holds only its application class (`ApiApplication`, `IngestApplication`, `WorkerApplication`). Inside each layer (§K1.1), group types by the feature or capability they serve (e.g. `adapter.out.slack` in the worker) together with that feature's configuration, exceptions and value types. No dumping-ground packages (`util`, `common`, `helper`, `exception`, `model`, `impl`).
 - **§K13.2 (P1)** Keep packages small, cohesive and acyclic. Never add a type to a package that already holds more than 15 top-level types or mixes unrelated features. Types are package-private by default; only a feature's API is `public`.
 - **§K13.3 (P1)** Single Responsibility: one reason to change per class. Split a class that combines input parsing/validation, policy and I/O. Warning signs: `And`/`Manager`/`Helper`/`Util` in the name, more than about 200 lines, more than about 7 collaborators, methods that use disjoint sets of fields.
 - **§K13.4 (P1)** Open/Closed: add a provider, use case or policy by adding a type that implements an existing port and registering it through configuration (§K1.4), not by extending a `switch`/`if-else` chain or copying a sibling class. When a third near-identical class would appear, extract the shared abstraction in the same change.
@@ -138,7 +139,7 @@ _External rules, not weighted by reviews of this project. Sources: Google Java S
 
 ## §K15. Concurrency
 
-Applies to executors and threads the code creates itself; Spring, Lettuce and client libraries keep managing their own pools.
+Applies to executors and threads the code creates itself; Micronaut, Lettuce and client libraries keep managing their own pools.
 
 - **§K15.1 (P2)** Create a platform-thread pool with `ThreadPoolExecutor` or `ScheduledThreadPoolExecutor` and an explicit thread count (plus a bounded queue for `ThreadPoolExecutor`), not `Executors.newFixedThreadPool`/`newCachedThreadPool`/`newSingleThreadExecutor`, whose unbounded queues or thread counts can exhaust memory; `Executors.newVirtualThreadPerTaskExecutor()` is allowed (Alibaba Concurrency 4).
 - **§K15.2 (P2)** Name every platform thread and pool the code creates, for example `Thread.ofPlatform().name("symbolicate-", 0).factory()`; unnamed threads make thread dumps unreadable (Alibaba Concurrency 2).

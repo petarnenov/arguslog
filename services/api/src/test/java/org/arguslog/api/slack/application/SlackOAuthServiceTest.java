@@ -6,15 +6,24 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import java.io.IOException;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * WireMock-backed exchange test for {@code oauth.v2.access}. Slack's "ok:false" responses come back
@@ -25,7 +34,8 @@ class SlackOAuthServiceTest {
 
   private WireMockServer wm;
   private SlackOAuthService service;
-  private final ObjectMapper mapper = new ObjectMapper();
+  private final ObjectMapper mapper = new JsonMapper();
+  private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
 
   @BeforeEach
   void start() {
@@ -45,8 +55,15 @@ class SlackOAuthServiceTest {
     service = new SlackOAuthService(props, mapper, HttpClient.newHttpClient());
   }
 
+  @BeforeEach
+  void captureLogs() {
+    logs.start();
+    serviceLogger().addAppender(logs);
+  }
+
   @AfterEach
   void stop() {
+    serviceLogger().detachAppender(logs);
     wm.stop();
   }
 
@@ -153,5 +170,115 @@ class SlackOAuthServiceTest {
             .willReturn(aResponse().withStatus(200).withBody("{\"ok\":false,\"error\":\"x\"}")));
     service.exchangeCode("c", "cb");
     wm.verify(1, postRequestedFor(urlPathEqualTo("/oauth.v2.access")));
+  }
+
+  @Test
+  void rejectedExchangeLogsOnlyTheStatusAndTheErrorCode() {
+    answer(400, "{\"error\":\"invalid_auth\",\"access_token\":\"xoxb-leaked-token\"}");
+
+    service.exchangeCode("code", "http://localhost:8081/cb");
+
+    assertThat(loggedText())
+        .contains("HTTP 400 error=invalid_auth")
+        .doesNotContain("xoxb-", "access_token");
+  }
+
+  @Test
+  void errorValueThatIsNotACodeIsNotLogged() {
+    for (String body :
+        new String[] {
+          "{\"error\":\"token xoxb-leaked-token rejected\"}",
+          "<html>gateway xoxb-leaked-token</html>",
+          "{\"detail\":\"xoxb-leaked-token\"}",
+          ""
+        }) {
+      logs.list.clear();
+      answer(502, body);
+
+      service.exchangeCode("code", "http://localhost:8081/cb");
+
+      assertThat(loggedText())
+          .as(body)
+          .contains("HTTP 502 error=unknown")
+          .doesNotContain("xoxb-", "gateway");
+    }
+  }
+
+  @Test
+  void unparseableBodyIsAFailureThatIsNotQuoted() {
+    answer(200, "{\"access_token\":xoxb-leaked-token");
+
+    SlackOAuthService.Result r = service.exchangeCode("code", "http://localhost:8081/cb");
+
+    assertThat(((SlackOAuthService.Result.Failure) r).error()).isEqualTo("bad_json");
+    assertThat(loggedText()).contains("HTTP 200").doesNotContain("xoxb-", "access_token");
+    assertThat(logs.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+  }
+
+  @Test
+  void incompleteResponseIsLoggedWithoutTheToken() {
+    answer(200, "{\"ok\":true,\"access_token\":\"xoxb-leaked-token\"}");
+
+    service.exchangeCode("code", "http://localhost:8081/cb");
+
+    assertThat(loggedText()).contains("HTTP 200").doesNotContain("xoxb-");
+  }
+
+  @Test
+  void successfulExchangeKeepsTheIncomingWebhookAndLogsNoToken() {
+    answer(
+        200,
+        """
+        {"ok":true,"access_token":"xoxb-test-token","team":{"id":"T1","name":"Acme"},
+         "incoming_webhook":{"url":"https://hooks.slack.com/services/T/B/X","channel":"#alerts"}}
+        """);
+
+    var r = (SlackOAuthService.Result.Success) service.exchangeCode("code", "cb");
+
+    assertThat(r.incomingWebhookUrl()).isEqualTo("https://hooks.slack.com/services/T/B/X");
+    assertThat(r.incomingWebhookChannel()).isEqualTo("#alerts");
+    assertThat(loggedText()).doesNotContain("xoxb-");
+  }
+
+  @Test
+  void transportFailureAndInterruptionAreTransportErrors() throws Exception {
+    for (Exception failure :
+        new Exception[] {new IOException("reset"), new InterruptedException()}) {
+      HttpClient broken = mock(HttpClient.class);
+      when(broken.send(any(), any())).thenThrow(failure);
+
+      SlackOAuthService.Result r =
+          new SlackOAuthService(configured(), mapper, broken).exchangeCode("code", "cb");
+
+      assertThat(((SlackOAuthService.Result.Failure) r).error()).isEqualTo("transport_error");
+      assertThat(Thread.interrupted()).isEqualTo(failure instanceof InterruptedException);
+    }
+  }
+
+  private void answer(int status, String body) {
+    wm.stubFor(
+        post(urlPathEqualTo("/oauth.v2.access"))
+            .willReturn(aResponse().withStatus(status).withBody(body)));
+  }
+
+  private SlackOAuthProperties configured() {
+    return new SlackOAuthProperties(
+        "client-abc",
+        "secret-xyz",
+        "state-sec",
+        "https://slack.com/oauth/v2/authorize",
+        wm.baseUrl(),
+        "http://localhost:8081/api/v1/slack/oauth/callback",
+        "http://localhost:5173",
+        Duration.ofSeconds(2),
+        "commands,chat:write");
+  }
+
+  private String loggedText() {
+    return logs.list.stream().map(ILoggingEvent::getFormattedMessage).toList().toString();
+  }
+
+  private static Logger serviceLogger() {
+    return (Logger) LoggerFactory.getLogger(SlackOAuthService.class);
   }
 }

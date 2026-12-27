@@ -1,0 +1,45 @@
+{{- if .Values.bundled.redis.enabled }}
+{{- $component := dict "root" . "component" "redis" }}
+{{- $name := include "arguslog.componentName" $component }}
+{{ include "arguslog.volumeClaim" (dict "root" . "component" "redis" "storage" .Values.bundled.redis.storage) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "arguslog.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "arguslog.selectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "arguslog.labels" $component | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          args: [redis-server, --appendonly, "yes"]
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: [redis-cli, ping]
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+---
+{{ include "arguslog.service" (dict "root" . "component" "redis" "ports" (list (dict "name" "redis" "port" 6379 "nodePort" .Values.bundled.redis.nodePort))) }}
+{{- end }}
