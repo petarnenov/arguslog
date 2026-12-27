@@ -7,7 +7,10 @@ import io.micronaut.scheduling.annotation.Async;
 import io.micronaut.scheduling.annotation.Scheduled;
 import io.micronaut.websocket.annotation.OnMessage;
 import io.micronaut.websocket.annotation.ServerWebSocket;
+import io.micronaut.websocket.event.WebSocketSessionClosedEvent;
 import jakarta.inject.Singleton;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import reactor.core.publisher.Mono;
 
 /** Work outside a request that fails with nobody waiting for the result. */
@@ -23,6 +26,21 @@ final class BackgroundTestBeans {
     @OnMessage
     void onMessage(String message) {
       throw new TestFailure("websocket");
+    }
+  }
+
+  @Singleton
+  @Requires(property = "test.app", value = "background")
+  static class ClosedSocket {
+    private final CountDownLatch closed = new CountDownLatch(1);
+
+    @EventListener
+    void on(WebSocketSessionClosedEvent event) {
+      closed.countDown();
+    }
+
+    boolean await() throws InterruptedException {
+      return closed.await(20, TimeUnit.SECONDS);
     }
   }
 

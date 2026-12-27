@@ -88,6 +88,8 @@ class FrameworkErrorCaptureTest {
       socket.sendText("hello", true).get(20, TimeUnit.SECONDS);
       sink.awaitAny();
       socket.abort();
+      // Micronaut logs an error of its own when the context stops before the session has ended.
+      assertThat(app.bean(BackgroundTestBeans.ClosedSocket.class).await()).isTrue();
     }
 
     assertOneFrameworkEvent(
