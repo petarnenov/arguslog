@@ -179,16 +179,20 @@ install_excepthook(arguslog.get_client())
 
 app = Flask(__name__)
 
+
 @app.before_request
 def attach_user():
-    arguslog.add_breadcrumb({
-        "category": "http",
-        "message": f"{request.method} {request.path}",
-        "level": "info",
-        "data": {"method": request.method, "path": request.path},
-    })
+    arguslog.add_breadcrumb(
+        {
+            "category": "http",
+            "message": f"{request.method} {request.path}",
+            "level": "info",
+            "data": {"method": request.method, "path": request.path},
+        }
+    )
     if user := getattr(g, "user", None):
         arguslog.set_user({"id": str(user.id), "email": user.email})
+
 
 @app.errorhandler(Exception)
 def on_error(exc):
@@ -205,16 +209,19 @@ For better isolation, push these into per-request thread-locals using `flask.g` 
 # myproject/middleware.py
 import arguslog
 
+
 class ArguslogMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        arguslog.add_breadcrumb({
-            "category": "http",
-            "message": f"{request.method} {request.path}",
-            "level": "info",
-        })
+        arguslog.add_breadcrumb(
+            {
+                "category": "http",
+                "message": f"{request.method} {request.path}",
+                "level": "info",
+            }
+        )
         if request.user.is_authenticated:
             arguslog.set_user({"id": str(request.user.pk), "email": request.user.email})
         return self.get_response(request)
@@ -243,6 +250,7 @@ from fastapi import FastAPI, Request
 import arguslog
 from arguslog.integrations.excepthook import install_excepthook
 
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     arguslog.init(os.environ["ARGUSLOG_DSN"], release=os.environ.get("RELEASE"))
@@ -250,16 +258,21 @@ async def lifespan(_: FastAPI):
     yield
     arguslog.close()
 
+
 app = FastAPI(lifespan=lifespan)
+
 
 @app.middleware("http")
 async def arguslog_breadcrumb(request: Request, call_next):
-    arguslog.add_breadcrumb({
-        "category": "http",
-        "message": f"{request.method} {request.url.path}",
-        "level": "info",
-    })
+    arguslog.add_breadcrumb(
+        {
+            "category": "http",
+            "message": f"{request.method} {request.url.path}",
+            "level": "info",
+        }
+    )
     return await call_next(request)
+
 
 @app.exception_handler(Exception)
 async def capture(_: Request, exc: Exception):
@@ -293,6 +306,7 @@ Same pattern as CLIs — the runtime freezes the moment your handler returns:
 import arguslog
 
 arguslog.init(os.environ["ARGUSLOG_DSN"])
+
 
 def handler(event, context):
     try:
