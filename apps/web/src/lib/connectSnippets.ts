@@ -1601,6 +1601,19 @@ arguslog:
   environment: production
   release: \${GIT_SHA:dev}`,
     },
+    {
+      id: 'sdk-java-micronaut',
+      group: 'sdk',
+      client: 'Java / Micronaut',
+      language: 'java',
+      description:
+        'Maven coordinate: org.arguslog:java-sdk-micronaut. Configure in application.yml; unhandled exceptions are captured, no code needed.',
+      code: `# application.yml
+arguslog:
+  dsn: ${dsn}
+  environment: production
+  release: \${GIT_SHA:dev}`,
+    },
 
     // ─── MCP group ────────────────────────────────────────────────────────────
     {

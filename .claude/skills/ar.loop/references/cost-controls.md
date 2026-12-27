@@ -4,7 +4,7 @@ Read when planning delegations, selecting a model or recording usage. Keep these
 
 ## Model routing
 
-`ar-spring-writer` and `ar-spring-test-writer` default to the model declared in their canonical agent files for LOW/MEDIUM work; `ar-spring-reviewer` follows its declared reviewer model. Select a stronger supported model for HIGH-risk security, authorization, shared contract, schema, secret-handling or deployment work when the host permits it. After a substantive correctness failure, reuse the task and evidence with a stronger model; do not reset retries.
+`ar-micronaut-writer` and `ar-micronaut-test-writer` default to the model declared in their canonical agent files for LOW/MEDIUM work; `ar-micronaut-reviewer` follows its declared reviewer model. Select a stronger supported model for HIGH-risk security, authorization, shared contract, schema, secret-handling or deployment work when the host permits it. After a substantive correctness failure, reuse the task and evidence with a stronger model; do not reset retries.
 
 The agents are project-level (`.claude/agents/ar-*.md`), so model defaults in their frontmatter apply to everyone who clones the repo; override per delegation with the host's supported option rather than editing the shared file.
 

@@ -42,16 +42,16 @@ test('a checkout that names every hook is wired wherever the host has the gate a
 
 test('a file that lost its hook, or is missing, makes only that cell missing and names the file', (t) => {
     const root = wiredCheckout(t);
-    fs.writeFileSync(path.join(root, '.claude/agents/ar-spring-writer.md'), 'no guard\n');
+    fs.writeFileSync(path.join(root, '.claude/agents/ar-micronaut-writer.md'), 'no guard\n');
     fs.rmSync(path.join(root, '.codex/hooks.json'));
     const matrix = hookMatrix(root);
     const cells = Object.fromEntries(matrix.map(({ gate, cells: byHost }) => [gate, byHost]));
-    assert.deepEqual(cells['path-guard'].claude, { state: 'missing', missing: ['.claude/agents/ar-spring-writer.md'] });
+    assert.deepEqual(cells['path-guard'].claude, { state: 'missing', missing: ['.claude/agents/ar-micronaut-writer.md'] });
     assert.deepEqual(cells['g1-spec-review'].codex, { state: 'missing', missing: ['.codex/hooks.json'] });
     const { ok, lines } = formatHookMatrix(matrix);
     assert.equal(ok, false);
     assert.equal(lines[0], 'HOOKS=MISSING');
-    assert.ok(lines.includes('missing  path-guard on claude: .claude/agents/ar-spring-writer.md'));
+    assert.ok(lines.includes('missing  path-guard on claude: .claude/agents/ar-micronaut-writer.md'));
     assert.ok(lines.includes('missing  run-close on codex: .codex/hooks.json'));
 });
 

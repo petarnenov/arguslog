@@ -17,7 +17,7 @@ hooks:
           command: 'f="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel 2>/dev/null)/.claude/skills/ar.loop/scripts/run-close-hook.mjs"; [ -f "$f" ] || exit 0; command -v node >/dev/null || { echo "ar.loop hook not run: node is not on PATH" >&2; exit 1; }; exec node "$f"'
 ---
 
-LOOP: ar.loop@2026-12-27.1
+LOOP: ar.loop@2026-12-27.2
 
 # AR Loop — arguslog (multi-tenant error tracking platform)
 
@@ -30,7 +30,7 @@ what each host cannot enforce.
 
 Deliver the user's full goal through steps 1–9; step 10 applies what the run taught to the rulebooks. Mandatory task breakdown,
 acceptance criteria and evidence determine completion. Follow the user's standing authorization, the global
-rules and the project rulebooks `ar-spring-conventions` / `ar-spring-test-conventions`. Closing a run commits
+rules and the project rulebooks `ar-micronaut-conventions` / `ar-micronaut-test-conventions`. Closing a run commits
 everything the run changed (step 10.8); never push or write to Jira, Confluence or
 GitHub unless authorized. Bump `LOOP:` on edits. This skill has no automatic
 browser pass; browser work requested by the user belongs in the task checklist and uses the available browser
@@ -96,11 +96,22 @@ Before editing, capture UTC start, branch, `git status --porcelain=v1 -uall` and
 an initial diff/evidence snapshot when they overlap task files. Ask only when ownership cannot be resolved.
 Do not use a stash or checkout that could disturb the user's work or a running local stack; for red-at-base
 checks or a different reference branch use a detached `git worktree` in the scratchpad.
-Before creating a new task worktree from the integration branch, always pull it first: in that branch's
-owning checkout run `git fetch origin` and `git pull --ff-only origin <integration_branch>`, confirm the local
-tip contains the fetched origin tip, and create the worktree from that pulled tip. Record the before, fetched
-and after SHAs. If the pull fails (divergent history, conflicting or dirty overlapping edits), stop and report
-the blocker; never reset, stash, rebase or branch from a stale local tip to get past it.
+Every run that changes files works in its own task worktree and branch, whatever its size or tier (`AGENTS.md`,
+"Worktree"). Create it before the first edit, record `worktree: <absolute path>` in Decisions and quote that path in
+every brief. Never edit, switch branches or stash in the main checkout, because the user runs the local stack from it;
+only an explicit user request for that run allows an exception. A resumed run continues in its recorded worktree. The
+run logs are ignored by Git, so copy `.claude/goal-runs/` of the main checkout into the new worktree before pre-flight
+(the lesson check needs that history), and copy the finished run log back to the main checkout before removing the
+worktree.
+After a confirmed successful merge of the task branch, delete its worktree and branch as `AGENTS.md` describes, without
+force; a worktree whose branch is not merged stays.
+The G1 and run close hooks read run logs only from the session's project directory. Start or continue the session with
+the task worktree as its project directory. When that is not possible, the hooks do not see the run: check the G1 and
+closing contracts by hand and record both results in the run log.
+Before creating a new task worktree from the integration branch, always run `git fetch origin` first and create the
+worktree from `origin/<integration_branch>` with `--no-track`, so the branch of the main checkout does not matter.
+Record the fetched SHA. If the fetch fails, stop and report the blocker; never branch from a stale local tip to get
+past it.
 Confirm the intended base branch when the task or release target depends on one, and record it in Decisions.
 Never infer a base branch from a ticket key or branch name. Preserve the current checkout and its dirty work; ask only
 when the intended comparison/base changes implementation safety or acceptance criteria.
@@ -158,7 +169,7 @@ The user forbids proposing improvements to the tasks the loop receives. Follow t
 ## Standing rule: Clean Code, SOLID and OOP design
 
 Every run that writes or changes Java code delivers it to Clean Code, SOLID and OOP practice as written in
-`ar-spring-conventions` §K13. This is part of every task's scope, never an improvement proposal.
+`ar-micronaut-conventions` §K13. This is part of every task's scope, never an improvement proposal.
 
 - Step 3 plan contains a design map: for each new or changed type its package, its single responsibility, the
   abstraction it implements or depends on, and how a later sibling (adapter, provider, use case, policy) is added
@@ -260,7 +271,7 @@ A run is closed only when all of these hold:
 - for `done` with `tier: HIGH` and a header `loop:` of `ar.loop@2026-12-20.1` or later: a `G2: approved` or
   `G2: authorized` line under `## Gates` (the close hook checks that the line is present, not the decision itself);
 - when the repository tracks ADRs (a directory named `adr`; none exists today) and
-  `## Delegations` names `ar-spring-writer`: a last
+  `## Delegations` names `ar-micronaut-writer`: a last
   `ADR-review:` line that says `PASS` (step 7 review, ADR compliance);
 - a clean working tree: everything the run changed (its run log too, once run logs are tracked) is committed and
   `git status --porcelain=v1 -uall` prints nothing (step 10.8), whatever the final status.
@@ -379,7 +390,7 @@ Docs/config/analysis use suitable structural and semantic checks; do not manufac
 for prose or low-impact reversible changes. Record justified non-applicable checks. Present implementation and
 verification together for G1.
 
-G1 spec review — before asking for G1 approval, always: brief `ar-spring-reviewer` with `mode: spec` and
+G1 spec review — before asking for G1 approval, always: brief `ar-micronaut-reviewer` with `mode: spec` and
 the G1 package (frozen criteria, T1..Tn, plan, verification plan/AC matrix, tier, rule exceptions). Log
 `G1-spec-review: PASS|BLOCK <report path>` under `## Review`, fix the findings in the specs or list them as
 open questions, and include the verdict in the G1 package. Present G1 with the host's question tool (header `G1`; on Copilot, whose
@@ -416,7 +427,7 @@ Run each gate once per tree state; these runs are duplicates and are not repeate
 
 ### 5. Implement per task
 
-Use `ar-spring-writer` and `ar-spring-test-writer` for Java code in any project (Claude: Agent tool;
+Use `ar-micronaut-writer` and `ar-micronaut-test-writer` for Java code in any project (Claude: Agent tool;
 Codex/Copilot: project custom agent). TypeScript, Python, `infra/`, workflows, Gradle/pnpm
 configuration and docs stay inline unless delegation adds value (then assign a writer with an explicit file list);
 TypeScript and Python follow §K18 and the test rulebook.
@@ -452,7 +463,7 @@ follow-up fixes. Respect the routing in `references/cost-controls.md`.
 
 Briefs never dictate a verdict vocabulary; each agent uses its own `VERDICT=` values.
 Validate the agents' `VERDICT=` and `RULEBOOK=` headers against the current `RULEBOOK:` lines in
-`.claude/skills/ar-spring-conventions/SKILL.md` and `.claude/skills/ar-spring-test-conventions/SKILL.md`
+`.claude/skills/ar-micronaut-conventions/SKILL.md` and `.claude/skills/ar-micronaut-test-conventions/SKILL.md`
 (writer/reviewer: both; test-writer: tests). Missing/stale metadata: ask the same agent to correct or read the
 missing book once, without rerunning valid work; a second failure blocks acceptance. Route findings via
 `writer|test-writer`. Keep friction to at most three concrete bullets when present. Log report paths, not
@@ -493,12 +504,12 @@ the relevant final checks pass; do not mark a goal-wide criterion passed from a 
 
 ### 7. Review
 
-Use one `ar-spring-reviewer` review per settled coherent change by default, covering all its task ids,
+Use one `ar-micronaut-reviewer` review per settled coherent change by default, covering all its task ids,
 criteria, production and tests across modules. The main conversation saves `git diff <BASE_SHA> -- <allowed files>`
 (plus the initial dirty-tree snapshot where applicable) to a file in the scratchpad and passes that path; the
 reviewer's shell is limited to read-only git. LOW isolated changes can use the main conversation's diff check; rules
-requiring the reviewer (anything HIGH) still apply, and a run that delegated to `ar-spring-writer` in a repository that
-tracks ADRs always uses `ar-spring-reviewer`, whatever its tier, because only that review can record `ADR-review:`. Early task review is justified for risky decisions or to
+requiring the reviewer (anything HIGH) still apply, and a run that delegated to `ar-micronaut-writer` in a repository that
+tracks ADRs always uses `ar-micronaut-reviewer`, whatever its tier, because only that review can record `ADR-review:`. Early task review is justified for risky decisions or to
 unblock dependent work, not automatic. After early reviews, final review focuses on integration seams
 (SDK ↔ ingest ↔ worker, api ↔ dashboard, MCP and CLI, port ↔ adapter, guard ↔ row-level security) and later
 changes.
@@ -511,7 +522,7 @@ never posted externally automatically.
 ### 8. Fix and G2
 
 Reopen the owner of an in-scope finding. Blocking/should-fix issues require scoped verification and reviewer
-confirmation of the fix, which also re-checks ADR compliance of the changed code and records a new `ADR-review:` line; nits need affected gates, without a new full review. Any `ar-spring-writer` change made after the last `ADR-review:` line (a nit fix, an e2e or visual failure fix included) gets that reviewer fix confirmation before the run closes. Reuse the reviewer context when
+confirmation of the fix, which also re-checks ADR compliance of the changed code and records a new `ADR-review:` line; nits need affected gates, without a new full review. Any `ar-micronaut-writer` change made after the last `ADR-review:` line (a nit fix, an e2e or visual failure fix included) gets that reviewer fix confirmation before the run closes. Reuse the reviewer context when
 possible and send the changed diff plus finding ids. Out-of-scope/pre-existing issues are neither fixed nor
 proposed (standing rule on strict task scope); they stay untouched and unreported unless they block a criterion.
 Completion requires every in-scope AC passed and no unresolved blocking/should-fix finding; a reviewer

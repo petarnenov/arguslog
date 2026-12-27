@@ -11,15 +11,15 @@ import { lessonSections, mentionsLogName, visibleLines } from './run-close-hook.
 const LEDGER = '.claude/skills/ar.loop/lessons.md';
 const BOOKS = {
     conventions: {
-        file: '.claude/skills/ar-spring-conventions/SKILL.md',
+        file: '.claude/skills/ar-micronaut-conventions/SKILL.md',
         section: 'K',
-        name: 'ar-spring',
+        name: 'ar-micronaut',
         label: 'code book',
     },
     tests: {
-        file: '.claude/skills/ar-spring-test-conventions/SKILL.md',
+        file: '.claude/skills/ar-micronaut-test-conventions/SKILL.md',
         section: 'T',
-        name: 'ar-spring-tests',
+        name: 'ar-micronaut-tests',
         label: 'test book',
     },
 };
@@ -27,7 +27,7 @@ const RUN_DIRS = ['.claude/goal-runs', '.codex/goal-runs'];
 const CITATION_FILES = [
     '.claude/skills/ar.loop/SKILL.md',
     ...Object.values(BOOKS).map((book) => book.file),
-    ...['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer']
+    ...['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer']
         .map((agent) => `.claude/agents/${agent}.md`),
 ];
 const STATUSES = new Set(['seeded', 'proposed', 'applied', 'validated', 'reverted', 'rejected', 'stale', 'blocked']);

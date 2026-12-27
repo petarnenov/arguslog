@@ -16,7 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-class SecurityFilterChainIntegrationTest {
+class SecurityRulesIntegrationTest {
 
   private static final String DECODE_FAILURE =
       "Bearer error=\"invalid_token\", error_description=\"An error occurred while attempting to"

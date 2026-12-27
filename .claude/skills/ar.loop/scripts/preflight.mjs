@@ -8,8 +8,8 @@ import { parseArgs } from 'node:util';
 import { hookMatrix, formatHookMatrix } from './hook-matrix.mjs';
 import { closingGaps, requiresAdrReview } from './run-close-hook.mjs';
 
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
-const BOOKS = ['ar-spring-conventions', 'ar-spring-test-conventions'];
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
+const BOOKS = ['ar-micronaut-conventions', 'ar-micronaut-test-conventions'];
 const LOOP_FILES = ['ar.loop/SKILL.md', 'ar.loop/lessons.md', 'ar.loop/references/cost-controls.md',
     'ar.loop/references/stack.md', 'ar.merge/SKILL.md', 'ar.commit/SKILL.md',
     'ar.jira.comment/SKILL.md', 'ar.jira.retro/SKILL.md', 'ar.jira.estimate.hh/SKILL.md',

@@ -1,11 +1,11 @@
 ---
-name: ar-spring-conventions
+name: ar-micronaut-conventions
 description: 'Production rules for arguslog: Java 25 Micronaut services in a ports-and-adapters layout, tenancy and credential handling, Flyway migrations, generated contracts (OpenAPI, MCP catalog, Pact), and the React/TypeScript apps, SDKs, CLI and Python SDK. Preloaded into the writer and reviewer.'
 user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ar-spring@2026-12-27.2
+RULEBOOK: ar-micronaut@2026-12-27.2
 
 # Production rules
 

@@ -6,17 +6,17 @@ model_reasoning_effort = "low"
 default_subagent_model = "gpt-6-luna"
 default_subagent_reasoning_effort = "low"
 
-[agents.ar-spring-writer]
-description = "Writes production code for arguslog: Java 25 Micronaut services in the ports-and-adapters layout, Flyway migrations, the Java and Python SDKs, and the React/TypeScript apps, SDKs and CLI. Production code only; tests are handed to ar-spring-test-writer."
-config_file = "agents/ar-spring-writer.toml"
+[agents.ar-micronaut-writer]
+description = "Writes production code for arguslog: Java 25 Micronaut services in the ports-and-adapters layout, Flyway migrations, the Java and Python SDKs, and the React/TypeScript apps, SDKs and CLI. Production code only; tests are handed to ar-micronaut-test-writer."
+config_file = "agents/ar-micronaut-writer.toml"
 
-[agents.ar-spring-test-writer]
+[agents.ar-micronaut-test-writer]
 description = "Writes tests for arguslog: JUnit 5 with Mockito, Micronaut test contexts and Testcontainers, Vitest with Testing Library, pytest, Pact and Playwright. Meets the package coverage thresholds and maps changed Java branches to tests. Tests only; never edits production code."
-config_file = "agents/ar-spring-test-writer.toml"
+config_file = "agents/ar-micronaut-test-writer.toml"
 
-[agents.ar-spring-reviewer]
+[agents.ar-micronaut-reviewer]
 description = "Read-only review of arguslog changes: Java Micronaut services, Flyway migrations, generated contracts, React/TypeScript apps, SDKs, CLI, Python SDK and tests against accepted criteria and project rulebooks. Checks layer boundaries, tenancy and credential safety, and test evidence."
-config_file = "agents/ar-spring-reviewer.toml"
+config_file = "agents/ar-micronaut-reviewer.toml"
 
 [agents.ar-lesson-reviewer]
 description = "Reviews one proposed ar.loop lesson before write-back: checks that it is stack-level, supported by evidence, correctly targeted and consistent with existing rules. Read-only."

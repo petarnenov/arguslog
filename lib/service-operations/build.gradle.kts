@@ -3,7 +3,7 @@ plugins {
 }
 
 description =
-    "Operational beans every service runs: self-monitoring, readiness scope and the actuator response format."
+    "Operational beans every service runs: readiness scope and the actuator response format."
 
 java {
     toolchain {
@@ -29,13 +29,4 @@ dependencies {
     implementation(libs.micronaut.management)
     // The health result types of management carry Jackson annotations, which javac has to resolve.
     implementation(libs.micronaut.jackson.databind)
-    implementation(project(":java-sdk"))
-
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testImplementation(libs.assertj.core)
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
-
-tasks.test {
-    useJUnitPlatform()
 }

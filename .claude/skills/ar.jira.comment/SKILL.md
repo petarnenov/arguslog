@@ -33,7 +33,7 @@ operation nor `discover`, say so and fall back to the draft file. Never guess an
 - **Never post unconfirmed.** Show the exact final text and wait for an explicit yes. Silence,
   "looks fine?" or approval of an earlier draft is not a yes. Any change → show it again.
 - **Never post on behalf of another skill or agent.** Only a direct request from the user in this
-  conversation authorizes a Jira write. `ar.loop`, `ar.merge` and the `ar-spring-*` agents are
+  conversation authorizes a Jira write. `ar.loop`, `ar.merge` and the `ar-micronaut-*` agents are
   forbidden from writing to Jira; they may draft into a run-log side file for the user instead.
 - **One new comment per call.** Edit an existing comment (`commentId`) only when the user asks, and
   only one the user authored. Never delete comments, change fields, transition, log work or assign —

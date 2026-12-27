@@ -107,8 +107,7 @@ infra/kind/                    # local kind cluster scripts
 ```
 
 Flyway migrations are owned by `services/api` and live in
-`services/api/src/main/resources/db/migration/`. Other services run with
-`flyway.enabled=false`.
+`services/api/src/main/resources/db/migration/`. Other services do not run Flyway.
 
 ### Naming
 

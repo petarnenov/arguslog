@@ -14,7 +14,6 @@ import java.util.Objects;
 import javax.sql.DataSource;
 import org.arguslog.crypto.AesGcmSecretCipher;
 import org.arguslog.crypto.SecretCipher;
-import org.arguslog.operations.selfmonitoring.ArguslogSettings;
 import org.arguslog.storage.R2Properties;
 import org.arguslog.worker.alert.adapter.in.redis.AlertStreamProperties;
 import org.arguslog.worker.alert.adapter.in.redis.PersistedEventListener;
@@ -80,10 +79,9 @@ class EnvironmentBindingTest {
           .isEqualTo("http://localhost:5173");
       assertThat(context.getBean(EmailProperties.class).from()).isEqualTo("alerts@arguslog.local");
 
-      ArguslogSettings settings = context.getBean(ArguslogSettings.class);
-      assertThat(settings.dsn()).isNull();
-      assertThat(settings.environment()).isEqualTo("dev");
-      assertThat(settings.release()).isEqualTo("0.0.1-SNAPSHOT");
+      assertThat(context.getProperty("arguslog.dsn", String.class)).isEmpty();
+      assertThat(property(context, "arguslog.environment")).isEqualTo("dev");
+      assertThat(property(context, "arguslog.release")).isEqualTo("0.0.1-SNAPSHOT");
 
       assertThat(context.getBeansOfType(RedisStreamConsumer.class)).hasSize(2);
     }
@@ -162,8 +160,8 @@ class EnvironmentBindingTest {
       assertThat(context.getBean(TelegramProperties.class).botToken()).isEqualTo("test-bot");
       assertThat(context.getBean(EmailProperties.class).apiKey()).isEqualTo("test-key");
       assertThat(context.getBean(EmailProperties.class).from()).isEqualTo("from@example.test");
-      assertThat(context.getBean(ArguslogSettings.class).environment()).isEqualTo("test-env");
-      assertThat(context.getBean(ArguslogSettings.class).release()).isEqualTo("1.2.3");
+      assertThat(property(context, "arguslog.environment")).isEqualTo("test-env");
+      assertThat(property(context, "arguslog.release")).isEqualTo("1.2.3");
     }
   }
 

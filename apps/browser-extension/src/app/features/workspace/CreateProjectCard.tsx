@@ -82,7 +82,7 @@ export function CreateProjectCard({ orgId, orgSlug }: CreateProjectCardProps) {
         <Input
           value={platform}
           onChange={(event) => setPlatform(event.target.value)}
-          placeholder="Platform (e.g. javascript, python, java-spring)"
+          placeholder="Platform (e.g. javascript, python, java-spring, java-micronaut)"
         />
         <div className="flex justify-end">
           <Button

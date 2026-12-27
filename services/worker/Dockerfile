@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# See services/api/Dockerfile for the rationale behind layer ordering + jar selection.
+# See services/api/Dockerfile for the rationale behind layer ordering.
 
 FROM amazoncorretto:25-al2023-jdk AS builder
 # gradlew needs xargs, which the Corretto image does not ship.

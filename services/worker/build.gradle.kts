@@ -33,13 +33,13 @@ dependencies {
     implementation(project(":lib:plan-tier"))
     implementation(project(":lib:r2-config"))
     implementation(project(":lib:service-operations"))
-    // Dogfood — Logback appender emits the worker's own errors back into Arguslog. No-op
+    // Dogfood — reports the worker's own unhandled and logged errors back into Arguslog. No-op
     // until ARGUSLOG_DSN is configured.
-    implementation(project(":java-sdk"))
+    implementation(project(":java-sdk:micronaut"))
     runtimeOnly(libs.postgres.driver)
     runtimeOnly(libs.logback.classic)
     runtimeOnly(libs.snakeyaml)
-    // TODO(P3): telegram-bot, resend-java, OTel starter.
+    // TODO(P3): telegram-bot, resend-java, Micronaut OpenTelemetry tracing.
 
     testImplementation(libs.micronaut.test.junit5)
     testImplementation(libs.micronaut.http.client)

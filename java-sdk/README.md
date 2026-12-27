@@ -165,9 +165,14 @@ root logger, its event can win and then carries no request tags.
 
 ### Logback (no manual capture calls)
 
-Add the appender to your `logback-spring.xml` and any `log.error(…, throwable)` call ships
-the exception automatically. The appender is a no-op until `Arguslog.init` runs (typically
-via the Spring autoconfig above), so it's safe to declare in shared base configs.
+Add the appender to your `logback.xml` (`logback-spring.xml` in Spring Boot) and any
+`log.error(…, throwable)` call ships the exception automatically. The appender is a no-op until
+`Arguslog.init` runs (typically via the Spring Boot or Micronaut integration above), so it's safe to
+declare in shared base configs. Micronaut applications need it only for errors they log themselves;
+unhandled errors are captured without it.
+
+The two `include` lines are for Spring Boot; other applications define their own `CONSOLE` appender
+instead.
 
 ```xml
 <configuration>
@@ -252,8 +257,8 @@ a time. Drops on full queue keep the application thread predictable; the thresho
 
 ## Privacy / scrubbing
 
-Built-in regex patterns redact common PII (emails, IPs, JWT-ish tokens) from message strings
-and stack frame text before send. Supply additional patterns via `extraScrubPatterns(...)`
+Built-in regex patterns redact common PII (emails, IPs, JWT-ish tokens) and the user and password
+of a URL (`scheme://user:password@host`) from message strings and stack frame text before send. Supply additional patterns via `extraScrubPatterns(...)`
 on the builder. Disable entirely with `scrubbingEnabled(false)` when you control the input.
 
 ## License

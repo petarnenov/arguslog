@@ -78,6 +78,21 @@ class EnvironmentBindingTest {
   }
 
   @Test
+  void selfMonitoringVariablesBindToTheSdkProperties() {
+    try (ApiWebServer api =
+        ApiWebServer.start(
+            Map.of(
+                "ARGUSLOG_ENVIRONMENT", "qa",
+                "ARGUSLOG_RELEASE", "9.9.9",
+                "ARGUSLOG_ENABLED", "false"))) {
+      var environment = api.bean(ApplicationContext.class).getEnvironment();
+      assertThat(environment.getProperty("arguslog.environment", String.class)).contains("qa");
+      assertThat(environment.getProperty("arguslog.release", String.class)).contains("9.9.9");
+      assertThat(environment.getProperty("arguslog.enabled", String.class)).contains("false");
+    }
+  }
+
+  @Test
   void platformAdminsComeFromACommaSeparatedList() {
     try (ApiWebServer api =
         ApiWebServer.start(

@@ -12,10 +12,16 @@ import org.arguslog.ingest.adapter.out.quota.AllowAllQuotaEnforcer;
 import org.arguslog.ingest.adapter.out.quota.RealQuotaEnforcer;
 import org.arguslog.ingest.application.port.QuotaEnforcer;
 import org.arguslog.ingest.characterisation.support.MicronautIngestLauncher;
-import org.arguslog.operations.selfmonitoring.ArguslogSettings;
+import org.arguslog.sdk.Arguslog;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 class EnvironmentBindingTest {
+
+  @AfterEach
+  void resetSdk() {
+    Arguslog.close();
+  }
 
   @Test
   void everyVariableFallsBackToItsDefault() {
@@ -35,10 +41,9 @@ class EnvironmentBindingTest {
                 assertThat(uri.getHost()).isEqualTo("localhost");
                 assertThat(uri.getPort()).isEqualTo(6379);
               });
-      ArguslogSettings settings = context.getBean(ArguslogSettings.class);
-      assertThat(settings.dsn()).isNull();
-      assertThat(settings.environment()).isEqualTo("dev");
-      assertThat(settings.release()).isEqualTo("0.0.1-SNAPSHOT");
+      assertThat(context.getProperty("arguslog.dsn", String.class)).isEmpty();
+      assertThat(context.getProperty("arguslog.environment", String.class)).contains("dev");
+      assertThat(context.getProperty("arguslog.release", String.class)).contains("0.0.1-SNAPSHOT");
       assertThat(context.getBean(QuotaEnforcer.class)).isInstanceOf(RealQuotaEnforcer.class);
     }
   }
@@ -68,10 +73,10 @@ class EnvironmentBindingTest {
                 assertThat(uri.getHost()).isEqualTo("cache.example.test");
                 assertThat(uri.getPort()).isEqualTo(6500);
               });
-      ArguslogSettings settings = context.getBean(ArguslogSettings.class);
-      assertThat(settings.dsn()).isEqualTo(variables.get("ARGUSLOG_DSN"));
-      assertThat(settings.environment()).isEqualTo("qa");
-      assertThat(settings.release()).isEqualTo("9.9.9");
+      assertThat(context.getProperty("arguslog.dsn", String.class))
+          .contains(variables.get("ARGUSLOG_DSN"));
+      assertThat(context.getProperty("arguslog.environment", String.class)).contains("qa");
+      assertThat(context.getProperty("arguslog.release", String.class)).contains("9.9.9");
       assertThat(context.getBean(QuotaEnforcer.class)).isInstanceOf(AllowAllQuotaEnforcer.class);
     }
   }

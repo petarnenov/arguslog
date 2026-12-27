@@ -8,13 +8,13 @@ import { spawnSync } from 'node:child_process';
 
 const script = fileURLToPath(new URL('./learn.mjs', import.meta.url));
 const LEDGER = '.claude/skills/ar.loop/lessons.md';
-const CODE_BOOK = '.claude/skills/ar-spring-conventions/SKILL.md';
-const TEST_BOOK = '.claude/skills/ar-spring-test-conventions/SKILL.md';
+const CODE_BOOK = '.claude/skills/ar-micronaut-conventions/SKILL.md';
+const TEST_BOOK = '.claude/skills/ar-micronaut-test-conventions/SKILL.md';
 const SAFE_RULE = 'Inject a clock when testing expiration boundaries.';
 const SAFE_TARGET = 'tests §T3 (P2)';
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
-const DEFAULT_CODE_BOOK = 'RULEBOOK: ar-spring@2026-01-01.1\n## §K1. Security\n- **§K1.1** (P1) Fail closed.\n';
-const DEFAULT_TEST_BOOK = 'RULEBOOK: ar-spring-tests@2026-01-01.1\n## §T3. Time\n- **§T3.1** (P2) Keep tests deterministic.\n\n'
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
+const DEFAULT_CODE_BOOK = 'RULEBOOK: ar-micronaut@2026-01-01.1\n## §K1. Security\n- **§K1.1** (P1) Fail closed.\n';
+const DEFAULT_TEST_BOOK = 'RULEBOOK: ar-micronaut-tests@2026-01-01.1\n## §T3. Time\n- **§T3.1** (P2) Keep tests deterministic.\n\n'
     + '## §T5. Coverage\n- **§T5.1** (P1) Every touched production class reaches 85 % line coverage, measured.\n';
 
 const ledgerRow = ({ id = 'K30', status = 'proposed', target = SAFE_TARGET, rule = SAFE_RULE, evidence = 'a2a9fdd' } = {}) =>
@@ -203,14 +203,14 @@ test('apply keeps a trailing citation out of the generated rule line and bumps a
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /applied {2}K30 → test book §T3\.2/);
     assert.match(f.read(TEST_BOOK), /^- \*\*§T3\.2\*\* \(P2\) Inject a clock when testing expiration boundaries \(K30\)\.$/m);
-    assert.match(f.read(TEST_BOOK), new RegExp(`RULEBOOK: ar-spring-tests@(?:${today}\\.5|${after}\\.1)$`, 'm'));
+    assert.match(f.read(TEST_BOOK), new RegExp(`RULEBOOK: ar-micronaut-tests@(?:${today}\\.5|${after}\\.1)$`, 'm'));
 });
 
 test('apply stops when the target book has no RULEBOOK line', (t) => {
     const f = fixture(t, { testBook: DEFAULT_TEST_BOOK.replace(/^RULEBOOK.*\n/, '') });
     const result = f.run('apply', '--reviewed', f.approve());
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /no RULEBOOK: ar-spring-tests@ line in/);
+    assert.match(result.stderr, /no RULEBOOK: ar-micronaut-tests@ line in/);
     assert.match(f.read(LEDGER), /\| K30 \| proposed \|/);
 });
 
@@ -406,12 +406,12 @@ test('check warns that a proposed row needs review and fails on a malformed row'
 });
 
 test('check fails when a citing file is missing or cites an unknown lesson', (t) => {
-    const f = fixture(t, { missing: ['.claude/agents/ar-spring-reviewer.md'] });
-    f.put('.claude/agents/ar-spring-writer.md', 'Never skip this (K30, K99).\n');
+    const f = fixture(t, { missing: ['.claude/agents/ar-micronaut-reviewer.md'] });
+    f.put('.claude/agents/ar-micronaut-writer.md', 'Never skip this (K30, K99).\n');
     const result = f.run('check');
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /error {4}missing \.claude\/agents\/ar-spring-reviewer\.md/);
-    assert.match(result.stdout, /error {4}\.claude\/agents\/ar-spring-writer\.md: cites K99, not in /);
+    assert.match(result.stdout, /error {4}missing \.claude\/agents\/ar-micronaut-reviewer\.md/);
+    assert.match(result.stdout, /error {4}\.claude\/agents\/ar-micronaut-writer\.md: cites K99, not in /);
     assert.doesNotMatch(result.stdout, /cites K30/);
 });
 
@@ -459,7 +459,7 @@ test('check fails when an applied lesson has no rule line in its book', (t) => {
     f.put(TEST_BOOK, f.read(TEST_BOOK).replace(/^- \*\*§T3\.2.*\n/m, ''));
     const result = f.run('check');
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /error {4}K30: applied but no rule line cites it in \.claude\/skills\/ar-spring-test-conventions\/SKILL\.md/);
+    assert.match(result.stdout, /error {4}K30: applied but no rule line cites it in \.claude\/skills\/ar-micronaut-test-conventions\/SKILL\.md/);
 });
 
 test('check warns about repeated and missing recurrence markers, by loop version', (t) => {

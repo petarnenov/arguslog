@@ -21,11 +21,11 @@ describe('buildSnippets', () => {
     const ids = all.map((s) => s.id);
 
     // Agent: 6, Workflow: 4 (triage / postmortem / regression / investigate),
-    // SDK: 9 (workflow-first flow covers vue + react + nextjs + angular + react-native),
+    // SDK: 10 (workflow-first flow covers vue + react + nextjs + angular + react-native),
     // MCP: 4, CLI: 2.
     expect(all.filter((s) => s.group === 'agent')).toHaveLength(6);
     expect(all.filter((s) => s.group === 'workflow')).toHaveLength(4);
-    expect(all.filter((s) => s.group === 'sdk')).toHaveLength(9);
+    expect(all.filter((s) => s.group === 'sdk')).toHaveLength(10);
     expect(all.filter((s) => s.group === 'mcp')).toHaveLength(4);
     expect(all.filter((s) => s.group === 'cli')).toHaveLength(2);
     expect(ids).toEqual([
@@ -48,6 +48,7 @@ describe('buildSnippets', () => {
       'sdk-node',
       'sdk-python',
       'sdk-java',
+      'sdk-java-micronaut',
       'mcp-claude-desktop',
       'mcp-cursor',
       'mcp-claude-code',
@@ -166,6 +167,19 @@ describe('buildSnippets', () => {
   it('names the published Maven coordinate of the Java SDK', () => {
     const java = buildSnippets(baseCtx).find((s) => s.id === 'sdk-java');
     expect(java?.description).toContain('org.arguslog:java-sdk.');
+  });
+
+  it('names the published Maven coordinate and application.yml keys of the Micronaut SDK', () => {
+    const micronaut = buildSnippets(baseCtx).find((s) => s.id === 'sdk-java-micronaut');
+    expect(micronaut?.description).toContain('org.arguslog:java-sdk-micronaut.');
+    expect(micronaut?.code).toContain(
+      [
+        'arguslog:',
+        `  dsn: ${baseCtx.dsn}`,
+        '  environment: production',
+        '  release: ${GIT_SHA:dev}',
+      ].join('\n'),
+    );
   });
 
   it('emits a user-supplied API address', () => {

@@ -1,16 +1,16 @@
 ---
-name: ar-spring-test-conventions
+name: ar-micronaut-test-conventions
 description: 'Test rules for arguslog: JUnit 5, Mockito, Micronaut test contexts and Testcontainers for the Java services and SDK, Vitest with Testing Library for the TypeScript workspaces, pytest for the Python SDK, Pact and OpenAPI contract tests, and Playwright E2E. Preloaded into the test writer and with production rules into writer/reviewer.'
 user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ar-spring-tests@2026-12-27.1
+RULEBOOK: ar-micronaut-tests@2026-12-27.1
 
 # Test rules
 
 These rules cover tests in `services/*`, `lib/*`, `java-sdk`, `python-sdk`, `apps/*`, `packages/*`, `cli` and `e2e`. Production
-rules are in `ar-spring-conventions` (§K1–§K18). Coverage thresholds live in each package's `vitest.config.ts`; Java
+rules are in `ar-micronaut-conventions` (§K1–§K18). Coverage thresholds live in each package's `vitest.config.ts`; Java
 has no coverage tool.
 
 ## §T1. Test layers and locations

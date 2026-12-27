@@ -42,13 +42,13 @@ dependencies {
     implementation(libs.caffeine)
     implementation(project(":lib:plan-tier"))
     implementation(project(":lib:service-operations"))
-    // Dogfood — Logback appender emits ingest's own errors back into Arguslog. No-op until
+    // Dogfood — reports ingest's own unhandled and logged errors back into Arguslog. No-op until
     // ARGUSLOG_DSN is configured.
-    implementation(project(":java-sdk"))
+    implementation(project(":java-sdk:micronaut"))
     runtimeOnly(libs.postgres.driver)
     runtimeOnly(libs.logback.classic)
     runtimeOnly(libs.snakeyaml)
-    // TODO(P5): bucket4j-redis for cross-instance burst limiting; OTel starter for traces.
+    // TODO(P5): bucket4j-redis for cross-instance burst limiting; Micronaut OpenTelemetry tracing.
 
     testImplementation(libs.micronaut.test.junit5)
     testImplementation(libs.micronaut.http.client)

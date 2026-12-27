@@ -554,5 +554,6 @@ Full reference: [`packages/sdk-web3/README.md`](../packages/sdk-web3/README.md).
   dashboard shows real file paths instead of minified bundle frames.
 - **PII scrubbing is on by default** in every SDK. Email, JWT-shaped
   tokens, and credit-card-shaped digit runs are redacted before the
-  payload leaves the host. The pattern set is identical across the
-  JS / Java / Python implementations.
+  payload leaves the host. The Java SDK also redacts the user and
+  password of a URL (`scheme://user:password@host`); the JS and Python
+  SDKs do not.

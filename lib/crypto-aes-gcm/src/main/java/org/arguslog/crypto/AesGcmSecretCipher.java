@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * {@link SecretCipher} impl wrapping the shared {@link AesGcmCipher}. Plain class (no framework
- * annotations) so this lib stays Spring-free — each service has its own @Configuration that
+ * annotations) so this lib stays framework-free — each service has its own {@code @Factory} that
  * constructs the bean from its env-loaded master key.
  *
  * <p>Reads a base64-encoded 32-byte AES-256 master key. An empty value falls back to a built-in dev

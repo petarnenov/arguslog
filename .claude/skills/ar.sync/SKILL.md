@@ -112,11 +112,11 @@ The copier has already applied the target prefix to names, content and links. Do
 stack adaptation. Choose a short lowercase `<stack>` slug from the primary target stack (for example `spring`,
 `react` or `node`). For a multi-stack repository, pick the primary delivery stack as the slug and document every other project of the target (for example its services, workers, frontend apps, libraries and contracts) in the rulebooks and stack reference. Rename the stack-specific names consistently:
 
-- `ar-spring-conventions` → `ar-<stack>-conventions`;
-- `ar-spring-test-conventions` → `ar-<stack>-test-conventions`;
-- `ar-spring-writer`, `ar-spring-test-writer`, `ar-spring-reviewer` → the corresponding
+- `ar-micronaut-conventions` → `ar-<stack>-conventions`;
+- `ar-micronaut-test-conventions` → `ar-<stack>-test-conventions`;
+- `ar-micronaut-writer`, `ar-micronaut-test-writer`, `ar-micronaut-reviewer` → the corresponding
   `ar-<stack>-*` names;
-- `RULEBOOK: ar-spring...` markers and every `skills:` entry, script constant, path, handoff and documentation
+- `RULEBOOK: ar-micronaut...` markers and every `skills:` entry, script constant, path, handoff and documentation
   reference to those names.
 
 The source-prefix strings shown above become the target prefix automatically during the copy (for example,

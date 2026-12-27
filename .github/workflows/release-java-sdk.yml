@@ -3,9 +3,10 @@ name: Release java-sdk
 # Tag-driven Maven Central release via the Sonatype Central Portal. Push a tag matching
 # `java-sdk-v*` (e.g. `java-sdk-v0.1.0`) and the artifact is staged + auto-released.
 #
-# The version is passed to Gradle via -Pversion=<x.y.z>; java-sdk/build.gradle.kts uses
-# project.version inside mavenPublishing.coordinates(...), so the published GAV ends up as
-# `org.arguslog:java-sdk:<x.y.z>` with no manual edit to the build script.
+# The version is passed to Gradle via -Pversion=<x.y.z>; both build scripts use project.version
+# inside mavenPublishing.coordinates(...), so the published GAVs end up as
+# `org.arguslog:java-sdk:<x.y.z>` and `org.arguslog:java-sdk-micronaut:<x.y.z>` with no manual
+# edit to a build script.
 #
 # Required secrets:
 #   MAVEN_CENTRAL_USERNAME    - Central Portal username token

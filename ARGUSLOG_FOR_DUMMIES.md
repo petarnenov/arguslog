@@ -67,7 +67,7 @@ set-project <slug>` команди от всеки канал; resolve-вани�
 - 🟨 **JavaScript джудже** (`sdk-browser`) — за уеб игри
 - ⚛️ **React джудже** (`sdk-react`) — за React приложения
 - 🟢 **Node джудже** (`sdk-node`) — за сървърни приложения
-- ☕ **Java джудже** (`java-sdk`) — за Spring Boot
+- ☕ **Java джудже** (`java-sdk`) — за Spring Boot и Micronaut
 - 🐍 **Python джудже** (`python-sdk`) — за Django/FastAPI
 - 📱 **React Native джудже** — за телефонни приложения
 - 🛍️ **Web3 джудже** — за блокчейн игри
