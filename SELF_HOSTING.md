@@ -79,6 +79,27 @@ helm upgrade arguslog infra/helm/arguslog \
   --values my-values.yaml
 ```
 
+`make k8s` and `make up` load `infra/helm/arguslog/values-local.yaml` on top of
+`values-dev.yaml` when that file exists. It is gitignored, so it can hold a real
+DSN. This one makes the local installation report its own errors to one of its
+projects:
+
+```yaml
+web:
+  dogfoodDsn: arguslog://<key>@localhost:8080/api/<projectId>
+landing:
+  dogfoodDsn: arguslog://<key>@localhost:8080/api/<projectId>
+ingest:
+  clusterIP: 10.96.141.92 # any free address of the cluster's Service range
+bundled:
+  secrets:
+    # api, ingest and worker: the same key, with the address above as the host.
+    dogfoodDsn: arguslog://<key>@10.96.141.92:8080/api/<projectId>
+```
+
+After a plain `helm upgrade` that changes `bundled.secrets.dogfoodDsn`, restart
+the three services; `make k8s` does it itself.
+
 Every `helm upgrade` below means this command. The `kubectl` commands below need
 the same `KUBECONFIG`.
 

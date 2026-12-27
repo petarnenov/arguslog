@@ -214,6 +214,9 @@
         "resources": {
           "type": "object"
         },
+        "clusterIP": {
+          "type": "string"
+        },
         "env": {
           "type": "object",
           "additionalProperties": {
@@ -513,6 +516,9 @@
           "properties": {
             "create": {
               "type": "boolean"
+            },
+            "dogfoodDsn": {
+              "type": "string"
             }
           }
         }

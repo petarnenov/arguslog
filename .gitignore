@@ -65,6 +65,9 @@ e2e/.staging-runner-pat
 # Kubeconfig of the local kind cluster (holds a client key)
 infra/kind/.kubeconfig
 
+# Personal chart values of the local kind cluster (may hold a real DSN)
+infra/helm/arguslog/values-local.yaml
+
 # Test artifacts
 playwright-report/
 test-results/

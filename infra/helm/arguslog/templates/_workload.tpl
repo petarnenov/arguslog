@@ -114,7 +114,7 @@ readinessProbe:
   timeoutSeconds: 5
 {{- end -}}
 
-{{/* Arguments: root, component, ports (list of name, port, nodePort) */}}
+{{/* Arguments: root, component, ports (list of name, port, nodePort). Optional: clusterIP. */}}
 {{- define "arguslog.service" -}}
 {{- $nodePorts := false -}}
 {{- range .ports -}}
@@ -130,6 +130,9 @@ metadata:
     {{- include "arguslog.labels" . | nindent 4 }}
 spec:
   type: {{ ternary "NodePort" "ClusterIP" $nodePorts }}
+  {{- with .clusterIP }}
+  clusterIP: {{ . }}
+  {{- end }}
   selector:
     {{- include "arguslog.selectorLabels" . | nindent 4 }}
   ports:
