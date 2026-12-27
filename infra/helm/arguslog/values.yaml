@@ -72,6 +72,8 @@ ingest:
   enabled: true
   replicas: 1
   resources: {}
+  # Fixed address of the Service. Empty means Kubernetes assigns one.
+  clusterIP: ''
   env:
     ARGUSLOG_ENVIRONMENT: production
 
@@ -159,3 +161,7 @@ bundled:
   # Creates the Secrets named above with fixed development-only credentials.
   secrets:
     create: false
+    # DSN api, ingest and worker report their own errors to, stored as ARGUSLOG_DSN. The SDK uses
+    # plain HTTP only for loopback and private IP addresses, so inside the cluster the DSN has to
+    # name ingest.clusterIP, not the Service.
+    dogfoodDsn: ''

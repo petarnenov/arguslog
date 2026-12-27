@@ -11,6 +11,7 @@ CLUSTER_CONTEXT="kind-${CLUSTER_NAME}"
 RELEASE=arguslog
 NAMESPACE=default
 CHART="${REPO_ROOT}/infra/helm/arguslog"
+LOCAL_VALUES_FILE="${CHART}/values-local.yaml"
 KUBECONFIG_FILE="${REPO_ROOT}/infra/kind/.kubeconfig"
 SELECTOR="app.kubernetes.io/instance=${RELEASE}"
 KUBECTL_ARGS=(--kubeconfig "$KUBECONFIG_FILE" --context "$CLUSTER_CONTEXT" --namespace "$NAMESPACE")
@@ -69,8 +70,11 @@ load_image() {
   kind load docker-image "$image" --name "$CLUSTER_NAME"
 }
 
+# The uncommitted values-local.yaml, when the developer has one, overrides values-dev.yaml.
 install_release() {
-  hm upgrade --install "$RELEASE" "$CHART" --values "${CHART}/values-dev.yaml" \
+  local values=(--values "${CHART}/values-dev.yaml")
+  if [ -f "$LOCAL_VALUES_FILE" ]; then values+=(--values "$LOCAL_VALUES_FILE"); fi
+  hm upgrade --install "$RELEASE" "$CHART" "${values[@]}" \
     --wait --timeout 15m "$@"
 }
 
