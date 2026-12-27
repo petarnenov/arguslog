@@ -20,7 +20,7 @@ argon2 = "2.11"
 caffeine = "3.1.8"
 mockito = "5.15.2"
 pact = "4.6.16"
-mavenPublish = "0.30.0"
+mavenPublish = "0.37.0"
 micronautPlatform = "5.2.11"
 micronautGradlePlugin = "5.1.0"
 
