@@ -7,7 +7,7 @@ spotless = "8.12.0"
 # The spotless-lib that the spotless plugin above is built with; see buildSrc.
 spotlessLib = "4.12.0"
 mapstruct = "1.6.3"
-flyway = "11.1.0"
+flyway = "13.15.0"
 awsSdk = "2.30.5"
 opentelemetry = "1.46.0"
 otelInstrumentation = "2.11.0"
