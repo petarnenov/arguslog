@@ -17,11 +17,12 @@ documents win; where a document and the code disagree, the code is listed under 
 | `:services:api`                                           | authenticated REST/admin surface; the only owner of Flyway migrations and `services/api/openapi.json` (port 8081) |
 | `:services:worker`                                        | Redis Streams consumer: scrub, fingerprint, persist, symbolicate, alert, retention and tier expiry (port 8082)    |
 | `:java-sdk`                                               | published Java SDK (Maven Central)                                                                                |
+| `:java-sdk:micronaut`                                     | published Micronaut SDK (Maven Central)                                                                           |
 | `:lib:crypto-aes-gcm`, `:lib:plan-tier`, `:lib:r2-config` | shared Java libraries                                                                                             |
 | `:lib:service-operations`                                 | shared service beans: self-monitoring, readiness scope and actuator response format                               |
 
-- The three services are Micronaut applications on Java 25. `java-sdk` keeps Java 21 bytecode and its Spring Boot
-  integration.
+- The three services are Micronaut applications on Java 25. The published `java-sdk` artifacts are compiled for Java 25
+  too; `java-sdk` has the Spring Boot integration and `java-sdk/micronaut` the Micronaut one.
 - `services/keycloak` is a Docker image (theme, identity-provider patcher), not a Gradle project; the realm is
   `infra/helm/arguslog/files/realm.json`, mounted by the chart.
 - TypeScript workspaces (`pnpm-workspace.yaml`):
@@ -55,15 +56,15 @@ documents win; where a document and the code disagree, the code is listed under 
 | JDK                                          | 25 (Amazon Corretto)                                     | `gradle/libs.versions.toml`                         |
 | Gradle                                       | 9.8.2, wrapper `./gradlew`                               | `gradle/wrapper/gradle-wrapper.properties`          |
 | Micronaut platform / Gradle plugin           | 5.2.11 / 5.1.0                                           | `gradle/libs.versions.toml`                         |
-| Spring Boot (`java-sdk` integration only)    | 3.4.1                                                    | `gradle/libs.versions.toml`                         |
+| Spring Boot (`java-sdk` integration only)    | 3.5.16                                                   | `gradle/libs.versions.toml`                         |
 | Flyway / Lettuce / Testcontainers (services) | 12.11.0 / 7.6.0 / 2.0.5 (the catalog pins Flyway 11.1.0) | Micronaut platform BOM, `gradle/libs.versions.toml` |
 | Mockito / Pact                               | 5.15.2 / 4.6.16                                          | `gradle/libs.versions.toml`                         |
 | Spotless                                     | 8.12.0 (google-java-format 1.35.0, ktlint 1.5.0)         | `build.gradle.kts`                                  |
 | Python tooling                               | uv, pytest, ruff                                         | `python-sdk/pyproject.toml`, `Makefile`             |
 
 - Services compile with `-parameters -Xlint:all,-processing -Werror`
-  (`buildSrc/src/main/kotlin/arguslog.micronaut-service.gradle.kts`); `java-sdk` compiles without `-Werror`, to
-  release 21.
+  (`buildSrc/src/main/kotlin/arguslog.micronaut-service.gradle.kts`); `java-sdk` compiles without `-Werror`;
+  `java-sdk/micronaut` compiles with `-Xlint:all,-processing -Werror`.
 - Vite resolves workspace SDKs from their built outputs: run `make build-sdks` once in a fresh worktree.
 
 ## Commands

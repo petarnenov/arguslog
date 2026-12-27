@@ -22,18 +22,29 @@ public final class Arguslog {
   }
 
   public static String captureException(Throwable error) {
-    return client == null ? null : client.captureException(error, null);
+    return captureException(error, null);
   }
 
   public static String captureException(Throwable error, ArguslogContext context) {
-    return client == null ? null : client.captureException(error, context);
+    ArguslogClient current = client;
+    return current == null ? null : current.captureException(error, context);
+  }
+
+  /**
+   * For automatic hooks: reports an error that reached no application code, once per instance even
+   * when several hooks see it.
+   */
+  public static String captureUnhandled(Throwable error, ArguslogContext context) {
+    ArguslogClient current = client;
+    return current == null ? null : current.captureUnhandled(error, context);
   }
 
   public static String captureMessage(String message, Level level) {
-    return client == null ? null : client.captureMessage(message, level);
+    ArguslogClient current = client;
+    return current == null ? null : current.captureMessage(message, level);
   }
 
-  public static void close() {
+  public static synchronized void close() {
     if (client != null) {
       client.close();
       client = null;

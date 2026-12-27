@@ -318,9 +318,12 @@ describe('buildAgentPrompt', () => {
     // `dsn:` keys.
     expect(md).toMatch(/arguslog:\s*\n\s+dsn: "<DSN>"/);
 
-    // Micronaut startup bean.
-    expect(md).toContain('class ArguslogSetup implements ApplicationEventListener<StartupEvent>');
-    expect(md).toContain('.dsn("<DSN>")');
+    // Micronaut is configuration only: the SDK dependency plus `arguslog.dsn`, no startup bean.
+    expect(md).toContain('implementation("org.arguslog:java-sdk-micronaut:3.0.0")');
+    expect(md).toContain(
+      '# src/main/resources/application.yml — no code needed, unhandled exceptions are captured.\narguslog:\n  dsn: "<DSN>"',
+    );
+    expect(md).not.toContain('ArguslogSetup');
 
     // web3 augmentation.
     expect(md).toContain('initWeb3(');

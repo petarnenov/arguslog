@@ -860,9 +860,9 @@ process.on('unhandledRejection', (err) => captureException(err));`,
   {
     slug: 'java-spring',
     pkg: 'org.arguslog:java-sdk',
-    version: '2.0.0',
+    version: '3.0.0',
     installCmd:
-      'add to build.gradle (implementation "org.arguslog:java-sdk:2.0.0") or pom.xml dependency block',
+      'add to build.gradle (implementation "org.arguslog:java-sdk:3.0.0") or pom.xml dependency block',
     detect: 'build.gradle / build.gradle.kts / pom.xml with Spring Boot starter',
     entryFile: 'src/main/resources/application.yml (arguslog.dsn property)',
     lang: 'yaml',
@@ -875,38 +875,19 @@ arguslog:
   },
   {
     slug: 'java-micronaut',
-    pkg: 'org.arguslog:java-sdk',
-    version: '2.0.0',
+    pkg: 'org.arguslog:java-sdk-micronaut',
+    version: '3.0.0',
     installCmd:
-      'add to build.gradle (implementation "org.arguslog:java-sdk:2.0.0") or pom.xml dependency block',
+      'add to build.gradle (implementation "org.arguslog:java-sdk-micronaut:3.0.0") or pom.xml dependency block',
     detect: 'build.gradle / build.gradle.kts / pom.xml with io.micronaut dependencies',
-    entryFile: 'src/main/java/<base package>/ArguslogSetup.java (new @Singleton bean)',
-    lang: 'java',
-    initSnippet: `// src/main/java/<base package>/ArguslogSetup.java — add your package declaration above the imports.
-import io.micronaut.context.event.ApplicationEventListener;
-import io.micronaut.context.event.StartupEvent;
-import jakarta.annotation.PreDestroy;
-import jakarta.inject.Singleton;
-import org.arguslog.sdk.Arguslog;
-import org.arguslog.sdk.ArguslogOptions;
-
-@Singleton
-class ArguslogSetup implements ApplicationEventListener<StartupEvent> {
-
-  @Override
-  public void onApplicationEvent(StartupEvent event) {
-    Arguslog.init(
-        ArguslogOptions.builder()
-            .dsn("<DSN>")
-            .environment("production")
-            .build());
-  }
-
-  @PreDestroy
-  void close() {
-    Arguslog.close();
-  }
-}`,
+    entryFile: 'src/main/resources/application.yml (arguslog.dsn property)',
+    lang: 'yaml',
+    initSnippet: `# build.gradle.kts (Java 25): implementation("org.arguslog:java-sdk-micronaut:3.0.0")
+# src/main/resources/application.yml — no code needed, unhandled exceptions are captured.
+arguslog:
+  dsn: "<DSN>"
+  environment: production
+  release: \${GIT_SHA:dev}`,
     wrapSnippet: null,
   },
   {

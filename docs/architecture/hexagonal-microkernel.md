@@ -10,7 +10,7 @@ This document defines where the Java services are going and in which order they 
 | Services    | `ingest`, `api` and `worker` stay separate and roll out independently.                                                     |
 | Layering    | Ports and adapters, packaged by feature.                                                                                   |
 | Microkernel | Plugins are chosen at build time: each is a Gradle module behind a common SPI. Helm values enable them.                    |
-| Framework   | Micronaut 5 on Amazon Corretto 25. `java-sdk` keeps Java 21 bytecode for its consumers.                                    |
+| Framework   | Micronaut 5 on Amazon Corretto 25. `java-sdk` is compiled for Java 25 too.                                                 |
 | Platform    | Kubernetes first. The Helm chart in `infra/helm/arguslog` is the only deployment path.                                     |
 | Data        | Production uses external Postgres/Timescale, Redis and object storage. The chart can bundle them for kind and development. |
 

@@ -68,7 +68,7 @@ Apply these rules to production code in `services/*`, `lib/*`, `java-sdk`, `pyth
 
 ## §K7. Java and Micronaut implementation
 
-- **§K7.1 (P1)** Use Java 25 (Amazon Corretto; the published `java-sdk` keeps Java 21 bytecode and its Spring Boot integration) and the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
+- **§K7.1 (P1)** Use Java 25 (Amazon Corretto), also for the published `java-sdk` artifacts, keep the `java-sdk` Spring Boot integration, and use the versions in `gradle/libs.versions.toml`; add a version there, not in a build file.
 - **§K7.2 (P1)** Services compile without warnings (`-Xlint:all,-processing -Werror`). Never relax the flag or suppress a warning globally.
 - **§K7.3 (P1)** Java and Kotlin build files pass `./gradlew spotlessCheck`; fix with `spotlessApply`, not by hand.
 - **§K7.4 (P1)** Never change a published version (SDK, CLI, MCP server) or create a release tag unless the task is that release. A `java-sdk` version bump also updates `R__platforms_catalog.sql`.

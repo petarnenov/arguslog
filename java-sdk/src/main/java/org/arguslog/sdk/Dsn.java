@@ -17,13 +17,13 @@ public record Dsn(
     Objects.requireNonNull(raw, "dsn");
     Matcher m = DSN_RE.matcher(raw);
     if (!m.matches()) {
-      throw new IllegalArgumentException("Invalid DSN: " + raw);
+      throw new IllegalArgumentException("Invalid DSN");
     }
     String publicKey = m.group(1);
     String host = m.group(2);
     String projectId = m.group(3);
     if (publicKey.isEmpty() || host.isEmpty() || projectId.isEmpty()) {
-      throw new IllegalArgumentException("Invalid DSN: " + raw);
+      throw new IllegalArgumentException("Invalid DSN");
     }
     String scheme = isDevHost(host) ? "http" : "https";
     String ingestUrl = scheme + "://" + host + "/api/" + projectId + "/events";

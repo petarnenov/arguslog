@@ -34,7 +34,7 @@ final class Transport {
     } catch (Exception e) {
       // SDKs must never crash host apps
       if (debug) {
-        System.err.println("[arguslog] transport error: " + e.getMessage());
+        System.err.println("[arguslog] transport error: " + e.getClass().getName());
       }
     }
   }

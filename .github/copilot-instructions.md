@@ -42,7 +42,7 @@ ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests org.arguslog.ap
 
 ## High-level architecture
 
-- `services/*` are Micronaut 5 applications on Java 25 (Amazon Corretto). `java-sdk` keeps Java 21 bytecode and its Spring Boot integration.
+- `services/*` are Micronaut 5 applications on Java 25 (Amazon Corretto). The published `java-sdk` artifacts are compiled for Java 25 too and include Spring Boot and Micronaut integrations.
 - Local dependencies run in a kind cluster (`make up`); deployment is the Helm chart `infra/helm/arguslog` (`images.yml` publishes the images, `helm-deploy.yml` deploys manually).
 - `services/ingest` is the public event intake. It authenticates DSNs, applies quota/rate-limit checks, and writes accepted events to Redis Streams.
 - `services/worker` is the async pipeline. It consumes Redis Streams, scrubs and fingerprints events, persists issues/events into Postgres/Timescale, symbolicates via source maps from R2/S3-compatible storage, dispatches alerts, and runs retention/tier-expiry jobs.
