@@ -7,8 +7,8 @@ package org.arguslog.crypto;
  * re-encrypt of rows whose first byte is the old version.
  *
  * <p>Shared between api (encrypt + decrypt) and worker (decrypt only) so the byte layout cannot
- * drift between services. Each service registers the bean via its own @Configuration around {@link
- * AesGcmSecretCipher}.
+ * drift between services. Each service registers the bean via its own {@code @Factory} around
+ * {@link AesGcmSecretCipher}.
  */
 public interface SecretCipher {
 

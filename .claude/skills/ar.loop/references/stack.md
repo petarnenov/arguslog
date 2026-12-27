@@ -1,6 +1,6 @@
 # arguslog stack reference
 
-Verified from repository files on 2026-12-27 in the working tree on top of `1cda0ba` (the move to Micronaut and Helm is not committed there). Recheck `AGENTS.md`, `CONTRIBUTING.md`,
+Verified from repository files on 2026-12-27. Recheck `AGENTS.md`, `CONTRIBUTING.md`,
 `.github/copilot-instructions.md`, `package.json`, `settings.gradle.kts`, `gradle/libs.versions.toml` and
 `.github/workflows/` when they change. Where this sheet and `AGENTS.md` or `CONTRIBUTING.md` disagree, those
 documents win; where a document and the code disagree, the code is listed under "Known contradictions".
@@ -19,7 +19,7 @@ documents win; where a document and the code disagree, the code is listed under 
 | `:java-sdk`                                               | published Java SDK (Maven Central)                                                                                |
 | `:java-sdk:micronaut`                                     | published Micronaut SDK (Maven Central)                                                                           |
 | `:lib:crypto-aes-gcm`, `:lib:plan-tier`, `:lib:r2-config` | shared Java libraries                                                                                             |
-| `:lib:service-operations`                                 | shared service beans: self-monitoring, readiness scope and actuator response format                               |
+| `:lib:service-operations`                                 | shared service beans: readiness scope and actuator response format                                                |
 
 - The three services are Micronaut applications on Java 25. The published `java-sdk` artifacts are compiled for Java 25
   too; `java-sdk` has the Spring Boot integration and `java-sdk/micronaut` the Micronaut one.
@@ -174,8 +174,6 @@ A gate result is reused while the fingerprint is unchanged.
 ## Known contradictions
 
 - `CONTRIBUTING.md` says CI runs on every Pull Request; `pr.yml` skips documentation-only changes.
-- `CONTRIBUTING.md` omits `ARGUSLOG_OPENAPI_WRITE=true` from the OpenAPI regeneration command; without it nothing is
-  written.
 - `CONTRIBUTING.md` says no global stores; `apps/web/src/auth/useAuthStore.ts` uses Zustand for the auth session.
 
 ## Unknowns to preserve

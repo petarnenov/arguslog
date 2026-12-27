@@ -26,7 +26,7 @@ public interface TierLookupRepository {
 
   /**
    * Returns the user's current tier (from {@code users.tier}). Empty when the user row is missing —
-   * first-time signups should hit this only after the JWT-sync interceptor has created the row, so
+   * first-time signups should hit this only after the user-sync filter has created the row, so
    * empty here implies a genuine bug.
    */
   Optional<PlanTier> findTierForUser(UUID userId);

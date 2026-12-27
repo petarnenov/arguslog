@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
 // Claude model alias to the model id the other hosts run on this team.
 const MODEL = { sonnet: 'gpt-6-luna', opus: 'gpt-6.1-sol', haiku: 'gpt-6-luna' };
 const REASONING_EFFORT = 'low';

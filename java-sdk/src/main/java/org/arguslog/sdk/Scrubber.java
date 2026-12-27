@@ -10,6 +10,10 @@ public final class Scrubber {
 
   private static final List<Pattern> DEFAULT =
       List.of(
+          // URL credentials, before the e-mail pattern can cut a password in two. The password of a
+          // malformed URL can hold any character, so it ends at the last @. host:port is kept.
+          Pattern.compile(
+              "(?<=://)(?:[^/\\s:]*+:(?!\\s|\\d{1,5}(?:[/?#\\s]|$))[^\\r\\n]{0,1024}@|[^/\\s:]*@)"),
           Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"),
           Pattern.compile("\\b(?:\\d[ -]*?){13,19}\\b"),
           Pattern.compile("\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_./+=-]*\\b"),

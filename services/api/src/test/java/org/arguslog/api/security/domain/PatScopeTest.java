@@ -17,7 +17,7 @@ class PatScopeTest {
   }
 
   @Test
-  void authorityIsSpringSecurityScopePrefixed() {
+  void authorityIsScopePrefixed() {
     assertThat(PatScope.RELEASES_WRITE.authority()).isEqualTo("SCOPE_releases:write");
   }
 

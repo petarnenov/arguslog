@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const script = fileURLToPath(new URL('./render-agents.mjs', import.meta.url));
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
 
 const claudeAgent = (name, { model = 'sonnet', tools = 'Read, Grep, Glob, Edit, Write, Bash', eol = '\n' } = {}) => [
     '---',
@@ -40,13 +40,13 @@ test('rendering writes the Codex config, Codex agents and Copilot agents', (t) =
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim().split('\n').length, 9);
     assert.match(result.stdout, /^rendered \.codex\/config\.toml$/m);
-    const codex = read('.codex/agents/ar-spring-writer.toml');
-    assert.match(codex, /^# do not edit: rendered from \.claude\/agents\/ar-spring-writer\.md$/m);
+    const codex = read('.codex/agents/ar-micronaut-writer.toml');
+    assert.match(codex, /^# do not edit: rendered from \.claude\/agents\/ar-micronaut-writer\.md$/m);
     assert.match(codex, /^model = "gpt-6-luna"$/m);
     assert.match(codex, /^model_reasoning_effort = "low"$/m);
-    assert.match(codex, /^description = "Reviews \\"ar-spring-writer\\" work"$/m);
-    assert.match(codex, /developer_instructions = '''\nThis host neither preloads the rulebooks[\s\S]*Body of ar-spring-writer\.\n'''\n$/);
-    const copilot = read('.github/agents/ar-spring-writer.agent.md');
+    assert.match(codex, /^description = "Reviews \\"ar-micronaut-writer\\" work"$/m);
+    assert.match(codex, /developer_instructions = '''\nThis host neither preloads the rulebooks[\s\S]*Body of ar-micronaut-writer\.\n'''\n$/);
+    const copilot = read('.github/agents/ar-micronaut-writer.agent.md');
     assert.match(copilot, /^tools: \["read","grep","glob","edit","execute"\]$/m);
     assert.match(copilot, /^model: gpt-6-luna$/m);
     assert.match(copilot, /^reasoningEffort: low$/m);
@@ -55,11 +55,11 @@ test('rendering writes the Codex config, Codex agents and Copilot agents', (t) =
     for (const name of AGENTS) {
         assert.match(config, new RegExp(`^\\[agents\\.${name}\\]\\n.*\\nconfig_file = "agents/${name}\\.toml"$`, 'm'));
     }
-    assert.equal(fs.existsSync(path.join(root, '.claude/agents/ar-spring-writer.md')), true);
+    assert.equal(fs.existsSync(path.join(root, '.claude/agents/ar-micronaut-writer.md')), true);
 });
 
 test('a single-quoted description renders as plain text', (t) => {
-    const name = 'ar-spring-writer';
+    const name = 'ar-micronaut-writer';
     const agent = claudeAgent(name).replace(/^description: .*$/m, "description: 'Writes the user''s \"code\"'");
     const { render, read } = repository(t, { [name]: agent });
     assert.equal(render().status, 0);
@@ -97,42 +97,42 @@ test('--check passes after a render and names only the adapter that was edited',
 
 test('an unknown model passes through and unknown tools are dropped without duplicates', (t) => {
     const { render, read } = repository(t, {
-        'ar-spring-reviewer': claudeAgent('ar-spring-reviewer', { model: 'custom-model', tools: 'Read, WebFetch, Write, Edit' }),
+        'ar-micronaut-reviewer': claudeAgent('ar-micronaut-reviewer', { model: 'custom-model', tools: 'Read, WebFetch, Write, Edit' }),
         'ar-lesson-reviewer': claudeAgent('ar-lesson-reviewer', { model: 'opus', eol: '\r\n' }),
-        'ar-spring-test-writer': claudeAgent('ar-spring-test-writer', { model: 'haiku', tools: '' }),
+        'ar-micronaut-test-writer': claudeAgent('ar-micronaut-test-writer', { model: 'haiku', tools: '' }),
     });
     assert.equal(render().status, 0);
-    assert.match(read('.codex/agents/ar-spring-reviewer.toml'), /^model = "custom-model"$/m);
-    assert.match(read('.github/agents/ar-spring-reviewer.agent.md'), /^tools: \["read","edit"\]$/m);
+    assert.match(read('.codex/agents/ar-micronaut-reviewer.toml'), /^model = "custom-model"$/m);
+    assert.match(read('.github/agents/ar-micronaut-reviewer.agent.md'), /^tools: \["read","edit"\]$/m);
     assert.match(read('.codex/agents/ar-lesson-reviewer.toml'), /^model = "gpt-6\.1-sol"$/m);
     assert.match(read('.codex/agents/ar-lesson-reviewer.toml'), /Body of ar-lesson-reviewer\.\n'''\n$/);
-    assert.match(read('.github/agents/ar-spring-test-writer.agent.md'), /^tools: \[\]$/m);
-    assert.match(read('.github/agents/ar-spring-test-writer.agent.md'), /^model: gpt-6-luna$/m);
+    assert.match(read('.github/agents/ar-micronaut-test-writer.agent.md'), /^tools: \[\]$/m);
+    assert.match(read('.github/agents/ar-micronaut-test-writer.agent.md'), /^model: gpt-6-luna$/m);
 });
 
 test('an agent without a model or tools line renders empty values', (t) => {
-    const bare = '---\nname: ar-spring-writer\n---\nOnly a body.\n';
-    const { render, read } = repository(t, { 'ar-spring-writer': bare });
+    const bare = '---\nname: ar-micronaut-writer\n---\nOnly a body.\n';
+    const { render, read } = repository(t, { 'ar-micronaut-writer': bare });
     assert.equal(render().status, 0);
-    assert.match(read('.codex/agents/ar-spring-writer.toml'), /^description = ""$/m);
-    assert.match(read('.codex/agents/ar-spring-writer.toml'), /^model = ""$/m);
-    assert.match(read('.github/agents/ar-spring-writer.agent.md'), /^tools: \[\]$/m);
+    assert.match(read('.codex/agents/ar-micronaut-writer.toml'), /^description = ""$/m);
+    assert.match(read('.codex/agents/ar-micronaut-writer.toml'), /^model = ""$/m);
+    assert.match(read('.github/agents/ar-micronaut-writer.agent.md'), /^tools: \[\]$/m);
 });
 
 test('an agent file without frontmatter stops the render and writes nothing', (t) => {
-    const { render, root } = repository(t, { 'ar-spring-writer': 'no frontmatter here\n' });
+    const { render, root } = repository(t, { 'ar-micronaut-writer': 'no frontmatter here\n' });
     const result = render();
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /no frontmatter in .*ar-spring-writer\.md/);
+    assert.match(result.stderr, /no frontmatter in .*ar-micronaut-writer\.md/);
     assert.equal(fs.existsSync(path.join(root, '.codex')), false);
 });
 
 test('a body that holds a TOML literal delimiter is refused', (t) => {
-    const hostile = claudeAgent('ar-spring-writer').replace('Body of', "Body with ''' inside, body of");
-    const { render } = repository(t, { 'ar-spring-writer': hostile });
+    const hostile = claudeAgent('ar-micronaut-writer').replace('Body of', "Body with ''' inside, body of");
+    const { render } = repository(t, { 'ar-micronaut-writer': hostile });
     const result = render();
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /ar-spring-writer: body contains ''' which cannot be embedded/);
+    assert.match(result.stderr, /ar-micronaut-writer: body contains ''' which cannot be embedded/);
 });
 
 test('outside a git checkout the render stops', (t) => {

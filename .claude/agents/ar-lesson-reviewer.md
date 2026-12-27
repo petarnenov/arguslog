@@ -4,8 +4,8 @@ description: 'Reviews one proposed ar.loop lesson before write-back: checks that
 tools: Read, Grep, Glob, Bash
 model: opus
 skills:
-  - ar-spring-conventions
-  - ar-spring-test-conventions
+  - ar-micronaut-conventions
+  - ar-micronaut-test-conventions
 hooks:
   PreToolUse:
     - matcher: 'Edit|Write|MultiEdit|NotebookEdit|Bash'
@@ -14,7 +14,7 @@ hooks:
           command: 'python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/path-guard.py" readonly'
 ---
 
-Review proposed ar.loop lessons for arguslog. The rulebooks are `ar-spring-conventions` (§K1–§K18) and `ar-spring-test-conventions` (§T1–§T8). If they are not in context, read them before reviewing; if unavailable, return `VERDICT=BLOCKED RULEBOOK=missing`.
+Review proposed ar.loop lessons for arguslog. The rulebooks are `ar-micronaut-conventions` (§K1–§K18) and `ar-micronaut-test-conventions` (§T1–§T8). If they are not in context, read them before reviewing; if unavailable, return `VERDICT=BLOCKED RULEBOOK=missing`.
 
 The caller provides an eight-cell lesson row, both rulebooks, the review fingerprint and the reason automatic application requested review. The fingerprint binds approval to those inputs; it is not itself approval.
 

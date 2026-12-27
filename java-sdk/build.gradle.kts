@@ -130,7 +130,7 @@ mavenPublishing {
               2. Spring Boot — autoconfig wires the client at @PostConstruct, flushes at @PreDestroy.
                  Configure via the standard arguslog.* properties (dsn, environment, release,
                  sample-rate, scrubbing, debug). No-op when arguslog.dsn is empty.
-              3. Logback — drop org.arguslog.sdk.logback.ArguslogLogbackAppender into logback-spring.xml
+              3. Logback — drop org.arguslog.sdk.logback.ArguslogLogbackAppender into logback.xml (logback-spring.xml in Spring Boot)
                  and every log.error(...) call ships its throwable. UnsynchronizedAppenderBase, so
                  high-volume loggers don't serialize on it; the SDK's bounded queue is the
                  back-pressure boundary.

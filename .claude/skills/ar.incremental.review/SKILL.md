@@ -23,7 +23,7 @@ target itself is in another language.
   - a claim, an analysis or a plan from the conversation: its exact text, saved as `round-<n>.md`.
 - **Yardstick.** Copy verbatim what the target must satisfy: the operator's request, acceptance criteria, the
   question an analysis answers, and the rule sources that apply (root and project-level `AGENTS.md`, cookbooks, rule files
-  such as `.claude/skills/ar-spring-conventions/SKILL.md`, `.claude/skills/ar-spring-test-conventions/SKILL.md`
+  such as `.claude/skills/ar-micronaut-conventions/SKILL.md`, `.claude/skills/ar-micronaut-test-conventions/SKILL.md`
   and `.claude/skills/ar.loop/references/stack.md`, a skill's own hard rules). Do not invent extra criteria.
 - **Scope.** Only what the target adds or changes is reviewed. Pre-existing issues outside it and proposals that
   widen the task are not findings; list them separately at the end.
@@ -31,7 +31,7 @@ target itself is in another language.
 ## 2. Review round (fresh reviewer each round)
 
 Delegate each round to a **new** read-only reviewer subagent; never reuse the previous round's reviewer, so no
-round is anchored on an earlier verdict. For Java production or test code of this repository use `ar-spring-reviewer`;
+round is anchored on an earlier verdict. For Java production or test code of this repository use `ar-micronaut-reviewer`;
 otherwise a general-purpose agent. The delegation tool per host is in
 `.claude/skills/ar.loop/references/hosts.md`.
 

@@ -30,4 +30,6 @@ Canonical agents are maintained in `.claude/agents/`. The renderer writes `.code
 
 The project package contains Jira helpers, but the availability and authentication of issue-tracker tools are host-specific. Read helper instructions before any external write; comments and estimates require their documented confirmation gates. If a required read-only integration is unavailable, record that limitation and continue with repository evidence where possible.
 
+The G1 and run close hooks look for run logs in the session's project directory. In a session whose project directory is not the task worktree they do not see the run, so its G1 and closing contracts are checked by hand (`SKILL.md`, Start and resume).
+
 Do not claim a hook is active because its config file exists. Check the running host's hook/trust state. Where a hook is unavailable, the written G1 and role-boundary rules still apply.

@@ -4,7 +4,7 @@ description: 'Triage the arguslog working tree before committing — flag junk, 
 argument-hint: '[scope or message hint]'
 ---
 
-LOOP: ar.commit@2026-12-26.1
+LOOP: ar.commit@2026-12-27.1
 
 # AR Commit — arguslog
 
@@ -49,8 +49,8 @@ No agents or hooks are required. The procedure and the rules are the same on eve
    from file names alone.
 5. **Find the GitHub issue number**, if the user or the conversation names one. It is optional: the history
    carries no ticket keys. Never invent one.
-6. On `main`, the integration branch, flag it and ask once whether to commit
-   here or branch first.
+6. On `main`, the integration branch, stop: the change belongs in a task worktree (`AGENTS.md`, "Worktree").
+   Commit here only when the user explicitly asked for it.
 7. Nothing to commit? Say so and stop. Do not manufacture a change.
 
 **Already staged content:** if the index is non-empty, someone staged it deliberately. Do not unstage

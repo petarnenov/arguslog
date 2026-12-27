@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const script = fileURLToPath(new URL('./preflight.mjs', import.meta.url));
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
-const BOOKS = ['ar-spring-conventions', 'ar-spring-test-conventions'];
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
+const BOOKS = ['ar-micronaut-conventions', 'ar-micronaut-test-conventions'];
 const SKILLS = ['ar.loop', 'ar.merge', 'ar.commit', 'ar.jira.comment', 'ar.jira.retro', 'ar.jira.estimate.hh',
     'ar.sync', 'ar.incremental.review'];
 const SUPPORT_FILES = ['ar.loop/lessons.md', 'ar.loop/references/cost-controls.md', 'ar.loop/references/stack.md',
@@ -54,7 +54,7 @@ function repository(t) {
         fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`);
         fs.chmodSync(path.join(bin, name), 0o755);
     };
-    BOOKS.forEach((book) => put(`.claude/skills/${book}/SKILL.md`, 'RULEBOOK: ar-spring@2026-01-01.1\n'));
+    BOOKS.forEach((book) => put(`.claude/skills/${book}/SKILL.md`, 'RULEBOOK: ar-micronaut@2026-01-01.1\n'));
     SKILLS.forEach((skill) => put(`.claude/skills/${skill}/SKILL.md`, 'LOOP: 2026-11-20.1\n'));
     SUPPORT_FILES.forEach((file) => put(`.claude/skills/${file}`));
     AGENTS.forEach((agent) => put(`.claude/agents/${agent}.md`, `---\nname: ${agent}\nskills:\n${BOOKS.map((book) => `  - ${book}`).join('\n')}\nmodel: sonnet\n---\nbody\n`));
@@ -135,7 +135,7 @@ test('an empty repository lists the missing books, agents, hooks and project fil
     const result = preflight([], { cwd: empty });
     assert.equal(result.status, 1);
     assert.equal(firstLine(result), 'PREFLIGHT=MISSING module=all host=claude');
-    for (const line of ['missing  .claude/skills/ar-spring-conventions/SKILL.md', 'missing  .claude/agents/ar-spring-writer.md',
+    for (const line of ['missing  .claude/skills/ar-micronaut-conventions/SKILL.md', 'missing  .claude/agents/ar-micronaut-writer.md',
         'missing  .claude/hooks/path-guard.py', 'missing  .claude/skills/ar.loop/scripts/learn.mjs',
         'missing  .claude/skills/ar.loop/scripts/learn.test.mjs', 'missing  package.json', 'missing  services/api/',
         'missing  infra/']) {
@@ -145,35 +145,35 @@ test('an empty repository lists the missing books, agents, hooks and project fil
 
 test('a rulebook or skill without its version line is reported', (t) => {
     const { put, preflight } = repository(t);
-    put('.claude/skills/ar-spring-conventions/SKILL.md', 'no version here\n');
+    put('.claude/skills/ar-micronaut-conventions/SKILL.md', 'no version here\n');
     put('.claude/skills/ar.merge/SKILL.md', 'no version here either\n');
     const result = preflight();
     assert.equal(result.status, 1);
     assert.equal(firstLine(result), 'PREFLIGHT=MISSING module=all host=claude');
-    assert.match(result.stdout, /^missing {2}RULEBOOK line in \.claude\/skills\/ar-spring-conventions\/SKILL\.md$/m);
+    assert.match(result.stdout, /^missing {2}RULEBOOK line in \.claude\/skills\/ar-micronaut-conventions\/SKILL\.md$/m);
     assert.match(result.stdout, /^missing {2}RULEBOOK\/LOOP\/SYNC version line in \.claude\/skills\/ar\.merge\/SKILL\.md$/m);
 });
 
 test('an agent without a skills list is stale and a skill it names must exist', (t) => {
     const { put, remove, preflight } = repository(t);
-    put('.claude/agents/ar-spring-reviewer.md', '---\nname: ar-spring-reviewer\nmodel: sonnet\n---\nbody\n');
-    put('.claude/agents/ar-spring-writer.md', '---\nname: ar-spring-writer\nskills:\n  - ar-spring-conventions\n  - ghost-book\nmodel: sonnet\n---\n');
+    put('.claude/agents/ar-micronaut-reviewer.md', '---\nname: ar-micronaut-reviewer\nmodel: sonnet\n---\nbody\n');
+    put('.claude/agents/ar-micronaut-writer.md', '---\nname: ar-micronaut-writer\nskills:\n  - ar-micronaut-conventions\n  - ghost-book\nmodel: sonnet\n---\n');
     const result = preflight();
     assert.equal(result.status, 1);
     assert.match(result.stdout, /^missing {2}\.claude\/skills\/ghost-book\/SKILL\.md$/m);
-    assert.match(result.stdout, /^stale {4}ar-spring-reviewer\.md has no skills: list \(rulebooks are not preloaded\)$/m);
-    remove('.claude/agents/ar-spring-test-writer.md');
-    assert.match(preflight().stdout, /^missing {2}\.claude\/agents\/ar-spring-test-writer\.md$/m);
+    assert.match(result.stdout, /^stale {4}ar-micronaut-reviewer\.md has no skills: list \(rulebooks are not preloaded\)$/m);
+    remove('.claude/agents/ar-micronaut-test-writer.md');
+    assert.match(preflight().stdout, /^missing {2}\.claude\/agents\/ar-micronaut-test-writer\.md$/m);
 });
 
 test('a personal agent of the same name is reported as shadowing', (t) => {
     const { home, preflight } = repository(t);
     fs.mkdirSync(path.join(home, '.claude/agents'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.claude/agents/ar-spring-writer.md'), 'personal\n');
+    fs.writeFileSync(path.join(home, '.claude/agents/ar-micronaut-writer.md'), 'personal\n');
     const result = preflight();
     assert.equal(result.status, 1);
     assert.equal(firstLine(result), 'PREFLIGHT=STALE module=all host=claude');
-    assert.match(result.stdout, /^stale {4}~\/\.claude\/agents\/ar-spring-writer\.md shadows the project agent; remove or align it$/m);
+    assert.match(result.stdout, /^stale {4}~\/\.claude\/agents\/ar-micronaut-writer\.md shadows the project agent; remove or align it$/m);
 });
 
 test('a failing lessons check is stale and quotes at most three error lines', (t) => {

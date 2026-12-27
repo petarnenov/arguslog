@@ -23,6 +23,9 @@ updates:
         patterns:
           - 'org.springframework*'
           - 'org.springframework.boot:*'
+      micronaut:
+        patterns:
+          - 'io.micronaut*'
 
   - package-ecosystem: github-actions
     directory: /

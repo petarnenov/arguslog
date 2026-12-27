@@ -263,15 +263,15 @@ The `R2_*` names work with any S3-compatible store.
 
 Keys of `secrets.existingSecret`. Only the first is mandatory.
 
-| Key                                                                                                                  | Used by             | Notes                                                            |
-| -------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------- |
-| `ARGUSLOG_ALERTS_SECRET_KEY`                                                                                         | api, worker         | Base64 of 32 random bytes (`openssl rand -base64 32`). See below |
-| `ARGUSLOG_DSN`                                                                                                       | api, ingest, worker | DSN the services report their own errors to                      |
-| `RESEND_API_KEY`                                                                                                     | api, worker         | Invitation and alert e-mails. Empty: logged and dropped          |
-| `TELEGRAM_BOT_TOKEN`                                                                                                 | worker              | Telegram alerts. Empty: logged and dropped                       |
-| `SLACK_SIGNING_SECRET`                                                                                               | api                 | Empty: `/api/v1/slack/commands` rejects everything               |
-| `SLACK_CLIENT_SECRET`, `SLACK_OAUTH_STATE_SECRET`                                                                    | api                 | See [Slack](#slack-workspace-integration)                        |
-| `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_PUBLIC_KEY` | api                 | Declared for the removed payment features; leave unset           |
+| Key                                                                                                                  | Used by             | Notes                                                                  |
+| -------------------------------------------------------------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------- |
+| `ARGUSLOG_ALERTS_SECRET_KEY`                                                                                         | api, worker         | Base64 of 32 random bytes (`openssl rand -base64 32`). See below       |
+| `ARGUSLOG_DSN`                                                                                                       | api, ingest, worker | DSN the services report their own errors to; invalid: off, one warning |
+| `RESEND_API_KEY`                                                                                                     | api, worker         | Invitation and alert e-mails. Empty: logged and dropped                |
+| `TELEGRAM_BOT_TOKEN`                                                                                                 | worker              | Telegram alerts. Empty: logged and dropped                             |
+| `SLACK_SIGNING_SECRET`                                                                                               | api                 | Empty: `/api/v1/slack/commands` rejects everything                     |
+| `SLACK_CLIENT_SECRET`, `SLACK_OAUTH_STATE_SECRET`                                                                    | api                 | See [Slack](#slack-workspace-integration)                              |
+| `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, `NOWPAYMENTS_API_KEY`, `NOWPAYMENTS_IPN_SECRET`, `NOWPAYMENTS_PUBLIC_KEY` | api                 | Declared for the removed payment features; leave unset                 |
 
 ### Optional variables (`api.env`, `ingest.env`, `worker.env`, `mcp.env`)
 
@@ -342,7 +342,8 @@ Keep a copy of the key with your backups.
 1. Create an organization and a project for Arguslog itself in the dashboard and
    copy its DSN.
 2. For the services, add it as `ARGUSLOG_DSN` to the application Secret and
-   restart them.
+   restart them. They report startup, uncaught-thread and framework-logged
+   errors too. An invalid DSN leaves self-monitoring off with one warning.
 3. For the browser applications, set `web.dogfoodDsn` and `landing.dogfoodDsn`
    and run [`helm upgrade`](#changing-chart-values). The browser DSN is visible to every visitor.
 

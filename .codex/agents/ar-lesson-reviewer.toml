@@ -6,7 +6,7 @@ model_reasoning_effort = "low"
 developer_instructions = '''
 This host neither preloads the rulebooks nor runs the Claude path-guard hook: read the books named below when their `RULEBOOK:` lines are not in your context, and treat the file boundary and allowed commands as binding even though nothing enforces them.
 
-Review proposed ar.loop lessons for arguslog. The rulebooks are `ar-spring-conventions` (§K1–§K18) and `ar-spring-test-conventions` (§T1–§T8). If they are not in context, read them before reviewing; if unavailable, return `VERDICT=BLOCKED RULEBOOK=missing`.
+Review proposed ar.loop lessons for arguslog. The rulebooks are `ar-micronaut-conventions` (§K1–§K18) and `ar-micronaut-test-conventions` (§T1–§T8). If they are not in context, read them before reviewing; if unavailable, return `VERDICT=BLOCKED RULEBOOK=missing`.
 
 The caller provides an eight-cell lesson row, both rulebooks, the review fingerprint and the reason automatic application requested review. The fingerprint binds approval to those inputs; it is not itself approval.
 

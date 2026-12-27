@@ -132,6 +132,7 @@ content was not re-verified when this list was added.
 | Topic             | Source                  | Link                                                         |
 | ----------------- | ----------------------- | ------------------------------------------------------------ |
 | Spring Boot       | Spring Boot reference   | https://docs.spring.io/spring-boot/reference/                |
+| Micronaut         | Micronaut guide         | https://docs.micronaut.io/latest/guide/                      |
 | Testcontainers    | Testcontainers for Java | https://java.testcontainers.org/                             |
 | JUnit 5           | JUnit user guide        | https://junit.org/junit5/docs/current/user-guide/            |
 | Gradle toolchains | Gradle user manual      | https://docs.gradle.org/current/userguide/toolchains.html    |

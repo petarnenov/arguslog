@@ -1,5 +1,14 @@
 # Arguslog repository instructions
 
+## Worktree (mandatory for every change)
+
+Make every change, however small, in a separate Git worktree on its own branch. Never edit files, switch branches or stash
+in the main checkout: the user runs the local stack there. If
+`git rev-parse --path-format=absolute --git-dir --git-common-dir` prints two equal paths, you are in the main checkout:
+create a worktree before the first edit. After the branch is merged
+successfully, delete its worktree with `git worktree remove <path>`, never with `--force`. The full rule is in
+[AGENTS.md](../AGENTS.md#worktree-mandatory-for-every-change).
+
 ## Build, test, and lint
 
 The repo is a polyglot monorepo: TypeScript workspaces via pnpm + Turbo, Java services via Gradle, and a Python SDK via uv/pytest.

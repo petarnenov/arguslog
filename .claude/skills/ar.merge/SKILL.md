@@ -43,7 +43,7 @@ Use `git merge-tree --write-tree HEAD <incoming-sha>` where available to identif
   never hand-merged, and every consumer must still match;
 - `services/api/src/main/resources/db/migration/`: two sides may claim the same `V<N>` version; migrations are
   forward-only and an applied one is never edited;
-- ports-and-adapters layers and row-level security (`ar-spring-conventions` §K1, §K3, §K4);
+- ports-and-adapters layers and row-level security (`ar-micronaut-conventions` §K1, §K3, §K4);
 - `settings.gradle.kts`, `buildSrc/`, module `build.gradle.kts` files and `gradle/libs.versions.toml`;
 - `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json` and `python-sdk/uv.lock`;
 - SDK and CLI versions and `CHANGELOG.md` (release output);

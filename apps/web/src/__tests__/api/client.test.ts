@@ -93,7 +93,7 @@ describe('apiFetch', () => {
     expect(err.problem.title).toBe('HTTP 502');
   });
 
-  it("normalizes Spring's default error JSON into title/detail", async () => {
+  it("normalizes the API's default error JSON into title/detail", async () => {
     globalThis.fetch = (async () =>
       new Response(
         JSON.stringify({

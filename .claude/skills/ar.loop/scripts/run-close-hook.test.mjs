@@ -221,13 +221,13 @@ test('requiresAdrReview needs both tracked ADRs and a code writer delegation', (
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'close-adr-test-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);
-    const withWriter = '# x status: done\n## Delegations\n- ar-spring-writer T1 done\n## Review\n';
+    const withWriter = '# x status: done\n## Delegations\n- ar-micronaut-writer T1 done\n## Review\n';
     assert.equal(requiresAdrReview(root, withWriter), false);
     fs.mkdirSync(path.join(root, 'docs/adr'), { recursive: true });
     fs.writeFileSync(path.join(root, 'docs/adr/0001.md'), 'status: accepted\n');
     spawnSync('git', ['-C', root, 'add', 'docs']);
     assert.equal(requiresAdrReview(root, withWriter), true);
-    assert.equal(requiresAdrReview(root, '# x status: done\n## Delegations\nnone\n## Review\nar-spring-writer\n'), false);
+    assert.equal(requiresAdrReview(root, '# x status: done\n## Delegations\nnone\n## Review\nar-micronaut-writer\n'), false);
 });
 
 const G2_GAP = '`tier: HIGH` run without a `G2: approved|authorized` line under `## Gates` (step 9)';

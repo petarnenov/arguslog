@@ -51,8 +51,8 @@ function isDevHost(host: string): boolean {
     return true;
   }
   // RFC1918 private ranges: 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16. A device on the same LAN
-  // pointing at the dev box's LAN IP (e.g. 192.168.x.y) is still a dev-mode transport — Spring
-  // Boot ingest only listens on plain HTTP locally; without this, the SDK would upgrade to HTTPS
+  // pointing at the dev box's LAN IP (e.g. 192.168.x.y) is still a dev-mode transport — the
+  // ingest service only listens on plain HTTP locally; without this, the SDK would upgrade to HTTPS
   // and fail the TLS handshake silently.
   const parts = bare.split('.').map((s) => Number(s));
   if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {

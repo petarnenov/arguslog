@@ -68,13 +68,13 @@ dependencies {
     implementation(project(":lib:plan-tier"))
     implementation(project(":lib:r2-config"))
     implementation(project(":lib:service-operations"))
-    // Dogfood — emits the api's own errors back into Arguslog via the Logback appender. SDK
+    // Dogfood — reports the api's own unhandled and logged errors back into Arguslog. SDK
     // is no-op until ARGUSLOG_DSN is configured (always unset in tests + local dev).
-    implementation(project(":java-sdk"))
+    implementation(project(":java-sdk:micronaut"))
     runtimeOnly(libs.flyway.postgres)
     runtimeOnly(libs.logback.classic)
     runtimeOnly(libs.snakeyaml)
-    // TODO(P4): bucket4j-redis for quotas; OTel starter; Pact contracts.
+    // TODO(P4): bucket4j-redis for quotas; Micronaut OpenTelemetry tracing; Pact contracts.
 
     // Test sources read controllers whose class files carry these annotations.
     testCompileOnly(libs.micronaut.openapi.annotations)

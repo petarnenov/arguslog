@@ -11,8 +11,8 @@ import org.arguslog.sdk.Level;
 
 /**
  * Logback {@code AppenderBase} that forwards ERROR (and optionally WARN) level events to the static
- * {@link Arguslog} client. Drop-in: declare the appender in {@code logback-spring.xml} and route
- * the root logger or any chosen logger to it.
+ * {@link Arguslog} client. Drop-in: declare the appender in {@code logback.xml} ({@code
+ * logback-spring.xml} in Spring Boot) and route the root logger or any chosen logger to it.
  *
  * <p>If the {@link Arguslog} client is not initialized (no {@code arguslog.dsn} property), captures
  * become no-ops — the appender stays in the chain without producing errors at boot.

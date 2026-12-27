@@ -16,7 +16,7 @@ const G2_GATE_FROM = { date: '2026-12-20', minor: 1 };
 const G2_GATE_LINE = /^\s*-?\s*G2: (?:approved|authorized)\b/m;
 const OPEN_TASK = /^- \[ \] T\d+\b/m;
 const ADR_VERDICT = /^ADR-review: (PASS|BLOCK)\b/gm;
-const CODE_WRITER = 'ar-spring-writer';
+const CODE_WRITER = 'ar-micronaut-writer';
 const LISTED_DIRTY_PATHS = 5;
 
 // Tracked `adr` directories (any case), sorted.

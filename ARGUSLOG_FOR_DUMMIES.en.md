@@ -67,7 +67,7 @@ We have **many** kinds of helpers, because games are written in different langua
 - 🟨 **JavaScript helper** (`sdk-browser`) — for web games
 - ⚛️ **React helper** (`sdk-react`) — for React apps
 - 🟢 **Node helper** (`sdk-node`) — for server apps
-- ☕ **Java helper** (`java-sdk`) — for Spring Boot
+- ☕ **Java helper** (`java-sdk`) — for Spring Boot and Micronaut
 - 🐍 **Python helper** (`python-sdk`) — for Django/FastAPI
 - 📱 **React Native helper** — for phone apps
 - 🛍️ **Web3 helper** — for blockchain games

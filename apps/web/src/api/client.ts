@@ -34,7 +34,7 @@ async function readProblem(res: Response): Promise<ProblemDetail> {
   if (ct.includes('application/problem+json') || ct.includes('application/json')) {
     try {
       const body = (await res.json()) as Record<string, unknown>;
-      // Spring's default error JSON ({timestamp,status,error,path,message?}) lacks the RFC 9457
+      // The API's default error JSON ({timestamp,status,error,path}) lacks the RFC 9457
       // title/detail fields — without this normalization the UI would render an empty alert.
       const title =
         typeof body.title === 'string'

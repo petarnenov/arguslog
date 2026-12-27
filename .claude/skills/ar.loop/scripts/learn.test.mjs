@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 const script = process.env.LEARN_SCRIPT || fileURLToPath(new URL('./learn.mjs', import.meta.url));
 const ledger = '.claude/skills/ar.loop/lessons.md';
-const codeBook = '.claude/skills/ar-spring-conventions/SKILL.md';
-const testBook = '.claude/skills/ar-spring-test-conventions/SKILL.md';
+const codeBook = '.claude/skills/ar-micronaut-conventions/SKILL.md';
+const testBook = '.claude/skills/ar-micronaut-test-conventions/SKILL.md';
 const safeRule = 'Inject a clock when testing expiration boundaries.';
-const defaultCodeBook = 'RULEBOOK: ar-spring@2026-01-01.1\n## §K1. Security\n- **§K1.1** (P1) Fail closed.\n';
+const defaultCodeBook = 'RULEBOOK: ar-micronaut@2026-01-01.1\n## §K1. Security\n- **§K1.1** (P1) Fail closed.\n';
 function fixture(t, { status = 'proposed', target = 'tests §T3 (P2)', rule = safeRule, codeText = defaultCodeBook } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-test-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -19,8 +19,8 @@ function fixture(t, { status = 'proposed', target = 'tests §T3 (P2)', rule = sa
     const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
     put(ledger, `## Runs\n\n## Lessons\n| K30 | ${status} | 1 | clock bug | injection | a2a9fdd | ${target} | ${rule} |\n`);
     put(codeBook, codeText);
-    put(testBook, 'RULEBOOK: ar-spring-tests@2026-01-01.1\n## §T3. Time\n- **§T3.1** (P2) Keep tests deterministic.\n\n## §T5. Coverage\n- **§T5.1** (P1) Every touched production class reaches ≥85 % line coverage, measured.\n');
-    for (const file of ['.claude/skills/ar.loop/SKILL.md', ...['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'].map(n => `.claude/agents/${n}.md`)]) put(file, 'fixture\n');
+    put(testBook, 'RULEBOOK: ar-micronaut-tests@2026-01-01.1\n## §T3. Time\n- **§T3.1** (P2) Keep tests deterministic.\n\n## §T5. Coverage\n- **§T5.1** (P1) Every touched production class reaches ≥85 % line coverage, measured.\n');
+    for (const file of ['.claude/skills/ar.loop/SKILL.md', ...['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'].map(n => `.claude/agents/${n}.md`)]) put(file, 'fixture\n');
     const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8' });
     const key = () => { const result = run('review-key', '--id', 'K30'); assert.equal(result.status, 0, result.stderr); return result.stdout.trim(); };
     const log = (name, start, status = 'done', marker = 'none') => {
@@ -288,7 +288,7 @@ test('first recurrence removes only the lesson rule and bumps book version', t =
     const before = [f.read(ledger), f.read(testBook)]; f.run('validate', '--dry-run'); assert.deepEqual([f.read(ledger), f.read(testBook)], before);
     assert.equal(f.run('validate').status, 0); assert.match(f.read(ledger), /reverted@/);
     assert.doesNotMatch(f.read(testBook), /\(K30\)/); assert.match(f.read(testBook), /85 % line coverage, measured/);
-    assert.doesNotMatch(f.read(testBook), /RULEBOOK: ar-spring-tests@2026-01-01.1/);
+    assert.doesNotMatch(f.read(testBook), /RULEBOOK: ar-micronaut-tests@2026-01-01.1/);
     assert.equal(f.run('check').status, 0);
 });
 test('ambiguous or modified rule cannot be silently retired', t => {
@@ -441,7 +441,7 @@ test('N6 protected retirement records blocked reason once and stays fail-closed'
     assert.notEqual(f.run('check').status, 0);
 });
 
-const dependencyBook = (...rules) => `RULEBOOK: ar-spring@2026-01-01.1\n## §K9. Dependencies\n${rules.map(rule => `${rule}\n`).join('')}`;
+const dependencyBook = (...rules) => `RULEBOOK: ar-micronaut@2026-01-01.1\n## §K9. Dependencies\n${rules.map(rule => `${rule}\n`).join('')}`;
 const ruleNumbersIn = (book, anchor) => [...book.matchAll(new RegExp(`^- \\*\\*§${anchor}\\.(\\d+)`, 'gm'))].map(match => Number(match[1]));
 function applyToDependencies(t, codeText, target = 'conventions §K9 (P1)') {
     const f = fixture(t, { target, codeText });
@@ -468,7 +468,7 @@ test('multi-digit rule numbers are read in full', t => {
     assertAppliedAs(t, dependencyBook('- **§K9.10 (P1)** Add a dependency only when needed.', '- **§K9.2** (P2) Record the license.'), 11);
 });
 test('rule numbers in adjacent sections do not leak into the target section', t => {
-    const codeText = 'RULEBOOK: ar-spring@2026-01-01.1\n## §K1. Security\n- **§K1.7 (P1)** Fail closed.\n\n## §K9. Dependencies\n- **§K9.1 (P1)** Add a dependency only when needed.\n\n## §K10. Observability\n- **§K10.8 (P1)** Sanitize telemetry.\n';
+    const codeText = 'RULEBOOK: ar-micronaut@2026-01-01.1\n## §K1. Security\n- **§K1.7 (P1)** Fail closed.\n\n## §K9. Dependencies\n- **§K9.1 (P1)** Add a dependency only when needed.\n\n## §K10. Observability\n- **§K10.8 (P1)** Sanitize telemetry.\n';
     assertAppliedAs(t, codeText, 2);
 });
 for (const existing of ['- **§K9.1 (P1)** Add a dependency only when needed.', '- **§K9.1** (P2) Add a dependency only when needed.']) {

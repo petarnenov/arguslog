@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const HOSTS = ['claude', 'codex', 'copilot'];
 const SKILL = '.claude/skills/ar.loop/SKILL.md';
-const AGENTS = ['ar-spring-writer', 'ar-spring-test-writer', 'ar-spring-reviewer', 'ar-lesson-reviewer'];
+const AGENTS = ['ar-micronaut-writer', 'ar-micronaut-test-writer', 'ar-micronaut-reviewer', 'ar-lesson-reviewer'];
 
 // Each host lists required files and text. Null means no hook by design.
 export const GATES = {
