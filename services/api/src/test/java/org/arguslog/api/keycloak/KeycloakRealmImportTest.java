@@ -2,8 +2,6 @@ package org.arguslog.api.keycloak;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dasniko.testcontainers.keycloak.KeycloakContainer;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -17,9 +15,11 @@ import java.util.List;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Locks the {@code services/keycloak/realm/arguslog-realm.json} export as a contract.
+ * Locks the {@code infra/helm/arguslog/files/realm.json} export as a contract.
  *
  * <p>Two layers of validation:
  *
@@ -33,8 +33,8 @@ import org.junit.jupiter.api.Test;
  * </ol>
  *
  * <p>Live token issuance + admin-API assertions need bootstrap-admin auth, which is brittle across
- * Keycloak 25's KC_BOOTSTRAP_ADMIN_* migration; deferred to the JWT-aware integration test that
- * lands when api gains its first JWT-secured endpoint.
+ * Keycloak's KC_BOOTSTRAP_ADMIN_* migration; deferred to the JWT-aware integration test that lands
+ * when api gains its first JWT-secured endpoint.
  */
 class KeycloakRealmImportTest {
 
@@ -58,7 +58,7 @@ class KeycloakRealmImportTest {
 
   @Test
   void realmHasStableIdAndDevSettings() {
-    assertThat(realmJson.path("realm").asText()).isEqualTo("arguslog");
+    assertThat(realmJson.path("realm").asString()).isEqualTo("arguslog");
     assertThat(realmJson.path("enabled").asBoolean()).isTrue();
     assertThat(realmJson.path("registrationAllowed").asBoolean()).isTrue();
     assertThat(realmJson.path("loginWithEmailAllowed").asBoolean()).isTrue();
@@ -71,10 +71,10 @@ class KeycloakRealmImportTest {
     assertThat(client.path("publicClient").asBoolean()).isTrue();
     assertThat(client.path("standardFlowEnabled").asBoolean()).isTrue();
     // PKCE pin: prevents the auth code being usable without the verifier.
-    assertThat(client.path("attributes").path("pkce.code.challenge.method").asText())
+    assertThat(client.path("attributes").path("pkce.code.challenge.method").asString())
         .isEqualTo("S256");
-    assertThat(asTextList(client.path("redirectUris"))).contains("http://localhost:5173/*");
-    assertThat(asTextList(client.path("webOrigins"))).contains("http://localhost:5173");
+    assertThat(asStringList(client.path("redirectUris"))).contains("http://localhost:5173/*");
+    assertThat(asStringList(client.path("webOrigins"))).contains("http://localhost:5173");
   }
 
   @Test
@@ -97,8 +97,28 @@ class KeycloakRealmImportTest {
 
   @Test
   void realmRolesIncludeUserAndStaff() {
-    List<String> roles = asTextList(realmJson.path("roles").path("realm"), "name");
+    List<String> roles = asStringList(realmJson.path("roles").path("realm"), "name");
     assertThat(roles).contains("arguslog:user", "arguslog:staff");
+  }
+
+  @Test
+  void noClientShipsASecret() {
+    JsonNode clients = realmJson.path("clients");
+    assertThat(clients).isNotEmpty();
+    for (JsonNode client : clients) {
+      assertThat(client.has("secret")).as(client.path("clientId").asString()).isFalse();
+    }
+  }
+
+  @Test
+  void realmShipsWithoutIdentityProviders() {
+    assertThat(realmJson.has("identityProviders")).isFalse();
+  }
+
+  @Test
+  void smtpPasswordIsAnEnvironmentPlaceholder() {
+    assertThat(realmJson.path("smtpServer").path("password").asString())
+        .isEqualTo("${KEYCLOAK_SMTP_PASSWORD}");
   }
 
   // ── live import smoke ───────────────────────────────────────────────────
@@ -106,20 +126,20 @@ class KeycloakRealmImportTest {
   @Test
   void keycloakAcceptsTheImportAndExposesTheExpectedDiscoveryShape() throws Exception {
     keycloak =
-        new KeycloakContainer("quay.io/keycloak/keycloak:25.0")
+        new KeycloakContainer("quay.io/keycloak/keycloak:26.1")
             .withRealmImportFile("arguslog-realm.json");
     keycloak.start();
 
     String baseUrl = keycloak.getAuthServerUrl();
     JsonNode discovery = getJson(baseUrl + "/realms/arguslog/.well-known/openid-configuration");
 
-    assertThat(discovery.path("issuer").asText()).isEqualTo(baseUrl + "/realms/arguslog");
-    assertThat(discovery.path("token_endpoint").asText())
+    assertThat(discovery.path("issuer").asString()).isEqualTo(baseUrl + "/realms/arguslog");
+    assertThat(discovery.path("token_endpoint").asString())
         .startsWith(baseUrl + "/realms/arguslog/protocol/openid-connect/token");
-    assertThat(discovery.path("jwks_uri").asText()).contains("/protocol/openid-connect/certs");
+    assertThat(discovery.path("jwks_uri").asString()).contains("/protocol/openid-connect/certs");
     // PKCE must be advertised — the browser SDK depends on it.
     assertThat(discovery.path("code_challenge_methods_supported").toString()).contains("S256");
-    assertThat(asTextList(discovery.path("response_types_supported"))).contains("code");
+    assertThat(asStringList(discovery.path("response_types_supported"))).contains("code");
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────
@@ -128,24 +148,24 @@ class KeycloakRealmImportTest {
     JsonNode clients = realmJson.path("clients");
     assertThat(clients.isArray()).isTrue();
     for (JsonNode client : clients) {
-      if (clientId.equals(client.path("clientId").asText())) {
+      if (clientId.equals(client.path("clientId").asString())) {
         return client;
       }
     }
     throw new AssertionError("client not found in realm: " + clientId);
   }
 
-  private static List<String> asTextList(JsonNode array) {
+  private static List<String> asStringList(JsonNode array) {
     List<String> out = new java.util.ArrayList<>();
     if (!array.isArray()) return out;
-    array.forEach(n -> out.add(n.asText()));
+    array.forEach(n -> out.add(n.asString()));
     return out;
   }
 
-  private static List<String> asTextList(JsonNode array, String field) {
+  private static List<String> asStringList(JsonNode array, String field) {
     List<String> out = new java.util.ArrayList<>();
     if (!array.isArray()) return out;
-    array.forEach(n -> out.add(n.path(field).asText()));
+    array.forEach(n -> out.add(n.path(field).asString()));
     return out;
   }
 
@@ -161,9 +181,10 @@ class KeycloakRealmImportTest {
   }
 
   private static Path resolveRealmJson() {
-    // The Gradle build copies services/keycloak/realm/arguslog-realm.json into
-    // build/resources/test as a `processTestResources` step (see services/api/build.gradle.kts),
-    // so the canonical lookup goes through the classpath. Filesystem-relative paths broke on
+    // The Gradle build copies infra/helm/arguslog/files/realm.json to
+    // build/resources/test/arguslog-realm.json in `processTestResources` (see
+    // services/api/build.gradle.kts), so the canonical lookup goes through the classpath.
+    // Filesystem-relative paths broke on
     // CI runners where the JVM cwd differs from a developer's "run from services/api" flow.
     URL resource = KeycloakRealmImportTest.class.getResource("/arguslog-realm.json");
     if (resource == null) {

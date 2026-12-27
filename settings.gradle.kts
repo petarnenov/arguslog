@@ -24,4 +24,5 @@ include(
     ":lib:crypto-aes-gcm",
     ":lib:plan-tier",
     ":lib:r2-config",
+    ":lib:service-operations",
 )

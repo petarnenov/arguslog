@@ -1,0 +1,66 @@
+name: Images
+
+# Publishes the container images that infra/helm/arguslog deploys, as
+# ghcr.io/<owner>/arguslog/<name>:<tag>. The chart takes one image.tag for every workload, so
+# each run builds all seven images. Pull requests do not trigger this workflow.
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Image — ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: api
+            dockerfile: services/api/Dockerfile
+          - image: ingest
+            dockerfile: services/ingest/Dockerfile
+          - image: worker
+            dockerfile: services/worker/Dockerfile
+          - image: web
+            dockerfile: apps/web/Dockerfile
+          - image: landing
+            dockerfile: apps/landing/Dockerfile
+          - image: mcp-server
+            dockerfile: packages/mcp-server/Dockerfile
+          - image: keycloak
+            dockerfile: services/keycloak/Dockerfile
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push
+        env:
+          IMAGE: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          set -euo pipefail
+          # Registry paths must be lowercase; account names need not be.
+          repository="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/arguslog/${IMAGE}"
+          tags=("$GITHUB_SHA")
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tags+=("$GITHUB_REF_NAME")
+          fi
+          tag_options=()
+          for tag in "${tags[@]}"; do
+            tag_options+=(--tag "${repository}:${tag}")
+          done
+          docker build --file "$DOCKERFILE" "${tag_options[@]}" .
+          for tag in "${tags[@]}"; do
+            docker push "${repository}:${tag}"
+          done

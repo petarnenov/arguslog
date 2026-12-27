@@ -2,128 +2,59 @@ package org.arguslog.api.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.api.application.CursorCodec.LongCursor;
 import org.arguslog.api.application.port.IssueRepository;
 import org.arguslog.api.domain.Issue;
-import org.arguslog.api.security.OrgContext;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcIssueRepositoryTest {
 
-  private static final DockerImageName TIMESCALE_IMAGE =
-      DockerImageName.parse("timescale/timescaledb:latest-pg16")
-          .asCompatibleSubstituteFor("postgres");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(TIMESCALE_IMAGE)
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
-
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static IssueRepository repository;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seedProject(dataSource);
-
-    // The repo's pinOrgContextForRls calls SET LOCAL, which only sticks inside a
-    // TX. Wrap every
-    // call in a TransactionTemplate so the test exercises the production path.
-    // Without this,
-    // set_config(local=true) silently degrades to session scope and leaks across
-    // pooled
-    // connections — flaky tests in disguise.
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcIssueRepository raw = new JdbcIssueRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     repository =
-        new IssueRepository() {
-          @Override
-          public List<Issue> page(
-              long projectId,
-              Optional<Issue.Status> status,
-              Optional<Issue.Level> level,
-              Optional<String> searchText,
-              Optional<org.arguslog.api.application.ListIssuesUseCase.AssigneeFilter> assignee,
-              Optional<LongCursor> cursor,
-              int limit) {
-            return tx.execute(
-                s -> raw.page(projectId, status, level, searchText, assignee, cursor, limit));
-          }
-
-          @Override
-          public Optional<Issue> findByProjectAndId(long projectId, long issueId) {
-            return tx.execute(s -> raw.findByProjectAndId(projectId, issueId));
-          }
-
-          @Override
-          public Optional<Issue> updateStatus(long projectId, long issueId, Issue.Status status) {
-            return tx.execute(s -> raw.updateStatus(projectId, issueId, status));
-          }
-
-          @Override
-          public Optional<Issue> updateAssignee(
-              long projectId, long issueId, java.util.UUID assigneeUserId) {
-            return tx.execute(s -> raw.updateAssignee(projectId, issueId, assigneeUserId));
-          }
-
-          @Override
-          public List<Issue> listIntroducedInRelease(long projectId, long releaseId, int limit) {
-            return tx.execute(s -> raw.listIntroducedInRelease(projectId, releaseId, limit));
-          }
-
-          @Override
-          public Optional<Issue> updateAiAnalysis(
-              long projectId, long issueId, String analysis, String model) {
-            return tx.execute(s -> raw.updateAiAnalysis(projectId, issueId, analysis, model));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            IssueRepository.class,
+            context.getBean(JdbcIssueRepository.class),
+            () -> organizationId);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void primeOrgContext() throws Exception {
-    OrgContext.set(1L); // tests query under the 'acme' org by default
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L; // tests query under the 'acme' org by default
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE issues RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clearOrgContext() {
-    OrgContext.clear();
   }
 
   @Test
@@ -320,6 +251,55 @@ class JdbcIssueRepositoryTest {
     assertThat(unassigned).extracting(Issue::fingerprint).containsExactly("ownerless");
   }
 
+  @Test
+  void findAndUpdatesReturnTheStoredIssueWithAbsentColumnsNull() {
+    insertIssue("a", "error", "unresolved", Instant.now());
+    Issue stored =
+        repository
+            .page(
+                101L,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                1)
+            .get(0);
+
+    assertThat(repository.findByProjectAndId(101L, stored.id())).contains(stored);
+    assertThat(stored.culprit()).isNull();
+    assertThat(stored.assigneeUserId()).isNull();
+    assertThat(stored.firstSeenReleaseId()).isNull();
+    assertThat(stored.firstSeenReleaseVersion()).isNull();
+    assertThat(stored.aiAnalysis()).isNull();
+    assertThat(stored.aiAnalysisModel()).isNull();
+    assertThat(stored.aiAnalyzedAt()).isNull();
+
+    assertThat(repository.updateStatus(101L, stored.id(), Issue.Status.RESOLVED))
+        .hasValueSatisfying(i -> assertThat(i.status()).isEqualTo(Issue.Status.RESOLVED));
+    java.util.UUID carol = java.util.UUID.randomUUID();
+    insertUser(carol, "carol@example.com");
+    assertThat(repository.updateAssignee(101L, stored.id(), carol))
+        .hasValueSatisfying(i -> assertThat(i.assigneeUserId()).isEqualTo(carol));
+    assertThat(repository.updateAssignee(101L, stored.id(), null))
+        .hasValueSatisfying(i -> assertThat(i.assigneeUserId()).isNull());
+    assertThat(repository.updateAiAnalysis(101L, stored.id(), "cause", "model-x"))
+        .hasValueSatisfying(
+            i -> {
+              assertThat(i.aiAnalysis()).isEqualTo("cause");
+              assertThat(i.aiAnalysisModel()).isEqualTo("model-x");
+              assertThat(i.aiAnalyzedAt()).isNotNull();
+            });
+  }
+
+  @Test
+  void updatesOfAnUnknownIssueAreEmpty() {
+    assertThat(repository.findByProjectAndId(101L, 9999L)).isEmpty();
+    assertThat(repository.updateStatus(101L, 9999L, Issue.Status.IGNORED)).isEmpty();
+    assertThat(repository.updateAssignee(101L, 9999L, null)).isEmpty();
+    assertThat(repository.updateAiAnalysis(101L, 9999L, "x", "y")).isEmpty();
+  }
+
   // ── helpers ─────────────────────────────────────────────────────────────
 
   private void insertIssue(String fingerprint, String level, String status, Instant lastSeen) {
@@ -368,7 +348,7 @@ class JdbcIssueRepositoryTest {
         500L);
     // Same release_id (500) but a different project — should NOT come back when querying
     // through project 102. Defence-in-depth on top of RLS.
-    OrgContext.set(2L);
+    organizationId = 2L;
     try {
       insertIssueWithReleaseId(
           "in-500-other",
@@ -379,7 +359,7 @@ class JdbcIssueRepositoryTest {
           "B",
           500L);
     } finally {
-      OrgContext.set(1L);
+      organizationId = 1L;
     }
 
     assertThat(repository.listIntroducedInRelease(101L, 500L, 50))
@@ -417,7 +397,7 @@ class JdbcIssueRepositoryTest {
                             first_seen_release_id)
              VALUES (?, NULL, ?, ?::issue_status, ?::event_level, ?, NULL, ?, ?, 1, ?)
         """;
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt = conn.prepareStatement(sql)) {
       stmt.setLong(1, projectId);
       stmt.setString(2, fingerprint);
@@ -446,7 +426,7 @@ class JdbcIssueRepositoryTest {
              VALUES (101, NULL, ?, 'unresolved'::issue_status, 'error'::event_level,
                      'Title for ' || ?, NULL, NOW(), NOW(), 1, ?)
         """;
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt = conn.prepareStatement(sql)) {
       stmt.setString(1, fingerprint);
       stmt.setString(2, fingerprint);
@@ -462,7 +442,7 @@ class JdbcIssueRepositoryTest {
   }
 
   private void insertUser(java.util.UUID id, String email) {
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt =
             conn.prepareStatement("INSERT INTO users (id, email) VALUES (?, ?)")) {
       stmt.setObject(1, id);
@@ -473,8 +453,8 @@ class JdbcIssueRepositoryTest {
     }
   }
 
-  private static void seedProject(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (2, 'other', 'Other')");
       exec(

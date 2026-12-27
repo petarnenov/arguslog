@@ -1,6 +1,6 @@
 ---
 name: ar-spring-reviewer
-description: 'Read-only review of arguslog changes: Java Spring Boot services, Flyway migrations, generated contracts, React/TypeScript apps, SDKs, CLI, Python SDK and tests against accepted criteria and project rulebooks. Checks layer boundaries, tenancy and credential safety, and test evidence.'
+description: 'Read-only review of arguslog changes: Java Micronaut services, Flyway migrations, generated contracts, React/TypeScript apps, SDKs, CLI, Python SDK and tests against accepted criteria and project rulebooks. Checks layer boundaries, tenancy and credential safety, and test evidence.'
 tools: Read, Grep, Glob, Bash
 model: opus
 skills:

@@ -2,125 +2,69 @@ package org.arguslog.api.alerts.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
 import org.arguslog.api.alerts.domain.AlertRule;
-import org.arguslog.api.security.OrgContext;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Testcontainers
 class JdbcAlertRuleRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static AlertRuleRepository repository;
   private static AlertRuleWriteRepository writes;
   private static ObjectMapper mapper;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-    mapper = new ObjectMapper();
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcAlertRuleRepository raw = new JdbcAlertRuleRepository(dataSource, mapper);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     repository =
-        new AlertRuleRepository() {
-          @Override
-          public List<AlertRule> listForProject(long projectId) {
-            return tx.execute(s -> raw.listForProject(projectId));
-          }
-
-          @Override
-          public Optional<AlertRule> find(long projectId, long id) {
-            return tx.execute(s -> raw.find(projectId, id));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            AlertRuleRepository.class,
+            context.getBean(JdbcAlertRuleRepository.class),
+            () -> organizationId);
     writes =
-        new AlertRuleWriteRepository() {
-          @Override
-          public AlertRule create(
-              long projectId,
-              String name,
-              JsonNode conditions,
-              JsonNode actions,
-              int throttleSeconds,
-              boolean enabled) {
-            return tx.execute(
-                s -> raw.create(projectId, name, conditions, actions, throttleSeconds, enabled));
-          }
-
-          @Override
-          public Optional<AlertRule> update(
-              long projectId,
-              long id,
-              String name,
-              JsonNode conditions,
-              JsonNode actions,
-              int throttleSeconds,
-              boolean enabled) {
-            return tx.execute(
-                s ->
-                    raw.update(projectId, id, name, conditions, actions, throttleSeconds, enabled));
-          }
-
-          @Override
-          public boolean delete(long projectId, long id) {
-            return Boolean.TRUE.equals(tx.execute(s -> raw.delete(projectId, id)));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            AlertRuleWriteRepository.class,
+            context.getBean(JdbcAlertRuleRepository.class),
+            () -> organizationId);
+    mapper = context.getBean(ObjectMapper.class);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE alert_rules RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -134,7 +78,7 @@ class JdbcAlertRuleRepositoryTest {
     assertThat(loaded.name()).isEqualTo("fatals");
     assertThat(loaded.throttleSeconds()).isEqualTo(600);
     assertThat(loaded.enabled()).isTrue();
-    assertThat(loaded.conditions().path("level").path("in").get(0).asText()).isEqualTo("fatal");
+    assertThat(loaded.conditions().path("level").path("in").get(0).asString()).isEqualTo("fatal");
     assertThat(loaded.actions().path("destinationIds").get(0).asInt()).isEqualTo(1);
   }
 
@@ -203,8 +147,8 @@ class JdbcAlertRuleRepositoryTest {
     assertThat(writes.delete(102L, created.id())).isFalse();
   }
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (2, 'other', 'Other')");
       exec(

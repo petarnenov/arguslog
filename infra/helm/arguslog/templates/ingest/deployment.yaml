@@ -1,0 +1,7 @@
+{{- if .Values.ingest.enabled }}
+{{- $plain := dict
+    "DATABASE_URL" (include "arguslog.jdbcUrl" (dict "root" . "key" "database.url" "url" .Values.database.url "database" "arguslog")) }}
+{{- $stores := include "arguslog.dataStoreRefs" (dict "root" . "secret" .Values.database.pipeline.existingSecret "valuesKey" "database.pipeline.existingSecret") | fromJson }}
+{{- $optional := include "arguslog.optionalAppSecretRefs" (dict "root" . "names" (list "ARGUSLOG_DSN")) | fromJson }}
+{{ include "arguslog.javaDeployment" (dict "root" . "component" "ingest" "port" 8080 "plain" $plain "secrets" (concat $stores.refs $optional.refs) "startupFailures" 60) }}
+{{- end }}

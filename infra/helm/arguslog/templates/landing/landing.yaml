@@ -1,0 +1,17 @@
+{{- if .Values.landing.enabled }}
+{{- $api := include "arguslog.publicUrl" (dict "root" . "name" "api") }}
+{{- $web := include "arguslog.publicUrl" (dict "root" . "name" "web") }}
+{{- $runtimeConfig := dict
+    "apiBaseUrl" $api
+    "appBaseUrl" $web
+    "release" .Values.image.tag
+    "statusApiUrl" (printf "%s/actuator/health" $api)
+    "statusIngestUrl" (printf "%s/actuator/health" (include "arguslog.publicUrl" (dict "root" . "name" "ingest")))
+    "statusMcpUrl" (printf "%s/healthz" (include "arguslog.publicUrl" (dict "root" . "name" "mcp")))
+    "statusWebUrl" (printf "%s/healthz" $web)
+    "statusLandingUrl" (printf "%s/healthz" (include "arguslog.publicUrl" (dict "root" . "name" "landing"))) }}
+{{- with .Values.landing.dogfoodDsn }}
+{{- $_ := set $runtimeConfig "dogfoodDsn" . }}
+{{- end }}
+{{ include "arguslog.staticSite" (dict "root" . "component" "landing" "runtimeConfig" $runtimeConfig) }}
+{{- end }}

@@ -17,7 +17,7 @@ hooks:
           command: 'f="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --show-toplevel 2>/dev/null)/.claude/skills/ar.loop/scripts/run-close-hook.mjs"; [ -f "$f" ] || exit 0; command -v node >/dev/null || { echo "ar.loop hook not run: node is not on PATH" >&2; exit 1; }; exec node "$f"'
 ---
 
-LOOP: ar.loop@2026-12-26.1
+LOOP: ar.loop@2026-12-27.1
 
 # AR Loop — arguslog (multi-tenant error tracking platform)
 
@@ -38,7 +38,7 @@ skill, without a separate verification agent.
 
 Stack facts (projects, layers, toolchain, commands, test layout, deployment) live in `references/stack.md`; read it
 at step 1 and quote the relevant rows in every brief instead of re-discovering them. This is a polyglot monorepo.
-The Java 21/Spring Boot services (`services/ingest`, `services/api`, `services/worker`), shared libraries (`lib/*`) and
+The Java 25 (Amazon Corretto) Micronaut services (`services/ingest`, `services/api`, `services/worker`), shared libraries (`lib/*`) and
 `java-sdk` build with the root Gradle wrapper; the React/TypeScript apps, SDKs, CLI and E2E suite (`apps/*`,
 `packages/*`, `cli`, `e2e`) build with pnpm, Turbo, Vite and Vitest; `python-sdk` uses uv. Single-project work uses
 `./gradlew :services:<name>:<task>` and `pnpm --filter @arguslog/<pkg> <script>` from the repository root. The OpenAPI
@@ -109,11 +109,11 @@ path before long implementation; if unavailable, ask for supported auth setup in
 
 ## Risk and authorization
 
-| Tier   | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Gates                                 |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| LOW    | docs, isolated unit tests, local scripts/skills/config, log messages                                                                                                                                                                                                                                                                                                                                                                                                 | plan inline; no blocking gate         |
-| MEDIUM | a behavior change within one project, an additive endpoint or field, a new outbound adapter behind an existing port, build changes with bounded impact                                                                                                                                                                                                                                                                                                               | G1 implementation + verification plan |
-| HIGH   | breaking REST, ingest wire, SDK, CLI or MCP changes, authentication (JWT, PAT, DSN, HMAC), organization guards and row-level security, scrubbing, secret handling and `lib/crypto-aes-gcm`, Redis Streams delivery behavior, Flyway migrations, tier limits, images, `railway.toml` and compose files, CI, deploy or release workflows, dependency/lockfile or toolchain version bumps, cross-project changes, anything touching credentials or hard to reverse work | G1 and G2 full risky-file diff        |
+| Tier   | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Gates                                 |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| LOW    | docs, isolated unit tests, local scripts/skills/config, log messages                                                                                                                                                                                                                                                                                                                                                                                                | plan inline; no blocking gate         |
+| MEDIUM | a behavior change within one project, an additive endpoint or field, a new outbound adapter behind an existing port, build changes with bounded impact                                                                                                                                                                                                                                                                                                              | G1 implementation + verification plan |
+| HIGH   | breaking REST, ingest wire, SDK, CLI or MCP changes, authentication (JWT, PAT, DSN, HMAC), organization guards and row-level security, scrubbing, secret handling and `lib/crypto-aes-gcm`, Redis Streams delivery behavior, Flyway migrations, tier limits, images, the Helm chart and kind scripts, CI, deploy or release workflows, dependency/lockfile or toolchain version bumps, cross-project changes, anything touching credentials or hard to reverse work | G1 and G2 full risky-file diff        |
 
 State the tier and reason. Use the higher tier when uncertain; only the user may explicitly lower it.
 G1/G2 require a decision when authorization for that action is still missing. Existing explicit authorization
@@ -162,7 +162,7 @@ Every run that writes or changes Java code delivers it to Clean Code, SOLID and 
 
 - Step 3 plan contains a design map: for each new or changed type its package, its single responsibility, the
   abstraction it implements or depends on, and how a later sibling (adapter, provider, use case, policy) is added
-  without editing it. New types never go into a service's base package (only the Spring Boot application class lives there)
+  without editing it. New types never go into a service's base package (only the service's application class lives there)
   or into a package that already holds more than 15 top-level types (§K13.1–§K13.2).
 - When the touched code already breaks §K13.1–§K13.4, the G1 package lists that design debt with the affected
   types as a decision for the user (§K13.13); the loop never moves untouched types silently and never omits the debt.
@@ -365,7 +365,7 @@ message or an SDK API), the plan freezes that contract (operation or field names
 in the run log before either writer starts; both briefs quote it, and a writer that needs to change it
 reports back instead of editing the other side. A contract change names every consumer (dashboard, MCP catalog, CLI,
 SDKs, Pact), its regeneration commands and whether it is breaking (a user decision, §K2.3); a runtime change names
-the affected `Dockerfile`, `railway.toml`, compose file and environment variables and its verification evidence.
+the affected `Dockerfile`, Helm chart values and templates, kind scripts and environment variables and its verification evidence.
 
 ### 4. Verification plan and G1
 
@@ -373,7 +373,7 @@ Define evidence per task and criterion before implementation. Choose meaningful 
 exact root commands from `references/stack.md` and the test rulebook. Retrieved acceptance criteria are the basis
 of the test plan: map every in-scope AC to named test cases, expected assertions and required fixtures in the
 AC matrix. Include relevant clarifications and image findings from step 1 in test scenarios, without replacing
-verbatim AC. For criteria not meaningfully automatable (live Keycloak, Slack or email delivery, Railway behavior, image wiring), name the manual or integration check and required evidence
+verbatim AC. For criteria not meaningfully automatable (live Keycloak, Slack or email delivery, Kubernetes cluster behavior, image wiring), name the manual or integration check and required evidence
 explicitly; never leave an AC uncovered merely because unit tests cannot prove it.
 Docs/config/analysis use suitable structural and semantic checks; do not manufacture unit tests or coverage
 for prose or low-impact reversible changes. Record justified non-applicable checks. Present implementation and
@@ -533,7 +533,7 @@ current evidence, required checks/coverage pass, reviews are clear and required 
 Budget exhaustion or a blocker does not fulfill the goal.
 
 Write the report under `## Report` in the run log, then show it: report what changed (per project), validation and limitations, checklist and log path. Name the deployment
-consequence explicitly: "needs a Flyway migration on the api deploy", "needs a new environment variable on Railway
+consequence explicitly: "needs a Flyway migration on the api deploy", "needs a new environment variable in the Helm chart
 and in `SELF_HOSTING.md`", "needs an SDK, CLI or MCP server release", "rollout order between services matters", "external clients affected" — or
 "none". State the number of review fix loops.
 Record measured tokens, duration and delegation count/parallelism using `references/cost-controls.md`.

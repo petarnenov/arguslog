@@ -1,5 +1,7 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,10 +16,8 @@ import org.arguslog.api.domain.GitProvider;
 import org.arguslog.api.domain.Project;
 import org.arguslog.api.tier.application.port.TierLookupRepository;
 import org.arguslog.billing.PlanTier;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class ProjectService implements ProjectUseCase {
 
   static final int MIN_NAME = 2;

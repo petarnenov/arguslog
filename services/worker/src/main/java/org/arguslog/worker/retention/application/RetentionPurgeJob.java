@@ -1,26 +1,31 @@
 package org.arguslog.worker.retention.application;
 
-import org.springframework.scheduling.annotation.Scheduled;
-import org.springframework.stereotype.Component;
+import io.micronaut.scheduling.annotation.Scheduled;
+import jakarta.inject.Singleton;
+import org.arguslog.worker.scheduling.application.port.JobLock;
 
 /**
  * Cron entry point for the retention purge. Cadence comes from {@code arguslog.retention.cron}
  * (default: 03:00 UTC daily) so ops can shift it without a redeploy.
  *
  * <p>Kept thin on purpose — the job class only delegates so {@link RetentionPurgeService} stays
- * unit-testable without dragging in Spring scheduling.
+ * unit-testable without dragging in scheduling.
  */
-@Component
+@Singleton
 public class RetentionPurgeJob {
 
-  private final RetentionPurgeService service;
+  private static final String LOCK_NAME = "retention-purge";
 
-  public RetentionPurgeJob(RetentionPurgeService service) {
+  private final RetentionPurgeService service;
+  private final JobLock lock;
+
+  public RetentionPurgeJob(RetentionPurgeService service, JobLock lock) {
     this.service = service;
+    this.lock = lock;
   }
 
-  @Scheduled(cron = "${arguslog.retention.cron:0 0 3 * * *}", zone = "UTC")
+  @Scheduled(cron = "${arguslog.retention.cron:`0 0 3 * * *`}", zoneId = "UTC")
   public void run() {
-    service.runOnce();
+    lock.runExclusively(LOCK_NAME, service::runOnce);
   }
 }

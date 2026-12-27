@@ -59,11 +59,9 @@ Self-hosting? Skip to [SELF_HOSTING.md](SELF_HOSTING.md).
 
 The runtime supports four configurable tiers — `regular`, `silver`, `gold`,
 `platinum` — that gate per-month event counts, project count, member count,
-and retention window. On the hosted arguslog.org instance every new user
-starts on `regular`; admins (env-allowlist `ARGUSLOG_PLATFORM_ADMINS`) hand
-out elevated tiers as needed. On a self-hosted instance you set
-`ARGUSLOG_DEFAULT_TIER=platinum` and everyone is uncapped by default; the
-admin grant flow is still available if you ever want to differentiate.
+and retention window. Every new user starts on `regular`, on the hosted
+arguslog.org instance and on a self-hosted one; admins (env-allowlist
+`ARGUSLOG_PLATFORM_ADMINS`) hand out elevated tiers as needed.
 
 There is no payment surface in the code — no Stripe, no checkout, no
 subscriptions. Tier elevation is admin-grant only.
@@ -71,9 +69,10 @@ subscriptions. Tier elevation is admin-grant only.
 ## Stack
 
 - **Frontend** — Vite + React 19 + React Router v7 + TanStack Query v5 + Mantine v7 + Vitest
-- **Backend** — Java 21 + Spring Boot 3.4 (microservices: `ingest`, `worker`, `api`)
-- **Storage** — Postgres + TimescaleDB + Redis Streams + S3-compatible object store (R2 / MinIO)
-- **Auth** — Keycloak 25 (OIDC + PKCE)
+- **Backend** — Micronaut 5 on Amazon Corretto 25 (microservices: `ingest`, `worker`, `api`)
+- **Storage** — Postgres + TimescaleDB + Redis Streams + S3-compatible object store (SeaweedFS in development)
+- **Auth** — Keycloak 26.1 (OIDC + PKCE)
+- **Deployment** — Helm chart on Kubernetes (kind locally)
 - **Monorepo** — Turborepo + pnpm workspaces + Gradle composite build
 
 ## Layout
@@ -85,7 +84,7 @@ apps/browser-extension/        # Chromium MV3 operator console for Arguslog MCP
 services/api/                  # public REST + admin endpoints
 services/ingest/               # public event endpoint
 services/worker/               # Redis Streams consumer + cron jobs
-services/keycloak/realm/       # Keycloak realm template
+services/keycloak/             # Keycloak image, theme and identity-provider setup
 packages/sdk-core/             # @arguslog/sdk-core — shared transport, scope, scrubber
 packages/sdk-browser/          # @arguslog/sdk-browser — vanilla JS/TS browser SDK
 packages/sdk-node/             # @arguslog/sdk-node — Node.js SDK + Express adapter
@@ -100,7 +99,8 @@ java-sdk/                      # org.arguslog:arguslog-java-sdk (Spring Boot aut
 python-sdk/                    # arguslog (PyPI) — Python 3.9+ SDK
 cli/                           # @arguslog/cli — releases + sourcemap upload
 e2e/                           # Playwright suites
-infra/docker/                  # docker-compose for local dev
+infra/helm/arguslog/           # Helm chart (and the realm in files/realm.json)
+infra/kind/                    # local kind cluster scripts
 ```
 
 Flyway migrations are owned by `services/api` and live in
@@ -115,14 +115,17 @@ the project domain `arguslog.org`. The product name is **Arguslog**;
 
 ## Self-hosting
 
-A working docker-compose stack — postgres+timescale, redis, keycloak, minio,
-mailhog — lives in `infra/docker/docker-compose.yml`. See
-[SELF_HOSTING.md](SELF_HOSTING.md) for the step-by-step runbook
-(images, env vars, Keycloak first-boot admin, TLS, backups).
+Arguslog runs on Kubernetes with the Helm chart in
+[`infra/helm/arguslog`](infra/helm/arguslog). `make self-host-test` installs it
+in a local kind cluster and checks every health endpoint. See
+[SELF_HOSTING.md](SELF_HOSTING.md) for the runbook (values, Secrets, first
+sign-in, TLS, backups, upgrades). The chart has been verified in kind only; a
+production deployment has not been run.
 
 ## Local dev
 
-The full stack — infra + 3× Spring Boot services + web — runs from a single
+The full stack — infra in kind, the three Micronaut services, the dashboard and
+the landing page — runs from a single
 command via [`mprocs`](https://github.com/pvolok/mprocs):
 
 ```bash
@@ -131,20 +134,19 @@ make doctor                   # verify prerequisites; prints OS-specific install
 make                          # bring up everything (alias for `make dev`)
 ```
 
-Prereqs are Docker, JDK 21, Node ≥22, pnpm, mprocs, jq. `make doctor` checks
-all of them and prints the right `brew install` / `apt install` / `sdk install`
+Prereqs are Docker, kind, kubectl, Helm, Java 25 (Amazon Corretto), Node ≥22,
+pnpm, mprocs, jq and curl. `make doctor` checks them and prints an install
 command for each miss — re-run until it's all green, then `make`.
 
-Optional: set `GITHUB_CLIENT_ID` / `GOOGLE_CLIENT_ID` / `GITLAB_CLIENT_ID`
-(and matching `*_SECRET`s) in `.env.local` to enable social-login buttons
-on the Keycloak sign-in page. See [SELF_HOSTING.md](SELF_HOSTING.md#social-login-github--google--gitlab)
-for the OAuth-app registration steps + per-env callback URLs.
+Social-login buttons are off locally. They are configured through the chart, see
+[SELF_HOSTING.md](SELF_HOSTING.md#social-login-github--google--gitlab).
 
-`make` (the default goal) runs `docker compose up -d --wait` so JVM services
-see a healthy Postgres / Redis / Keycloak / MinIO (Keycloak 26.1) from boot,
-then opens an mprocs TUI with one panel per process: `ingest` (`:8080`),
-`api` (`:8081`), `worker` (`:8082`), `web` (`:5173`), plus a manual
-`infra-logs` panel.
+`make` (the default goal) installs the pnpm workspaces, builds the SDKs, starts
+Postgres, Redis, Keycloak, object storage and MailHog in the kind cluster
+(`make up`), then opens an mprocs TUI with one panel per process: `ingest`
+(`:8080`), `api` (`:8081`), `worker` (`:8082`), `web` (`:5173`), `landing`
+(`:5174`), plus a manual `infra-logs` panel. More in
+[local_hosting.md](local_hosting.md).
 
 ### Demo data
 
@@ -175,38 +177,28 @@ make seed                         # in another terminal alongside `make`
 
 The seed is idempotent — re-runs short-circuit on existing user/org/project.
 
-> **Keycloak state migrations**: `make demo` (via `make reset`) wipes the
-> Postgres volume. If you only have `make seed` running into "invalid admin"
+> **Keycloak state migrations**: `make demo` (via `make reset`) deletes the kind
+> cluster with its data. If you only have `make seed` running into "invalid admin"
 > or "client not found" errors on an old stack, run `make fresh && make` once
-> to drop the volume and re-import the realm with the `arguslog-seed` client.
-
-### Cross-device dev (phone on your LAN)
-
-```bash
-DEV_HOST=192.168.0.42 make    # substitute your LAN IP
-```
-
-The Keycloak realm is re-rendered with that host as a valid redirect URI.
-For browser-side crypto (DSN scrubber), Chrome needs the
-`unsafely-treat-insecure-origin-as-secure=http://192.168.0.42:5173` flag.
+> to recreate the cluster and re-import the realm with the `arguslog-seed` client.
 
 ### Make targets
 
-|                                            |                                                                                 |
+| Target                                     | What it does                                                                    |
 | ------------------------------------------ | ------------------------------------------------------------------------------- |
-| `make` / `make dev`                        | full stack (infra + JVM services + web) — `make` defaults to `dev`              |
+| `make` / `make dev`                        | full stack (infra in kind + services + web + landing)                           |
 | `make demo`                                | one-shot: reset + fresh + dev stack + auto-seed (log: `/tmp/arguslog-seed.log`) |
 | `make seed`                                | demo Keycloak user + org + project + synthetic events (manual)                  |
-| `make up` / `down`                         | infra only (compose up `--wait` / down)                                         |
-| `make fresh`                               | drop infra volumes + re-pull images + bring infra back up                       |
+| `make up` / `down` / `restart`             | infra only: start / stop (data preserved) / restart                             |
+| `make stop`                                | stop infra, dev servers, Gradle daemons and mprocs                              |
+| `make fresh`                               | delete the kind cluster **with its data** and bring the infra up again          |
 | `make logs` / `ps`                         | tail / inspect infra                                                            |
-| `make api`                                 | `arguslog-api` foreground (`:8081`)                                             |
-| `make ingest`                              | `arguslog-ingest` foreground (`:8080`)                                          |
-| `make worker`                              | `arguslog-worker` foreground (`:8082`)                                          |
+| `make api` / `ingest` / `worker`           | one service in the foreground (`:8081` / `:8080` / `:8082`)                     |
 | `make web`                                 | Vite dev server (`:5173`)                                                       |
 | `make build`                               | Gradle + Turbo full build                                                       |
 | `make lint` / `typecheck` / `test` / `e2e` | quality gates                                                                   |
-| `make clean` / `reset`                     | drop build artifacts / nuke containers + volumes + node_modules                 |
+| `make self-host-test` / `self-host-down`   | install the whole chart in kind / uninstall it **with its data**                |
+| `make clean` / `reset`                     | drop build artifacts / delete the cluster with data, artifacts and node_modules |
 | `make doctor`                              | check prerequisites (OS-specific install hints on misses)                       |
 | `make help`                                | list all targets                                                                |
 

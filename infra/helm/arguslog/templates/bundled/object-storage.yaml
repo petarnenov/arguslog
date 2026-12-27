@@ -1,0 +1,81 @@
+{{- if .Values.bundled.objectStorage.enabled }}
+{{- $component := dict "root" . "component" "object-storage" }}
+{{- $name := include "arguslog.componentName" $component }}
+{{- $bucket := include "arguslog.required" (dict "key" "objectStorage.bucket" "value" .Values.objectStorage.bucket) }}
+{{ include "arguslog.volumeClaim" (dict "root" . "component" "object-storage" "storage" .Values.bundled.objectStorage.storage) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "arguslog.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "arguslog.selectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "arguslog.labels" $component | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        # Makes the volume claim writable for the unprivileged user.
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: object-storage
+          image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+          args:
+            - mini
+            - -dir=/data
+            - {{ printf "-bucket=%s" $bucket | quote }}
+            - -admin.ui=false
+            - -webdav=false
+            - -s3.port.iceberg=0
+            - -mq.broker=false
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: s3
+              containerPort: 8333
+          env:
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "AWS_ACCESS_KEY_ID" "valuesKey" "objectStorage.existingSecret" "secret" .Values.objectStorage.existingSecret "key" "accessKey") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "AWS_SECRET_ACCESS_KEY" "valuesKey" "objectStorage.existingSecret" "secret" .Values.objectStorage.existingSecret "key" "secretKey") | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: s3
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+        - name: tmp
+          emptyDir: {}
+---
+{{ include "arguslog.service" (dict "root" . "component" "object-storage" "ports" (list (dict "name" "s3" "port" 8333 "nodePort" .Values.bundled.objectStorage.nodePort))) }}
+{{- end }}

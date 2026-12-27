@@ -1,21 +1,22 @@
 /**
  * Playwright config for the Arguslog E2E suite.
  *
- * Tests target the live staging environment by default (`https://app.arguslog.org` for
- * the dashboard, `https://arguslog.org` for the landing page). Both URLs are
- * configurable via env vars so the same suite can run against `make demo` locally
- * (`http://localhost:5173` / `http://localhost:5174`) or against a self-hosted
- * stack.
+ * Tests target the local stack by default (`http://localhost:5173` for the dashboard,
+ * `http://localhost:5174` for the landing page). Any other target is selected with the
+ * `ARGUSLOG_E2E_*_URL` env vars; a non-local dashboard URL also requires the API, ingest
+ * and Keycloak URLs.
  *
  * Cross-origin caveat: the dashboard tests round-trip through Keycloak when the
  * programmatic OIDC fixture isn't used (e.g. the dedicated auth.spec.ts), which is
- * why the per-test timeout is generous — Railway cold starts can add a few seconds
- * to the first request hitting an idle staging service.
+ * why the per-test timeout is generous — a cold start can add a few seconds to the first
+ * request hitting an idle remote service.
  */
 import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = process.env.ARGUSLOG_E2E_BASE_URL ?? 'http://localhost:5173';
 const landingURL = process.env.ARGUSLOG_E2E_LANDING_URL ?? 'http://localhost:5174';
+const isLocalTarget = ['localhost', '127.0.0.1'].includes(new URL(baseURL).hostname);
+const serviceURLs = resolveServiceURLs();
 const isCI = Boolean(process.env.CI);
 // `devices['Desktop Chrome']` ships viewport 1280×720, which on the landing's Mantine
 // header is right at the breakpoint where the theme-toggle ActionIcon collapses into a
@@ -36,7 +37,7 @@ export default defineConfig({
   // spec runs — the runner user is on silver tier with a 3-org cap, so a couple of
   // missed teardowns from earlier runs is enough to make every `createOrg` fail 402.
   globalSetup: './lib/globalSetup.ts',
-  // 60s accommodates Railway cold-start on idle staging services plus the
+  // 60s accommodates a cold start on idle remote services plus the
   // programmatic-OIDC token roundtrip + initial dashboard render. Bumped to
   // 10min when E2E_SLOWMO is set so the per-action pauses don't blow the budget.
   timeout: testTimeout,
@@ -84,15 +85,27 @@ export default defineConfig({
 export const e2eConfig = {
   baseURL,
   landingURL,
-  apiURL: process.env.ARGUSLOG_E2E_API_URL ?? 'https://arguslog.org',
-  // Ingest is a separate Railway service from `api` — DSN-authed event POSTs land
-  // on `/api/{projectId}/events` exposed by the ingest service, NOT the dashboard
-  // API. Mixing them up returns 401 because the api service has no such route.
-  ingestURL:
-    process.env.ARGUSLOG_E2E_INGEST_URL ?? 'https://arguslog-ingest-staging.up.railway.app',
-  keycloakURL:
-    process.env.ARGUSLOG_E2E_KEYCLOAK_URL ?? 'https://arguslog-keycloak-staging.up.railway.app',
+  apiURL: serviceURLs.apiURL,
+  // Ingest is a separate service from `api` — DSN-authed event POSTs land on
+  // `/api/{projectId}/events` exposed by the ingest service, NOT the dashboard API.
+  // Mixing them up returns 401 because the api service has no such route.
+  ingestURL: serviceURLs.ingestURL,
+  keycloakURL: serviceURLs.keycloakURL,
   keycloakRealm: process.env.ARGUSLOG_E2E_KEYCLOAK_REALM ?? 'arguslog',
   runnerPAT: process.env.ARGUSLOG_E2E_RUNNER_PAT ?? '',
   runId: process.env.GITHUB_RUN_ID ?? `local-${Date.now().toString(36)}`,
 };
+
+function resolveServiceURLs() {
+  const fromEnv = (name: string, localURL: string) =>
+    process.env[name] || (isLocalTarget ? localURL : '');
+  const apiURL = fromEnv('ARGUSLOG_E2E_API_URL', 'http://localhost:8081');
+  const ingestURL = fromEnv('ARGUSLOG_E2E_INGEST_URL', 'http://localhost:8080');
+  const keycloakURL = fromEnv('ARGUSLOG_E2E_KEYCLOAK_URL', 'http://localhost:8180');
+  if (!apiURL || !ingestURL || !keycloakURL) {
+    throw new Error(
+      'A non-local E2E target requires ARGUSLOG_E2E_API_URL, ARGUSLOG_E2E_INGEST_URL and ARGUSLOG_E2E_KEYCLOAK_URL.',
+    );
+  }
+  return { apiURL, ingestURL, keycloakURL };
+}

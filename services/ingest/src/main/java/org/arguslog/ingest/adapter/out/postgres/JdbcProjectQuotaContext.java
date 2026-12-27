@@ -2,14 +2,16 @@ package org.arguslog.ingest.adapter.out.postgres;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import jakarta.inject.Singleton;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.Optional;
-import javax.sql.DataSource;
 import org.arguslog.billing.PlanTier;
 import org.arguslog.ingest.application.port.ProjectQuotaContext;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * Caffeine-cached resolution of {@code (projectId → orgId, planTier)}. The tier column changes
@@ -17,7 +19,7 @@ import org.springframework.stereotype.Component;
  * after a downgrade. A 5-minute lag on monthly quota is acceptable — admin-driven downgrades are
  * rare and the cap is a soft signal anyway.
  */
-@Component
+@Singleton
 public class JdbcProjectQuotaContext implements ProjectQuotaContext {
 
   // V30+: resolve the tier via the project's org's primary owner (highest tier + earliest
@@ -47,11 +49,11 @@ public class JdbcProjectQuotaContext implements ProjectQuotaContext {
        WHERE p.id = ?
       """;
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
   private final Cache<Long, Optional<Context>> cache;
 
-  public JdbcProjectQuotaContext(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcProjectQuotaContext(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
     this.cache =
         Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(5)).build();
   }
@@ -66,17 +68,20 @@ public class JdbcProjectQuotaContext implements ProjectQuotaContext {
   }
 
   private Optional<Context> loadFromDb(long projectId) {
-    try {
-      Context row =
-          jdbc.queryForObject(
-              SQL,
-              (rs, rowNum) ->
-                  new Context(
-                      rs.getLong("org_id"), PlanTier.fromDbValue(rs.getString("tier_text"))),
-              projectId);
-      return Optional.ofNullable(row);
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
+    return jdbc.execute(connection -> query(connection, projectId));
+  }
+
+  private static Optional<Context> query(Connection connection, long projectId)
+      throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(SQL)) {
+      statement.setLong(1, projectId);
+      try (ResultSet rows = statement.executeQuery()) {
+        if (!rows.next()) {
+          return Optional.empty();
+        }
+        return Optional.of(
+            new Context(rows.getLong("org_id"), PlanTier.fromDbValue(rows.getString("tier_text"))));
+      }
     }
   }
 }

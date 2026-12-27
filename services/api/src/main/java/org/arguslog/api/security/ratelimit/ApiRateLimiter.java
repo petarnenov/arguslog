@@ -5,9 +5,9 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Singleton;
 import java.time.Duration;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Component;
 
 /**
  * In-memory token bucket per request key. Two configured tiers:
@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component;
  * <p>Buckets are LRU-evicted via Caffeine so a flood of distinct keys (rotating IPs) cannot grow
  * the heap unbounded.
  */
-@Component
+@Singleton
 public class ApiRateLimiter {
 
   public enum Tier {

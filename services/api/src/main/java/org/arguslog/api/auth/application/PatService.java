@@ -1,5 +1,8 @@
 package org.arguslog.api.auth.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Inject;
+import jakarta.inject.Singleton;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
@@ -10,10 +13,8 @@ import java.util.UUID;
 import org.arguslog.api.auth.application.port.PatRepository;
 import org.arguslog.api.auth.application.port.PatRepository.PatRow;
 import org.arguslog.api.auth.application.port.TokenHasher;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.arguslog.api.security.domain.PatScope;
 
 /**
  * Mints and verifies PATs. Wire format:
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The {@code prefix} is plaintext in the DB so the auth filter can fetch the row in O(1) before
  * paying the argon2 verify cost on the {@code secret} portion.
  */
-@Service
+@Singleton
 public class PatService implements PatUseCase {
 
   static final String TOKEN_PREFIX = "arglog_pat_";
@@ -41,7 +42,7 @@ public class PatService implements PatUseCase {
   private final SecureRandom rng;
   private final Clock clock;
 
-  @org.springframework.beans.factory.annotation.Autowired
+  @Inject
   public PatService(PatRepository repository, TokenHasher hasher, Clock clock) {
     this(repository, hasher, clock, new SecureRandom());
   }

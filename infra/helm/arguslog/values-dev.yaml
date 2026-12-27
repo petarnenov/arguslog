@@ -1,0 +1,83 @@
+# Development in a local kind cluster, release name "arguslog". Never use for a shared environment.
+
+image:
+  registry: arguslog
+  tag: dev
+
+ingress:
+  enabled: false
+
+publicUrls:
+  api: http://localhost:8081
+  ingest: http://localhost:8080
+  web: http://localhost:5173
+  landing: http://localhost:5175
+  mcp: http://localhost:8090
+
+database:
+  existingSecret: arguslog-dev-database
+  pipeline:
+    existingSecret: arguslog-dev-pipeline-database
+
+redis:
+  existingSecret: arguslog-dev-redis
+
+objectStorage:
+  endpoint: http://arguslog-object-storage:8333
+  uploadEndpoint: http://localhost:9000
+  bucket: arguslog-sourcemaps
+  existingSecret: arguslog-dev-object-storage
+
+secrets:
+  existingSecret: arguslog-dev-app
+
+oidc:
+  issuerUrl: http://localhost:8180/realms/arguslog
+
+api:
+  env:
+    ARGUSLOG_ENVIRONMENT: dev
+
+ingest:
+  env:
+    ARGUSLOG_ENVIRONMENT: dev
+
+worker:
+  env:
+    ARGUSLOG_ENVIRONMENT: dev
+
+mcp:
+  env:
+    ARGUSLOG_INGEST_URL: http://arguslog-ingest:8080
+
+keycloak:
+  nodePort: 30180
+  database:
+    existingSecret: arguslog-dev-keycloak-database
+  admin:
+    existingSecret: arguslog-dev-keycloak-admin
+  smtp:
+    port: 1025
+    from: noreply@arguslog.local
+    starttls: false
+    auth: false
+  realm:
+    seedClient:
+      enabled: true
+
+bundled:
+  postgres:
+    enabled: true
+    nodePort: 30432
+  redis:
+    enabled: true
+    nodePort: 30379
+  objectStorage:
+    enabled: true
+    nodePort: 30900
+  mailhog:
+    enabled: true
+    smtpNodePort: 31025
+    uiNodePort: 30825
+  secrets:
+    create: true

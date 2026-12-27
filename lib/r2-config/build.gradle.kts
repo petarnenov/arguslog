@@ -7,17 +7,11 @@ description =
 
 java {
     toolchain {
-        languageVersion.set(JavaLanguageVersion.of(21))
+        languageVersion.set(JavaLanguageVersion.of(25))
     }
 }
 
 tasks.withType<JavaCompile> {
     options.encoding = "UTF-8"
     options.compilerArgs.addAll(listOf("-parameters", "-Xlint:all", "-Werror"))
-}
-
-dependencies {
-    // Carries Spring Boot's @ConfigurationProperties annotation. compileOnly is enough — consuming
-    // services already have spring-boot on their classpath.
-    compileOnly("org.springframework.boot:spring-boot:3.3.5")
 }

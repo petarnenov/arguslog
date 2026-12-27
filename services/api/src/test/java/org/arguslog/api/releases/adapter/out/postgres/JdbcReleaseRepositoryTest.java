@@ -3,109 +3,60 @@ package org.arguslog.api.releases.adapter.out.postgres;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import javax.sql.DataSource;
+import org.arguslog.api.releases.application.port.DuplicateReleaseException;
 import org.arguslog.api.releases.application.port.ReleaseRepository;
 import org.arguslog.api.releases.domain.Release;
 import org.arguslog.api.releases.domain.ReleaseInput;
-import org.arguslog.api.security.OrgContext;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcReleaseRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static ReleaseRepository repository;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcReleaseRepository raw = new JdbcReleaseRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     repository =
-        new ReleaseRepository() {
-          @Override
-          public Release create(long projectId, ReleaseInput input) {
-            return tx.execute(s -> raw.create(projectId, input));
-          }
-
-          @Override
-          public List<Release> listForProject(long projectId) {
-            return tx.execute(s -> raw.listForProject(projectId));
-          }
-
-          @Override
-          public Optional<Release> find(long projectId, long id) {
-            return tx.execute(s -> raw.find(projectId, id));
-          }
-
-          @Override
-          public Optional<Release> findByVersion(long projectId, String version) {
-            return tx.execute(s -> raw.findByVersion(projectId, version));
-          }
-
-          @Override
-          public Optional<Release> update(long projectId, long id, ReleaseInput input) {
-            return tx.execute(s -> raw.update(projectId, id, input));
-          }
-
-          @Override
-          public boolean delete(long projectId, long id) {
-            return Boolean.TRUE.equals(tx.execute(s -> raw.delete(projectId, id)));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            ReleaseRepository.class,
+            context.getBean(JdbcReleaseRepository.class),
+            () -> organizationId);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE releases RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -121,13 +72,13 @@ class JdbcReleaseRepositoryTest {
   void duplicateProjectVersionTriggersDuplicateKey() {
     repository.create(101L, ReleaseInput.versionOnly("1.0.0"));
     assertThatThrownBy(() -> repository.create(101L, ReleaseInput.versionOnly("1.0.0")))
-        .isInstanceOf(DuplicateKeyException.class);
+        .isInstanceOf(DuplicateReleaseException.class);
   }
 
   @Test
   void sameVersionAcrossDifferentProjectsIsAllowed() {
     repository.create(101L, ReleaseInput.versionOnly("1.0.0"));
-    OrgContext.set(2L); // org 2 owns project 102
+    organizationId = 2L; // org 2 owns project 102
     Release other = repository.create(102L, ReleaseInput.versionOnly("1.0.0"));
     assertThat(other.projectId()).isEqualTo(102L);
   }
@@ -222,10 +173,31 @@ class JdbcReleaseRepositoryTest {
   // FORCE ROW LEVEL SECURITY just for tests would diverge from the rest of the schema and
   // hide a real owner-bypass risk. Tracked: tests/integration owner-vs-app-role split (P4).
 
+  @Test
+  void renamingOntoAnExistingVersionIsADuplicateAndLeavesTheRowUnchanged() {
+    repository.create(101L, ReleaseInput.versionOnly("1.0.0"));
+    Release other = repository.create(101L, ReleaseInput.versionOnly("2.0.0"));
+
+    assertThatThrownBy(() -> repository.update(101L, other.id(), ReleaseInput.versionOnly("1.0.0")))
+        .isInstanceOf(DuplicateReleaseException.class);
+    assertThat(repository.find(101L, other.id())).contains(other);
+  }
+
+  @Test
+  void absentMetadataStaysNull() {
+    Release created = repository.create(101L, ReleaseInput.versionOnly("bare"));
+
+    assertThat(created.releasedAt()).isNull();
+    assertThat(created.gitSha()).isNull();
+    assertThat(created.gitRef()).isNull();
+    assertThat(created.deployStage()).isNull();
+    assertThat(created.changelog()).isNull();
+  }
+
   // ── helpers ─────────────────────────────────────────────────────────────
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (2, 'other', 'Other')");
       exec(

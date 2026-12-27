@@ -3,15 +3,14 @@ package org.arguslog.api.auth.domain;
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import org.arguslog.api.security.domain.PatScope;
 
 /**
  * Read-side view of a {@code personal_access_tokens} row. The token plaintext is intentionally
  * absent — once minted it lives only on the user's clipboard.
  *
  * <p>{@code scopes} is the granular capability set. {@code null} means "all scopes" — the
- * implicit-all contract for tokens minted before the {@code scopes} column existed (V12). The auth
- * filter promotes each scope into a {@code SCOPE_*} {@link
- * org.springframework.security.core.GrantedAuthority}.
+ * implicit-all contract for tokens minted before the {@code scopes} column existed (V12).
  */
 public record PersonalAccessToken(
     long id,

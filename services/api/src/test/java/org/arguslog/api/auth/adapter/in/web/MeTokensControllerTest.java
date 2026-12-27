@@ -1,152 +1,157 @@
 package org.arguslog.api.auth.adapter.in.web;
 
-import static org.hamcrest.Matchers.startsWith;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import org.arguslog.api.auth.adapter.in.web.PatAuthenticationFilter.PatAuthentication;
-import org.arguslog.api.auth.application.PatUseCase.InvalidPatException;
-import org.arguslog.api.auth.application.PatUseCase.Issued;
-import org.arguslog.api.auth.domain.PatScope;
+import org.arguslog.api.auth.application.PatUseCase;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
-import org.arguslog.api.testsupport.AbstractControllerTest;
+import org.arguslog.api.characterisation.support.Person;
+import org.arguslog.api.characterisation.support.Replies;
+import org.arguslog.api.characterisation.support.Reply;
+import org.arguslog.api.security.domain.PatScope;
+import org.arguslog.api.testsupport.ApiWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 
-class MeTokensControllerTest extends AbstractControllerTest {
+class MeTokensControllerTest {
 
-  private static final UUID USER = UUID.fromString("00000000-0000-0000-0000-000000000001");
-  private static final Instant NOW = Instant.parse("2026-05-05T12:00:00Z");
+  private static final String ROUTE = "/api/v1/me/tokens";
+  private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
+  private static final String PLAINTEXT = "arglog_pat_ABCDEFGH_" + "x".repeat(48);
 
-  @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void postReturnsPlaintextOnceWithCreatedRow() throws Exception {
-    PersonalAccessToken stored =
-        new PersonalAccessToken(7L, USER, "ci-bot", "ABCDEFGH", null, null, NOW, null);
-    when(patUseCase.create(eq(USER), eq("ci-bot"), isNull(), isNull()))
-        .thenReturn(new Issued(stored, "arglog_pat_ABCDEFGH_" + "x".repeat(48)));
+  private static ApiWebServer api;
+  private static PatUseCase tokens;
 
-    mvc.perform(
-            post("/api/v1/me/tokens")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"ci-bot\"}"))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.id").value(7))
-        .andExpect(jsonPath("$.prefix").value("ABCDEFGH"))
-        .andExpect(jsonPath("$.token").value(startsWith("arglog_pat_ABCDEFGH_")));
+  private final Person user = ApiWebServer.person("owner");
+
+  @BeforeAll
+  static void start() {
+    api = ApiWebServer.start();
+    tokens = api.mock(PatUseCase.class);
+  }
+
+  @AfterAll
+  static void stop() {
+    api.close();
+  }
+
+  @BeforeEach
+  void reset() {
+    api.resetMocks();
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void postWithScopesPlumbsThemThroughAndEchoesOnResponse() throws Exception {
-    Set<PatScope> requested = EnumSet.of(PatScope.RELEASES_WRITE, PatScope.SOURCEMAPS_WRITE);
-    PersonalAccessToken stored =
-        new PersonalAccessToken(8L, USER, "ci-bot", "ABCDEFGH", null, null, NOW, requested);
-    when(patUseCase.create(eq(USER), eq("ci-bot"), isNull(), eq(requested)))
-        .thenReturn(new Issued(stored, "arglog_pat_ABCDEFGH_" + "x".repeat(48)));
+  void postReturnsPlaintextOnceWithCreatedRow() {
+    when(tokens.create(eq(user.id()), eq("ci-bot"), isNull(), isNull()))
+        .thenReturn(new PatUseCase.Issued(stored(7, null), PLAINTEXT));
 
-    mvc.perform(
-            post("/api/v1/me/tokens")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"name\":\"ci-bot\",\"scopes\":[\"releases:write\",\"sourcemaps:write\"]}"))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.scopes[0]").value("releases:write"))
-        .andExpect(jsonPath("$.scopes[1]").value("sourcemaps:write"));
+    Reply reply = api.as(user).post(ROUTE, "{\"name\":\"ci-bot\"}");
+
+    assertThat(reply.status()).isEqualTo(201);
+    assertThat(reply.header("location")).isEqualTo("7");
+    assertThat(reply.object())
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("prefix", "ABCDEFGH")
+        .containsEntry("token", PLAINTEXT);
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void postWithUnknownScopeReturns400() throws Exception {
-    mvc.perform(
-            post("/api/v1/me/tokens")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"ci-bot\",\"scopes\":[\"galaxy:nuke\"]}"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.detail").value(startsWith("Unknown scope")));
+  void postWithScopesPlumbsThemThroughAndEchoesOnResponse() {
+    Set<PatScope> scopes = Set.of(PatScope.RELEASES_WRITE, PatScope.SOURCEMAPS_WRITE);
+    when(tokens.create(eq(user.id()), eq("ci-bot"), isNull(), eq(scopes)))
+        .thenReturn(new PatUseCase.Issued(stored(8, scopes), PLAINTEXT));
+
+    Reply reply =
+        api.as(user)
+            .post(
+                ROUTE,
+                "{\"name\":\"ci-bot\",\"scopes\":[\"releases:write\",\"sourcemaps:write\"]}");
+
+    assertThat(reply.status()).isEqualTo(201);
+    assertThat(reply.object().get("scopes"))
+        .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+        .containsExactlyInAnyOrder("releases:write", "sourcemaps:write");
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void getListOmitsTheTokenField() throws Exception {
-    when(patUseCase.list(USER))
-        .thenReturn(
-            List.of(
-                new PersonalAccessToken(7L, USER, "ci-bot", "ABCDEFGH", null, null, NOW, null)));
+  void postWithUnknownScopeReturns400() {
+    Reply reply = api.as(user).post(ROUTE, "{\"name\":\"ci-bot\",\"scopes\":[\"galaxy:nuke\"]}");
 
-    mvc.perform(get("/api/v1/me/tokens"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].id").value(7))
-        .andExpect(jsonPath("$[0].prefix").value("ABCDEFGH"))
-        .andExpect(jsonPath("$[0].token").doesNotExist());
+    assertThat(reply.status()).isEqualTo(400);
+    assertThat(reply.contentType()).isEqualTo("application/problem+json");
+    assertThat(reply.object().get("detail")).asString().startsWith("Unknown scope");
+    verify(tokens, never()).create(any(), any(), any(), any());
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void deleteReturns204WhenRevoked() throws Exception {
-    when(patUseCase.revoke(USER, 7L)).thenReturn(true);
-    mvc.perform(delete("/api/v1/me/tokens/7")).andExpect(status().isNoContent());
-    verify(patUseCase).revoke(USER, 7L);
+  void getListOmitsTheTokenField() {
+    when(tokens.list(user.id())).thenReturn(List.of(stored(7, null)));
+
+    Reply reply = api.as(user).get(ROUTE);
+
+    assertThat(reply.status()).isEqualTo(200);
+    Map<String, Object> row = reply.objects().getFirst();
+    assertThat(row)
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("prefix", "ABCDEFGH")
+        .doesNotContainKey("token");
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void deleteReturns404WhenMissing() throws Exception {
-    when(patUseCase.revoke(USER, 999L)).thenReturn(false);
-    mvc.perform(delete("/api/v1/me/tokens/999")).andExpect(status().isNotFound());
+  void deleteReturns204WhenRevoked() {
+    when(tokens.revoke(user.id(), 7)).thenReturn(true);
+
+    assertThat(api.as(user).delete(ROUTE + "/7").status()).isEqualTo(204);
+    verify(tokens).revoke(user.id(), 7);
   }
 
   @Test
-  @WithMockUser(username = "00000000-0000-0000-0000-000000000001")
-  void blankNameReturns400ProblemJson() throws Exception {
-    when(patUseCase.create(eq(USER), eq(""), any(), any()))
-        .thenThrow(new InvalidPatException("name is required"));
-
-    mvc.perform(
-            post("/api/v1/me/tokens")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"\"}"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(startsWith("Invalid")));
+  void deleteReturns404WhenMissing() {
+    assertThat(api.as(user).delete(ROUTE + "/999").status()).isEqualTo(404);
+    verify(tokens).revoke(user.id(), 999);
   }
 
   @Test
-  void postWithPatAuthIs403() throws Exception {
-    mvc.perform(
-            post("/api/v1/me/tokens")
-                .with(authentication(patAuthFor(USER)))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"chained\"}"))
-        .andExpect(status().isForbidden());
+  void blankNameReturns400ProblemJson() {
+    when(tokens.create(eq(user.id()), eq(""), any(), any()))
+        .thenThrow(new PatUseCase.InvalidPatException("name is required"));
+
+    Reply reply = api.as(user).post(ROUTE, "{\"name\":\"\"}");
+
+    assertThat(reply.status()).isEqualTo(400);
+    assertThat(reply.contentType()).isEqualTo("application/problem+json");
+    assertThat(reply.object().get("title")).asString().startsWith("Invalid");
   }
 
   @Test
-  void deleteWithPatAuthIs403() throws Exception {
-    mvc.perform(delete("/api/v1/me/tokens/7").with(authentication(patAuthFor(USER))))
-        .andExpect(status().isForbidden());
+  void postWithPatAuthIs403() {
+    Reply reply = api.asToken(user.id()).post(ROUTE, "{\"name\":\"chained\"}");
+
+    Replies.assertEmpty(reply, 403);
+    verify(tokens, never()).create(any(), any(), any(), any());
   }
 
-  private static PatAuthentication patAuthFor(UUID user) {
-    return new PatAuthentication(
-        new PersonalAccessToken(
-            7L, user, "ci", "ABCDEFGH", null, null, NOW, EnumSet.allOf(PatScope.class)));
+  @Test
+  void deleteWithPatAuthIs403() {
+    Reply reply = api.asToken(user.id()).delete(ROUTE + "/7");
+
+    Replies.assertEmpty(reply, 403);
+    verify(tokens, never()).revoke(any(), eq(7L));
+  }
+
+  private PersonalAccessToken stored(long id, Set<PatScope> scopes) {
+    return new PersonalAccessToken(id, user.id(), "ci-bot", "ABCDEFGH", null, null, NOW, scopes);
   }
 }

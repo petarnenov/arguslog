@@ -1,26 +1,25 @@
 package org.arguslog.api.email;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.inject.Singleton;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import org.arguslog.api.application.port.InviteEmailSender;
 import org.arguslog.api.application.port.OrgWriteRepository;
 import org.arguslog.api.domain.Org;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Sends org-invitation emails via the Resend HTTP API. Mirrors the worker's alert-email dispatcher
  * (no SDK, plain-text body) so the API stays slim. Synchronous send is acceptable here — invites
  * are very rare compared to alert dispatches, and the user-facing request can absorb a 5s timeout.
  */
-@Component
-@EnableConfigurationProperties(InviteEmailProperties.class)
+@Singleton
 public class ResendInviteEmailSender implements InviteEmailSender {
 
   private static final Logger log = LoggerFactory.getLogger(ResendInviteEmailSender.class);
@@ -58,7 +57,7 @@ public class ResendInviteEmailSender implements InviteEmailSender {
       payload.put("subject", "You've been added to " + orgName + " on Arguslog");
       payload.put("text", renderBody(orgName));
       body = mapper.writeValueAsString(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn("could not encode resend invite payload: {}", e.getMessage());
       return;
     }

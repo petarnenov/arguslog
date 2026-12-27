@@ -1,160 +1,282 @@
 package org.arguslog.api.adapter.in.web;
 
-import static org.hamcrest.Matchers.hasSize;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.arguslog.api.application.CursorCodec.InvalidCursorException;
+import org.arguslog.api.application.GetIssueUseCase;
+import org.arguslog.api.application.IssueTriageUseCase;
 import org.arguslog.api.application.ListIssueEventsUseCase;
 import org.arguslog.api.application.ListIssuesUseCase;
+import org.arguslog.api.characterisation.support.Person;
+import org.arguslog.api.characterisation.support.Reply;
 import org.arguslog.api.domain.Event;
 import org.arguslog.api.domain.Issue;
-import org.arguslog.api.testsupport.AbstractControllerTest;
+import org.arguslog.api.testsupport.ApiWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
+import tools.jackson.databind.json.JsonMapper;
 
-class IssueControllerTest extends AbstractControllerTest {
+class IssueControllerTest {
 
-  @Autowired ObjectMapper json;
+  private static final long PROJECT_ID = 101L;
+  private static final long ORG_ID = 1L;
+  private static final String ROUTE = "/api/v1/projects/101/issues";
 
-  // ── list ─────────────────────────────────────────────────────────────────
+  private static ApiWebServer api;
+  private static ListIssuesUseCase listIssues;
+  private static GetIssueUseCase getIssue;
+  private static ListIssueEventsUseCase listEvents;
+  private static IssueTriageUseCase triage;
+
+  private final Person member = ApiWebServer.person("member");
+
+  @BeforeAll
+  static void start() {
+    api =
+        ApiWebServer.start(
+            ListIssuesUseCase.class,
+            GetIssueUseCase.class,
+            ListIssueEventsUseCase.class,
+            IssueTriageUseCase.class);
+    listIssues = api.mock(ListIssuesUseCase.class);
+    getIssue = api.mock(GetIssueUseCase.class);
+    listEvents = api.mock(ListIssueEventsUseCase.class);
+    triage = api.mock(IssueTriageUseCase.class);
+  }
+
+  @AfterAll
+  static void stop() {
+    api.close();
+  }
+
+  @BeforeEach
+  void reset() {
+    api.resetMocks();
+    api.ownProject(PROJECT_ID, ORG_ID);
+    api.joinOrganization(member.id(), ORG_ID);
+  }
 
   @Test
-  void returnsPaginatedEnvelope() throws Exception {
-    when(listIssuesUseCase.list(any()))
+  void returnsPaginatedEnvelope() {
+    when(listIssues.list(any()))
         .thenReturn(new ListIssuesUseCase.Page(List.of(sampleIssue(7L)), Optional.of("Mi4yLjI=")));
 
-    mvc.perform(get("/api/v1/projects/101/issues").contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().isOk())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-        .andExpect(jsonPath("$.data", hasSize(1)))
-        .andExpect(jsonPath("$.data[0].id").value(7))
-        .andExpect(jsonPath("$.data[0].projectId").value(101))
-        .andExpect(jsonPath("$.data[0].fingerprint").value("fp-x"))
-        .andExpect(jsonPath("$.data[0].status").value("unresolved"))
-        .andExpect(jsonPath("$.data[0].level").value("error"))
-        .andExpect(jsonPath("$.data[0].title").value("TypeError: x"))
-        .andExpect(jsonPath("$.data[0].culprit").value("render at app.js:42"))
-        .andExpect(jsonPath("$.data[0].occurrenceCount").value(3))
-        .andExpect(jsonPath("$.page.next").value("Mi4yLjI="));
+    Reply reply = api.as(member).get(ROUTE);
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.contentType()).startsWith("application/json");
+    assertThat(data(reply)).hasSize(1);
+    assertThat(data(reply).get(0))
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("projectId", BigDecimal.valueOf(101))
+        .containsEntry("fingerprint", "fp-x")
+        .containsEntry("status", "unresolved")
+        .containsEntry("level", "error")
+        .containsEntry("title", "TypeError: x")
+        .containsEntry("culprit", "render at app.js:42")
+        .containsEntry("occurrenceCount", BigDecimal.valueOf(3));
+    assertThat(page(reply)).containsEntry("next", "Mi4yLjI=");
   }
 
   @Test
-  void omitsNextWhenLastPage() throws Exception {
-    when(listIssuesUseCase.list(any()))
+  void omitsNextWhenLastPage() {
+    when(listIssues.list(any()))
         .thenReturn(new ListIssuesUseCase.Page(List.of(), Optional.empty()));
-    mvc.perform(get("/api/v1/projects/101/issues"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data", hasSize(0)))
-        .andExpect(jsonPath("$.page.next").doesNotExist());
+
+    Reply reply = api.as(member).get(ROUTE);
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(data(reply)).isEmpty();
+    assertThat(page(reply).get("next")).isNull();
   }
 
   @Test
-  void invalidCursorIsRejectedAsProblemJson() throws Exception {
-    when(listIssuesUseCase.list(any()))
-        .thenThrow(new InvalidCursorException("cursor missing separator"));
-    mvc.perform(get("/api/v1/projects/101/issues?cursor=garbage"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value("Invalid cursor"));
+  void invalidCursorIsRejectedAsProblemJson() {
+    when(listIssues.list(any())).thenThrow(new InvalidCursorException("cursor missing separator"));
+
+    Reply reply = api.as(member).get(ROUTE + "?cursor=garbage");
+
+    assertProblemTitled(reply, 400, "Invalid cursor");
   }
 
   @Test
-  void invalidStatusIsRejectedAsProblemJson() throws Exception {
-    mvc.perform(get("/api/v1/projects/101/issues?status=bogus"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value("Invalid filter"));
+  void invalidStatusIsRejectedAsProblemJson() {
+    Reply reply = api.as(member).get(ROUTE + "?status=bogus");
+
+    assertProblemTitled(reply, 400, "Invalid filter");
   }
 
   @Test
-  void invalidLevelIsRejectedAsProblemJson() throws Exception {
-    mvc.perform(get("/api/v1/projects/101/issues?level=critical"))
-        .andExpect(status().isBadRequest())
-        .andExpect(jsonPath("$.title").value("Invalid filter"));
-  }
+  void invalidLevelIsRejectedAsProblemJson() {
+    Reply reply = api.as(member).get(ROUTE + "?level=critical");
 
-  // ── get one ──────────────────────────────────────────────────────────────
-
-  @Test
-  void issueDetailReturnsTheRow() throws Exception {
-    when(getIssueUseCase.get(101L, 7L)).thenReturn(Optional.of(sampleIssue(7L)));
-    mvc.perform(get("/api/v1/projects/101/issues/7"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.id").value(7))
-        .andExpect(jsonPath("$.projectId").value(101))
-        .andExpect(jsonPath("$.title").value("TypeError: x"));
+    assertProblemTitled(reply, 400, "Invalid filter");
   }
 
   @Test
-  void unknownIssueIs404ProblemJson() throws Exception {
-    when(getIssueUseCase.get(eq(101L), eq(999L))).thenReturn(Optional.empty());
-    mvc.perform(get("/api/v1/projects/101/issues/999"))
-        .andExpect(status().isNotFound())
-        .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value("Not found"));
+  void assigneeMeFiltersByTheCallersOwnUserId() {
+    when(listIssues.list(any()))
+        .thenReturn(new ListIssuesUseCase.Page(List.of(), Optional.empty()));
+
+    Reply reply = api.as(member).get(ROUTE + "?assignee=ME");
+
+    assertThat(reply.status()).isEqualTo(200);
+    verify(listIssues)
+        .list(
+            argThat(
+                query ->
+                    query
+                        .assignee()
+                        .equals(
+                            Optional.of(new ListIssuesUseCase.AssigneeFilter.User(member.id())))));
   }
 
-  // ── events ───────────────────────────────────────────────────────────────
+  @Test
+  void invalidAssigneeIsRejectedWithTheFixedExplanation() {
+    Reply reply = api.as(member).get(ROUTE + "?assignee=bob");
+
+    assertProblemTitled(reply, 400, "Invalid filter");
+    assertThat(reply.object().get("detail"))
+        .isEqualTo(
+            "query parameter 'assignee'='bob' is invalid: must be a user UUID, 'me', 'none', or"
+                + " omitted");
+    verifyNoInteractions(listIssues);
+  }
 
   @Test
-  void issueEventsReturnsEnvelopeWithPayloadPassedThrough() throws Exception {
+  void issueDetailReturnsTheRow() {
+    when(getIssue.get(PROJECT_ID, 7L)).thenReturn(Optional.of(sampleIssue(7L)));
+
+    Reply reply = api.as(member).get(ROUTE + "/7");
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.object())
+        .containsEntry("id", BigDecimal.valueOf(7))
+        .containsEntry("projectId", BigDecimal.valueOf(101))
+        .containsEntry("title", "TypeError: x");
+  }
+
+  @Test
+  void unknownIssueIs404ProblemJson() {
+    when(getIssue.get(PROJECT_ID, 999L)).thenReturn(Optional.empty());
+
+    Reply reply = api.as(member).get(ROUTE + "/999");
+
+    assertProblemTitled(reply, 404, "Not found");
+  }
+
+  @Test
+  void issueEventsReturnsEnvelopeWithPayloadPassedThrough() {
     UUID eventId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
-    when(getIssueUseCase.get(101L, 7L)).thenReturn(Optional.of(sampleIssue(7L)));
-    when(listIssueEventsUseCase.list(any()))
-        .thenReturn(
-            new ListIssueEventsUseCase.Page(
-                List.of(
-                    new Event(
-                        eventId,
-                        7L,
-                        101L,
-                        Instant.parse("2026-05-05T12:00:00Z"),
-                        json.readTree("{\"level\":\"error\",\"message\":\"boom\"}"))),
-                Optional.empty()));
+    Event event =
+        new Event(
+            eventId,
+            7L,
+            PROJECT_ID,
+            Instant.parse("2026-05-05T12:00:00Z"),
+            JsonMapper.shared().readTree("{\"level\":\"error\",\"message\":\"boom\"}"));
+    when(getIssue.get(PROJECT_ID, 7L)).thenReturn(Optional.of(sampleIssue(7L)));
+    when(listEvents.list(any()))
+        .thenReturn(new ListIssueEventsUseCase.Page(List.of(event), Optional.empty()));
 
-    mvc.perform(get("/api/v1/projects/101/issues/7/events"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data", hasSize(1)))
-        .andExpect(jsonPath("$.data[0].id").value(eventId.toString()))
-        .andExpect(jsonPath("$.data[0].issueId").value(7))
-        .andExpect(jsonPath("$.data[0].projectId").value(101))
-        .andExpect(jsonPath("$.data[0].payload.level").value("error"))
-        .andExpect(jsonPath("$.data[0].payload.message").value("boom"))
-        .andExpect(jsonPath("$.page.next").doesNotExist());
+    Reply reply = api.as(member).get(ROUTE + "/7/events");
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(data(reply)).hasSize(1);
+    assertThat(data(reply).get(0))
+        .containsEntry("id", eventId.toString())
+        .containsEntry("issueId", BigDecimal.valueOf(7))
+        .containsEntry("projectId", BigDecimal.valueOf(101))
+        .containsEntry("payload", Map.of("level", "error", "message", "boom"));
+    assertThat(page(reply).get("next")).isNull();
   }
 
   @Test
-  void issueEventsForUnknownIssueIs404() throws Exception {
-    when(getIssueUseCase.get(101L, 999L)).thenReturn(Optional.empty());
-    when(listIssueEventsUseCase.list(any()))
+  void issueEventsForUnknownIssueIs404() {
+    when(getIssue.get(PROJECT_ID, 999L)).thenReturn(Optional.empty());
+    when(listEvents.list(any()))
         .thenReturn(new ListIssueEventsUseCase.Page(List.of(), Optional.empty()));
-    mvc.perform(get("/api/v1/projects/101/issues/999/events"))
-        .andExpect(status().isNotFound())
-        .andExpect(jsonPath("$.title").value("Not found"));
+
+    Reply reply = api.as(member).get(ROUTE + "/999/events");
+
+    assertProblemTitled(reply, 404, "Not found");
   }
 
-  // PATCH /{issueId}/ai-analysis is covered at the service layer in
-  // IssueTriageServiceTest (the controller method is a thin wrapper that delegates to
-  // triage.attachAiAnalysis after a single body null-check). The same coverage gap exists for
-  // the older updateStatus / updateAssignee PATCH endpoints — they live entirely under the
-  // service tests, mirrored here intentionally.
+  @Test
+  void statusChangeIsForwardedForTheProjectsOrganization() {
+    when(triage.updateStatus(ORG_ID, PROJECT_ID, 7L, Issue.Status.RESOLVED))
+        .thenReturn(Optional.of(sampleIssue(7L)));
+
+    Reply reply = api.as(member).patch(ROUTE + "/7", "{\"status\":\"resolved\"}");
+
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.object()).containsEntry("id", BigDecimal.valueOf(7));
+  }
+
+  @Test
+  void statusChangeWithoutAStatusIsRejected() {
+    Reply reply = api.as(member).patch(ROUTE + "/7", "{}");
+
+    assertProblemTitled(reply, 400, "Invalid filter");
+  }
+
+  @Test
+  void aNullAssigneeUnassigns() {
+    when(triage.updateAssignee(ORG_ID, PROJECT_ID, 7L, null))
+        .thenReturn(Optional.of(sampleIssue(7L)));
+
+    Reply reply = api.as(member).patch(ROUTE + "/7/assignee", "{\"userId\":null}");
+
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.object()).containsEntry("id", BigDecimal.valueOf(7));
+  }
+
+  @Test
+  void aiAnalysisIsForwardedToTriage() {
+    when(triage.attachAiAnalysis(ORG_ID, PROJECT_ID, 7L, "root cause", "model-a"))
+        .thenReturn(Optional.of(sampleIssue(7L)));
+
+    Reply reply =
+        api.as(member)
+            .patch(ROUTE + "/7/ai-analysis", "{\"analysis\":\"root cause\",\"model\":\"model-a\"}");
+
+    assertThat(reply.status()).as(reply.body()).isEqualTo(200);
+    assertThat(reply.object()).containsEntry("id", BigDecimal.valueOf(7));
+  }
+
+  private static void assertProblemTitled(Reply reply, int status, String title) {
+    assertThat(reply.status()).as(reply.body()).isEqualTo(status);
+    assertThat(reply.contentType()).isEqualTo("application/problem+json");
+    assertThat(reply.object()).containsEntry("title", title);
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<Map<String, Object>> data(Reply reply) {
+    return (List<Map<String, Object>>) reply.object().get("data");
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> page(Reply reply) {
+    return (Map<String, Object>) reply.object().get("page");
+  }
 
   private static Issue sampleIssue(long id) {
     return new Issue(
         id,
-        101L,
+        PROJECT_ID,
         "fp-x",
         Issue.Status.UNRESOLVED,
         Issue.Level.ERROR,

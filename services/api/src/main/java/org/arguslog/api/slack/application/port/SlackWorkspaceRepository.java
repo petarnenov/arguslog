@@ -9,8 +9,8 @@ import org.arguslog.api.slack.domain.SlackWorkspace;
  *
  * <p>{@link #findActiveByTeamId} runs OUTSIDE an RLS context — the Slack slash-command path gets a
  * team id from the request and has to look up the row to know which org_id to pin. Every other read
- * goes through {@link #listForOrg}, which assumes the caller already pinned {@code arguslog.org_id}
- * via OrgContext.
+ * goes through {@link #listForOrg}, which is scoped to the current organization, which the adapter
+ * sets as {@code arguslog.org_id}.
  */
 public interface SlackWorkspaceRepository {
 
@@ -21,6 +21,6 @@ public interface SlackWorkspaceRepository {
    */
   Optional<SlackWorkspace> findActiveByTeamId(String slackTeamId);
 
-  /** Dashboard surface — RLS-protected, listOrgId comes from OrgContext. */
+  /** Dashboard surface — RLS-protected, scoped to the current organization. */
   List<SlackWorkspace> listForOrg(long orgId);
 }

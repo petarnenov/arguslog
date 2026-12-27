@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 #
 # Build + runtime image for the @arguslog/mcp-server HTTP service. Hosts the MCP Streamable
-# HTTP endpoint at /mcp on Railway under mcp.arguslog.org so users don't need to install the
-# npm package locally — they just point their MCP client at the URL with their PAT in the
+# HTTP endpoint at /mcp (mcp.arguslog.org for the public instance) so users don't need to install
+# the npm package locally — they just point their MCP client at the URL with their PAT in the
 # Authorization header.
 #
 # Two-stage: pnpm install of the workspace (so dev deps for codegen + tsc are available),
@@ -60,6 +60,8 @@ RUN pnpm install --prod --frozen-lockfile --filter @arguslog/mcp-server... && \
 ENV NODE_ENV=production
 ENV PORT=8080
 EXPOSE 8080
+# The image's "node" user; numeric so that Kubernetes runAsNonRoot can verify it.
+USER 1000
 
-# Run the HTTP entry point. Railway sets $PORT; the script reads it.
+# Run the HTTP entry point. The script reads $PORT.
 CMD ["node", "packages/mcp-server/dist/http.js"]

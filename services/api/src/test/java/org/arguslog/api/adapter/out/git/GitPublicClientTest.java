@@ -6,7 +6,6 @@ import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import java.net.http.HttpClient;
@@ -19,6 +18,7 @@ import org.arguslog.api.domain.GitProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 class GitPublicClientTest {
 
@@ -169,6 +169,20 @@ class GitPublicClientTest {
 
     assertThat(client.listBranches(GitProvider.GITHUB, "acme/widgets"))
         .isInstanceOf(BranchListResult.TransportError.class);
+  }
+
+  @Test
+  void anUnreadableBodyBecomesAFixedParseErrorWithoutTheRawText() {
+    wm.stubFor(
+        get(urlPathEqualTo("/repos/acme/widgets/branches"))
+            .willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withBody("<html>upstream proxy: connection refused by host</html>")));
+
+    BranchListResult r = client.listBranches(GitProvider.GITHUB, "acme/widgets");
+
+    assertThat(r).isEqualTo(new BranchListResult.TransportError("parse_error"));
   }
 
   @Test

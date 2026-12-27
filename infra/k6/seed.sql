@@ -1,9 +1,8 @@
 -- Bootstrap an org+project+DSN for k6 baseline runs.
 -- Idempotent (ON CONFLICT DO NOTHING) so re-running is safe.
 --
--- Apply against staging via:
---   railway ssh --service timescaledb -- "psql -U arguslog -d arguslog -c \"$(cat infra/k6/seed.sql)\""
--- (or paste statement-by-statement; the railway-ssh quoting layer eats multi-line input.)
+-- Apply against staging as the schema owner:
+--   psql -h <database-host> -U arguslog -d arguslog -f infra/k6/seed.sql
 
 INSERT INTO organizations (id, slug, name, plan)
   VALUES (1, 'k6-bench', 'k6 Bench Org', 'pro')

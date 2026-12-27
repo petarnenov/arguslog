@@ -1,0 +1,32 @@
+{{- if .Values.ingress.enabled }}
+{{- $ports := dict "api" 8081 "ingest" 8080 "web" 8080 "landing" 8080 "mcp" 8090 "keycloak" 8080 }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "arguslog.fullname" . }}
+  labels:
+    {{- include "arguslog.labels" (dict "root" . "component" "ingress") | nindent 4 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range $component, $port := $ports }}
+    {{- if (index $.Values $component).enabled }}
+    - host: {{ include "arguslog.required" (dict "key" (printf "ingress.hosts.%s" $component) "value" (index $.Values.ingress.hosts $component)) | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "arguslog.componentName" (dict "root" $ "component" $component) }}
+                port:
+                  number: {{ $port }}
+    {{- end }}
+    {{- end }}
+{{- end }}

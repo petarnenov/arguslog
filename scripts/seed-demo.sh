@@ -13,13 +13,17 @@
 
 set -u -o pipefail
 
+# kc: kubectl bound to the local kind cluster, for the local-only steps below.
+# shellcheck source=infra/kind/common.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/../infra/kind/common.sh"
+
 KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
 API_URL="${API_URL:-http://localhost:8081}"
 INGEST_URL="${INGEST_URL:-http://localhost:8080}"
 DASHBOARD_URL="${DASHBOARD_URL:-http://localhost:5173}"
 
 REALM="${REALM:-arguslog}"
-# Dedicated dev-only client with Direct Access Grants enabled (see realm.template.json).
+# Dedicated dev-only client with Direct Access Grants enabled (see infra/helm/arguslog/values-dev.yaml).
 # The main `arguslog-web` client keeps DAG off for production safety.
 CLIENT_ID="${CLIENT_ID:-arguslog-seed}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
@@ -61,24 +65,23 @@ for i in $(seq 1 30); do
 done
 
 # ── 1b. local-only: relax master-realm sslRequired ───────────────────────
-# Docker bridge networking makes host→localhost:8180 requests look "external"
-# to Keycloak, so admin auth on the master realm (default sslRequired=external)
+# Requests from the host through the kind port mapping look "external" to
+# Keycloak, so admin auth on the master realm (default sslRequired=external)
 # gets a 426 "HTTPS required" before any password is ever evaluated. We patch
-# master to sslRequired=NONE via `docker exec` — that originates from the
-# container's loopback interface, which is always exempt regardless of the
-# master realm's current setting.
+# master to sslRequired=NONE via `kubectl exec` — that originates from the
+# pod's loopback interface, which is always exempt regardless of the master
+# realm's current setting.
 #
 # Strictly gated on KEYCLOAK_URL starting with http:// — staging and prod KC
 # instances are hit over HTTPS and their master realm MUST keep `external`.
-# The `docker exec` provides a second layer: it silently fails on machines
-# where `arguslog-keycloak` is not a local container (i.e. anyone running this
-# script against a remote KC).
+# The exec provides a second layer: it only reaches the local kind cluster and
+# silently fails where there is none.
 if [[ "$KEYCLOAK_URL" == http://* ]]; then
-  if docker exec arguslog-keycloak /opt/keycloak/bin/kcadm.sh config credentials \
-       --server http://localhost:8180 --realm master \
+  if kc exec "deployment/${RELEASE}-keycloak" -- /opt/keycloak/bin/kcadm.sh config credentials \
+       --config /tmp/kcadm.config --server http://localhost:8080 --realm master \
        --user "${KC_ADMIN_USER}" --password "${KC_ADMIN_PASS}" >/dev/null 2>&1; then
-    docker exec arguslog-keycloak /opt/keycloak/bin/kcadm.sh \
-      update realms/master -s sslRequired=NONE >/dev/null 2>&1 || true
+    kc exec "deployment/${RELEASE}-keycloak" -- /opt/keycloak/bin/kcadm.sh \
+      update realms/master --config /tmp/kcadm.config -s sslRequired=NONE >/dev/null 2>&1 || true
   fi
 fi
 
@@ -95,8 +98,8 @@ KC_ADMIN_TOKEN="$(printf '%s' "$KC_ADMIN_TOKEN_RAW" | jq -r '.access_token // em
 if [ -z "$KC_ADMIN_TOKEN" ] || [ "$KC_ADMIN_TOKEN" = "null" ]; then
   printf '\nResponse: %s\n\n' "$KC_ADMIN_TOKEN_RAW" >&2
   echo "Keycloak admin auth (${KC_ADMIN_USER}/${KC_ADMIN_PASS}) failed. Likely causes:" >&2
-  echo "  • Postgres volume predates the KC_BOOTSTRAP_ADMIN_* env vars in docker-compose," >&2
-  echo "    so the bootstrap admin was never created at first boot." >&2
+  echo "  • The Postgres volume holds a Keycloak database bootstrapped with other" >&2
+  echo "    credentials, so this bootstrap admin was never created." >&2
   echo "  • Your local KC admin password was changed via the UI." >&2
   echo "" >&2
   echo "Fixes:" >&2
@@ -152,7 +155,7 @@ if [ -z "$USER_TOKEN" ] || [ "$USER_TOKEN" = "null" ]; then
   echo "Could not get a user token through client '${CLIENT_ID}'." >&2
   echo "" >&2
   echo "Most likely: your imported Keycloak realm predates the dev-only" >&2
-  echo "'arguslog-seed' client (added to realm.template.json). The running KC" >&2
+  echo "'arguslog-seed' client. The running KC" >&2
   echo "is still on the old realm — realm imports only happen on first boot." >&2
   echo "" >&2
   echo "Fix: run 'make fresh && make' to drop the Postgres volume and re-import" >&2
@@ -313,17 +316,17 @@ fi
 # demo user to platinum (effectively no cap) lets the suite run unchanged.
 #
 # Same scheme-gate as step 1b: only apply when KEYCLOAK_URL is http://, which is
-# our shorthand for "running against a local Docker stack". Staging/prod tiers
+# our shorthand for "running against the local kind cluster". Staging/prod tiers
 # are managed manually by a platform admin — we never want this script to
 # silently elevate privileges on a remote env.
 if [[ "$KEYCLOAK_URL" == http://* ]]; then
   step "Granting platinum tier to demo user (local-only, idempotent)"
-  if docker exec arguslog-postgres bash -c \
+  if kc exec "deployment/${RELEASE}-postgres" -- sh -c \
        "psql -U \$POSTGRES_USER -d \$POSTGRES_DB -tAc \"UPDATE users SET tier='platinum' WHERE email='${DEMO_EMAIL}' AND tier != 'platinum'\"" \
        >/dev/null 2>&1; then
     ok "demo user is platinum"
   else
-    warn "could not grant platinum (postgres container missing?); e2e suite may hit org caps"
+    warn "could not grant platinum (postgres pod missing?); e2e suite may hit org caps"
   fi
 fi
 

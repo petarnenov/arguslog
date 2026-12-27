@@ -1,0 +1,161 @@
+# Production defaults: PostgreSQL/TimescaleDB, Redis, the Keycloak database and object storage are
+# external. Every empty value below that an enabled workload needs stops the rendering with a message
+# naming it. Credentials are read from existing Secrets only.
+
+image:
+  registry: ''
+  tag: ''
+  # [{name: <secret>}]; needed while the registry packages are private, as new GHCR packages are.
+  pullSecrets: []
+
+ingress:
+  enabled: true
+  className: ''
+  hosts:
+    api: ''
+    ingest: ''
+    web: ''
+    landing: ''
+    mcp: ''
+    keycloak: ''
+  # Standard Ingress TLS entries: [{secretName: <secret>, hosts: [<host>]}]
+  tls: []
+
+# Browser-facing base URLs. An empty entry means https://<ingress.hosts.NAME>.
+publicUrls:
+  api: ''
+  ingest: ''
+  web: ''
+  landing: ''
+  mcp: ''
+
+database:
+  # JDBC URL without credentials.
+  url: ''
+  # Secret with keys "username" and "password"; used by api, which runs the migrations.
+  existingSecret: ''
+  pipeline:
+    # Secret with keys "username" and "password" of a BYPASSRLS role; used by ingest and worker.
+    existingSecret: ''
+
+redis:
+  # Secret with key "url" (redis://[user:password@]host:port).
+  existingSecret: ''
+
+objectStorage:
+  endpoint: ''
+  bucket: ''
+  # Address the CLI and browsers use for presigned uploads, when it differs from endpoint.
+  uploadEndpoint: ''
+  # Secret with keys "accessKey" and "secretKey".
+  existingSecret: ''
+
+secrets:
+  # Secret whose keys are environment variable names. ARGUSLOG_ALERTS_SECRET_KEY is mandatory;
+  # the other keys (RESEND_API_KEY, SLACK_SIGNING_SECRET, ARGUSLOG_DSN, ...) are optional.
+  existingSecret: ''
+
+oidc:
+  # Issuer exactly as browsers see it and as it appears in tokens: https://<host>/realms/arguslog
+  issuerUrl: ''
+  # Key set address used by api. Empty means the in-cluster Keycloak service when keycloak.enabled.
+  jwkSetUrl: ''
+
+api:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env:
+    ARGUSLOG_ENVIRONMENT: production
+
+ingest:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env:
+    ARGUSLOG_ENVIRONMENT: production
+
+worker:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env:
+    ARGUSLOG_ENVIRONMENT: production
+
+web:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env: {}
+  dogfoodDsn: ''
+
+landing:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env: {}
+  dogfoodDsn: ''
+
+mcp:
+  enabled: true
+  replicas: 1
+  resources: {}
+  env: {}
+
+keycloak:
+  enabled: true
+  # A single replica only.
+  replicas: 1
+  resources: {}
+  env: {}
+  nodePort: null
+  database:
+    # JDBC URL without credentials.
+    url: ''
+    # Secret with keys "username" and "password".
+    existingSecret: ''
+  admin:
+    # Secret with keys "username" and "password" of the bootstrap administrator.
+    existingSecret: ''
+  smtp:
+    host: ''
+    port: 587
+    from: ''
+    fromDisplayName: Arguslog
+    starttls: true
+    ssl: false
+    auth: true
+    # Secret with keys "username" and "password"; required when auth is true.
+    existingSecret: ''
+  identityProviders:
+    # Optional Secret with any of GITHUB_, GOOGLE_ and GITLAB_ CLIENT_ID and CLIENT_SECRET.
+    existingSecret: ''
+  # Applied by Keycloak only when the realm is first imported.
+  realm:
+    # Empty lists are derived from the dashboard's public URL.
+    redirectUris: []
+    webOrigins: []
+    seedClient:
+      enabled: false
+
+# In-cluster dependencies for development. None of them is meant for production.
+bundled:
+  postgres:
+    enabled: false
+    nodePort: null
+    storage: 2Gi
+  redis:
+    enabled: false
+    nodePort: null
+    storage: 1Gi
+  objectStorage:
+    enabled: false
+    nodePort: null
+    storage: 2Gi
+  mailhog:
+    enabled: false
+    smtpNodePort: null
+    uiNodePort: null
+  # Creates the Secrets named above with fixed development-only credentials.
+  secrets:
+    create: false

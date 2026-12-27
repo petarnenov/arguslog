@@ -25,10 +25,10 @@ Slack message.
 
 Never claim a draft that was not created.
 
-**Target status.** TODO(target): arguslog has no QA namespace; it runs on Railway staging and production
-(`.github/workflows/deploy-staging.yml`, `deploy.yml`). `REPOS` in `scripts/deployed.mjs` is therefore empty
-and the script stops with exit code 3. Whether those deploys leave GitHub deployment records is not verified, so
-the data source of this skill must be confirmed or redesigned before a repository is added.
+**Target status.** TODO(target): arguslog has no QA namespace; it deploys with the Helm chart through
+`.github/workflows/helm-deploy.yml` (manual, into a GitHub environment). `REPOS` in `scripts/deployed.mjs` is
+therefore empty and the script stops with exit code 3. Whether those deploys leave GitHub deployment records is not
+verified, so the data source of this skill must be confirmed or redesigned before a repository is added.
 
 ## What the message says
 

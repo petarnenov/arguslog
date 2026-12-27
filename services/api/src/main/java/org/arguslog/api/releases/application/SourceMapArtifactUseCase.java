@@ -10,7 +10,7 @@ public interface SourceMapArtifactUseCase {
   /**
    * Persists (or replaces) the artifact metadata and returns it together with a presigned PUT URL
    * the client should upload to immediately. The api never sees the bytes — that round-trip stays
-   * between the CLI and R2.
+   * between the CLI and object storage.
    */
   CreatedUpload create(
       long projectId, long releaseId, String originalPath, String sha256, long sizeBytes);
@@ -18,9 +18,10 @@ public interface SourceMapArtifactUseCase {
   List<SourceMapArtifact> list(long projectId, long releaseId);
 
   /**
-   * Drops the artifact row and best-effort removes the underlying R2 blob. Returns {@code false}
-   * when the artifact does not exist under the given project + release scope (so the controller can
-   * surface a 404 without leaking whether the artifact existed in a different project).
+   * Drops the artifact row and best-effort removes the underlying stored blob. Returns {@code
+   * false} when the artifact does not exist under the given project + release scope (so the
+   * controller can surface a 404 without leaking whether the artifact existed in a different
+   * project).
    */
   boolean delete(long projectId, long releaseId, long artifactId);
 

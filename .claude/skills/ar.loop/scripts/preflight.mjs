@@ -49,7 +49,7 @@ const PROJECTS = {
     'java-sdk': { dir: 'java-sdk', files: GRADLE_FILES },
     lib: {
         dir: 'lib',
-        files: ['crypto-aes-gcm', 'plan-tier', 'r2-config'].map((name) => `${name}/build.gradle.kts`),
+        files: ['crypto-aes-gcm', 'plan-tier', 'r2-config', 'service-operations'].map((name) => `${name}/build.gradle.kts`),
     },
     web: { dir: 'apps/web', files: ['package.json', 'vite.config.ts'] },
     landing: { dir: 'apps/landing', files: ['package.json', 'vite.config.ts'] },

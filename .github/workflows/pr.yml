@@ -66,6 +66,7 @@ jobs:
               - 'gradlew.bat'
               - 'buildSrc/**'
               - 'lib/**'
+              - 'infra/helm/arguslog/files/realm.json'
               - '.github/workflows/pr.yml'
             openapi:
               - 'services/api/**'
@@ -161,8 +162,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: 21
+          distribution: corretto
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v5
       - name: Build & test
         run: ./gradlew build --stacktrace
@@ -236,8 +237,8 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: 21
+          distribution: corretto
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v5
       - name: Regenerate OpenAPI spec
         # OpenApiContractTest hits /v3/api-docs and asserts the result matches the committed

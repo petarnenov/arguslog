@@ -8,7 +8,12 @@
  * separate timing API.
  */
 
+import { env } from '../env';
+
 export type ServiceStatus = 'up' | 'down' | 'unknown';
+
+/** Shown on the public status page, so it never carries the text of a fetch error. */
+export type ProbeFailure = 'Unreachable' | `HTTP ${number}`;
 
 export interface ServiceCheck {
   id: string;
@@ -27,14 +32,14 @@ export interface ProbeResult {
   latencyMs: number | null;
   /** Timestamp the probe finished. */
   checkedAt: string;
-  /** Free-text error description; only populated when status is "down". */
-  error?: string;
+  /** Why the probe failed; only populated when status is "down". */
+  error?: ProbeFailure;
 }
 
 /**
  * The 5 publicly-reachable Arguslog services. Worker has no public port (consumes Redis
- * Streams internally) — it's monitored by Railway healthchecks against its internal
- * /actuator/health, not from the browser. The status page calls out that limitation in the UI
+ * Streams internally) — Kubernetes probes watch it on its internal
+ * /actuator/health endpoints, not the browser. The status page calls out that limitation in the UI
  * copy rather than pretending the worker is unknown.
  */
 export const SERVICES: ServiceCheck[] = [
@@ -42,19 +47,19 @@ export const SERVICES: ServiceCheck[] = [
     id: 'api',
     name: 'API',
     description: 'Dashboard backend (orgs, projects, issues, members, MCP authority)',
-    url: 'https://api.arguslog.org/actuator/health',
+    url: env.VITE_STATUS_API_URL,
   },
   {
     id: 'ingest',
     name: 'Ingest',
     description: 'Public event endpoint — SDKs POST here',
-    url: 'https://ingest.arguslog.org/actuator/health',
+    url: env.VITE_STATUS_INGEST_URL,
   },
   {
     id: 'mcp',
     name: 'MCP server',
     description: 'Model Context Protocol bridge for AI agents',
-    url: 'https://mcp.arguslog.org/healthz',
+    url: env.VITE_STATUS_MCP_URL,
   },
   {
     id: 'web',
@@ -63,13 +68,13 @@ export const SERVICES: ServiceCheck[] = [
     // Probes the Caddy /healthz route (open CORS) rather than the SPA root — fetching the
     // index.html document from a different origin is blocked by CORS even though Caddy returns
     // 200, so the page would render the dashboard as DOWN even when it's actually up.
-    url: 'https://app.arguslog.org/healthz',
+    url: env.VITE_STATUS_WEB_URL,
   },
   {
     id: 'landing',
     name: 'Marketing site',
     description: 'arguslog.org / www.arguslog.org — public pages + docs',
-    url: 'https://www.arguslog.org/healthz',
+    url: env.VITE_STATUS_LANDING_URL,
   },
 ];
 
@@ -109,13 +114,13 @@ export async function probeService(
       latencyMs: latency,
       checkedAt: new Date().toISOString(),
     };
-  } catch (e) {
+  } catch {
     return {
       id: service.id,
       status: 'down',
       latencyMs: null,
       checkedAt: new Date().toISOString(),
-      error: e instanceof Error ? e.message : String(e),
+      error: 'Unreachable',
     };
   } finally {
     clearTimeout(timeout);

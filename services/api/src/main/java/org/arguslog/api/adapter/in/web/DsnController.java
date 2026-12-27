@@ -1,96 +1,87 @@
 package org.arguslog.api.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.context.annotation.Value;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.http.annotation.QueryValue;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.arguslog.api.adapter.in.web.dto.DsnResponse;
 import org.arguslog.api.adapter.in.web.dto.DsnSummaryResponse;
 import org.arguslog.api.application.DsnUseCase;
-import org.arguslog.api.application.DsnUseCase.DsnAlreadyRevokedException;
-import org.arguslog.api.application.DsnUseCase.DsnNotFoundException;
 import org.arguslog.api.auth.PatScopeGuard;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.domain.Dsn;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.domain.PatScope;
 
-@RestController
-@RequestMapping(
-    value = "/api/v1/projects/{projectId}/keys",
-    produces = MediaType.APPLICATION_JSON_VALUE)
-public class DsnController {
+@Controller("/api/v1/projects/{projectId}/keys")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "dsn-controller")
+class DsnController {
 
   private final DsnUseCase useCase;
+  private final PatScopeGuard scopeGuard;
   private final String ingestHost;
 
-  public DsnController(
+  DsnController(
       DsnUseCase useCase,
-      @Value("${arguslog.ingest.public-host:http://localhost:8080}") String ingestHost) {
+      PatScopeGuard scopeGuard,
+      @Value("${arguslog.ingest.public-host:`http://localhost:8080`}") String ingestHost) {
     this.useCase = useCase;
+    this.scopeGuard = scopeGuard;
     this.ingestHost = ingestHost;
   }
 
-  /**
-   * Listing returns DSN metadata only — never the full {@code dsn} string. Mirrors the GitHub PAT
-   * model where the secret-shaped value is shown exactly once at creation time. Use the {@code
-   * POST} endpoint to mint a new key + see its DSN, or {@code DELETE} to revoke.
-   *
-   * <p>{@code includeRevoked=true} extends the list with previously-revoked keys (active rows
-   * first, then revoked). Defaults to active-only so SDK consumers can't accidentally pick up a
-   * stale row.
-   */
-  @GetMapping
-  public List<DsnSummaryResponse> list(
-      @PathVariable long projectId,
-      @RequestParam(value = "includeRevoked", required = false, defaultValue = "false")
-          boolean includeRevoked) {
-    List<org.arguslog.api.domain.Dsn> rows =
-        includeRevoked ? useCase.listAll(projectId) : useCase.list(projectId);
+  // Listing returns DSN metadata only, never the full dsn string: the secret-shaped value is shown
+  // exactly once, at creation. includeRevoked extends the list with revoked keys (active first);
+  // the default stays active-only so SDK consumers cannot pick up a stale row.
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_2")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<DsnSummaryResponse> list(
+      @PathVariable long projectId, @QueryValue(defaultValue = "false") boolean includeRevoked) {
+    List<Dsn> rows = includeRevoked ? useCase.listAll(projectId) : useCase.list(projectId);
     return rows.stream().map(DsnSummaryResponse::from).toList();
   }
 
-  /** Mints a new key. The returned {@link DsnResponse} carries the full DSN once. */
-  @PostMapping
-  public ResponseEntity<DsnResponse> create(@PathVariable long projectId) {
-    PatScopeGuard.require(PatScope.PROJECTS_WRITE);
+  // The answer is 201; the published document has always declared 200.
+  @Post
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "create_2")
+  @ApiResponse(
+      responseCode = "200",
+      description = "OK",
+      content = @Content(schema = @Schema(implementation = DsnResponse.class)))
+  MutableHttpResponse<DsnResponse> create(@PathVariable long projectId) {
+    scopeGuard.require(PatScope.PROJECTS_WRITE);
     Dsn created = useCase.create(projectId);
-    return ResponseEntity.created(URI.create(String.valueOf(created.id())))
+    return HttpResponse.<DsnResponse>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, String.valueOf(created.id()))
         .body(DsnResponse.from(created, ingestHost));
   }
 
-  /** Revoke (soft-delete) a key. Returns 204 on success. */
-  @DeleteMapping("/{keyId}")
-  public ResponseEntity<Void> revoke(@PathVariable long projectId, @PathVariable long keyId) {
-    PatScopeGuard.require(PatScope.PROJECTS_WRITE);
+  @Delete("/{keyId}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "revoke")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> revoke(@PathVariable long projectId, @PathVariable long keyId) {
+    scopeGuard.require(PatScope.PROJECTS_WRITE);
     useCase.revoke(projectId, keyId);
-    return ResponseEntity.noContent().build();
-  }
-
-  @ExceptionHandler(DsnNotFoundException.class)
-  public ResponseEntity<ProblemDetail> handleNotFound(DsnNotFoundException ex) {
-    ProblemDetail body = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
-    body.setType(URI.create("https://arguslog.org/problems/dsn-not-found"));
-    body.setTitle("DSN not found");
-    body.setDetail(ex.getMessage());
-    return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
-  }
-
-  @ExceptionHandler(DsnAlreadyRevokedException.class)
-  public ResponseEntity<ProblemDetail> handleAlreadyRevoked(DsnAlreadyRevokedException ex) {
-    ProblemDetail body = ProblemDetail.forStatus(HttpStatus.CONFLICT);
-    body.setType(URI.create("https://arguslog.org/problems/dsn-already-revoked"));
-    body.setTitle("DSN already revoked");
-    body.setDetail(ex.getMessage());
-    return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    return HttpResponse.noContent();
   }
 }

@@ -1,7 +1,8 @@
 package org.arguslog.api.slack.application;
 
+import io.micronaut.context.annotation.ConfigurationProperties;
 import java.time.Duration;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Slack OAuth install-flow config. {@code clientId}/{@code clientSecret}/{@code stateSecret} blank
@@ -11,17 +12,17 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>{@code stateSecret} is intentionally separate from {@code SLACK_SIGNING_SECRET} — leaking one
  * must not let an attacker forge the other. They sit in different env vars in production.
  */
-@ConfigurationProperties(prefix = "arguslog.slack.oauth")
+@ConfigurationProperties("arguslog.slack.oauth")
 public record SlackOAuthProperties(
-    String clientId,
-    String clientSecret,
-    String stateSecret,
-    String authorizeUrl,
-    String apiBaseUrl,
-    String redirectUri,
-    String dashboardBaseUrl,
-    Duration timeout,
-    String scopes) {
+    @Nullable String clientId,
+    @Nullable String clientSecret,
+    @Nullable String stateSecret,
+    @Nullable String authorizeUrl,
+    @Nullable String apiBaseUrl,
+    @Nullable String redirectUri,
+    @Nullable String dashboardBaseUrl,
+    @Nullable Duration timeout,
+    @Nullable String scopes) {
 
   public SlackOAuthProperties {
     if (authorizeUrl == null || authorizeUrl.isBlank()) {

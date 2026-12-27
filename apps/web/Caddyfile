@@ -1,6 +1,6 @@
 # Caddy config for the Arguslog dashboard SPA.
 #
-# Listens on $PORT (Railway injects), serves /srv, and rewrites every miss to /index.html so
+# Listens on $PORT (default 8080), serves /srv, and rewrites every miss to /index.html so
 # client-side routing works on hard reloads. Static assets keep their natural 404 because the
 # SPA shell shouldn't masquerade as a missing image.
 
@@ -12,7 +12,7 @@
     # /index.html first. `route` forces left-to-right evaluation: /healthz wins exclusively,
     # everything else falls through to try_files + file_server.
     route {
-        # Healthcheck endpoint Railway hits without going through the SPA shell. Also probed
+        # Healthcheck endpoint the Kubernetes probes hit without going through the SPA shell. Also probed
         # cross-origin from arguslog.org/status — the open ACAO is safe because the body is
         # the fixed two-byte literal "ok" with no auth state.
         handle /healthz {

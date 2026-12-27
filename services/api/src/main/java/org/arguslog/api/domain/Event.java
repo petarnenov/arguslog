@@ -1,8 +1,8 @@
 package org.arguslog.api.domain;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
 import java.util.UUID;
+import tools.jackson.databind.JsonNode;
 
 /**
  * One row from the events hypertable. {@code payload} is the raw event envelope the SDK posted — we

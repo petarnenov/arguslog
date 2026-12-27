@@ -1,12 +1,14 @@
 package org.arguslog.ingest.adapter.out.postgres;
 
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import jakarta.inject.Singleton;
+import java.sql.Connection;
 import java.sql.Date;
-import java.sql.Types;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
-import javax.sql.DataSource;
 import org.arguslog.ingest.application.port.MonthlyQuotaCounter;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
 /**
  * Atomic UPSERT-with-check. Single round-trip:
@@ -20,7 +22,7 @@ import org.springframework.stereotype.Component;
  *       RETURNING is empty, caller treats as quota exceeded.
  * </ul>
  */
-@Component
+@Singleton
 public class JdbcMonthlyQuotaCounter implements MonthlyQuotaCounter {
 
   private static final String SQL =
@@ -33,21 +35,27 @@ public class JdbcMonthlyQuotaCounter implements MonthlyQuotaCounter {
       RETURNING events_count
       """;
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
 
-  public JdbcMonthlyQuotaCounter(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcMonthlyQuotaCounter(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
   public boolean tryConsume(long orgId, LocalDate periodStart, long cap) {
     if (cap <= 0) return false; // FREE-but-disabled or misconfigured tier
-    Long resultingCount =
-        jdbc.query(
-            SQL,
-            new Object[] {orgId, Date.valueOf(periodStart), cap},
-            new int[] {Types.BIGINT, Types.DATE, Types.BIGINT},
-            rs -> rs.next() ? rs.getLong(1) : null);
-    return resultingCount != null;
+    return jdbc.execute(connection -> increment(connection, orgId, periodStart, cap));
+  }
+
+  private static boolean increment(
+      Connection connection, long orgId, LocalDate periodStart, long cap) throws SQLException {
+    try (PreparedStatement statement = connection.prepareStatement(SQL)) {
+      statement.setLong(1, orgId);
+      statement.setDate(2, Date.valueOf(periodStart));
+      statement.setLong(3, cap);
+      try (ResultSet rows = statement.executeQuery()) {
+        return rows.next();
+      }
+    }
   }
 }

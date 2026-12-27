@@ -1,0 +1,13 @@
+{{- if .Values.web.enabled }}
+{{- $runtimeConfig := dict
+    "apiBaseUrl" (include "arguslog.publicUrl" (dict "root" . "name" "api"))
+    "ingestBaseUrl" (include "arguslog.publicUrl" (dict "root" . "name" "ingest"))
+    "keycloakUrl" (include "arguslog.keycloakPublicUrl" .)
+    "keycloakRealm" "arguslog"
+    "keycloakClientId" "arguslog-web"
+    "release" .Values.image.tag }}
+{{- with .Values.web.dogfoodDsn }}
+{{- $_ := set $runtimeConfig "dogfoodDsn" . }}
+{{- end }}
+{{ include "arguslog.staticSite" (dict "root" . "component" "web" "runtimeConfig" $runtimeConfig) }}
+{{- end }}

@@ -1,101 +1,66 @@
 package org.arguslog.api.releases.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.util.List;
-import javax.sql.DataSource;
 import org.arguslog.api.releases.application.port.SourceMapArtifactRepository;
+import org.arguslog.api.releases.application.port.SourceMapArtifactWriteRepository;
 import org.arguslog.api.releases.domain.SourceMapArtifact;
-import org.arguslog.api.security.OrgContext;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcSourceMapArtifactRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static SourceMapArtifactRepository repository;
-  private static org.arguslog.api.releases.application.port.SourceMapArtifactWriteRepository writes;
+  private static SourceMapArtifactWriteRepository writes;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcSourceMapArtifactRepository raw = new JdbcSourceMapArtifactRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
     repository =
-        new SourceMapArtifactRepository() {
-          @Override
-          public List<SourceMapArtifact> listForRelease(long releaseId) {
-            return tx.execute(s -> raw.listForRelease(releaseId));
-          }
-
-          @Override
-          public java.util.Optional<SourceMapArtifact> findUnderRelease(
-              long releaseId, long artifactId) {
-            return tx.execute(s -> raw.findUnderRelease(releaseId, artifactId));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            SourceMapArtifactRepository.class,
+            context.getBean(JdbcSourceMapArtifactRepository.class),
+            () -> organizationId);
     writes =
-        new org.arguslog.api.releases.application.port.SourceMapArtifactWriteRepository() {
-          @Override
-          public SourceMapArtifact upsert(
-              long releaseId, String r2Key, String originalPath, String sha256, long sizeBytes) {
-            return tx.execute(s -> raw.upsert(releaseId, r2Key, originalPath, sha256, sizeBytes));
-          }
-
-          @Override
-          public boolean delete(long releaseId, long artifactId) {
-            return Boolean.TRUE.equals(tx.execute(s -> raw.delete(releaseId, artifactId)));
-          }
-        };
+        PostgresSupport.inOrganization(
+            context,
+            SourceMapArtifactWriteRepository.class,
+            context.getBean(JdbcSourceMapArtifactRepository.class),
+            () -> organizationId);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE source_map_artifacts RESTART IDENTITY CASCADE");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -104,7 +69,7 @@ class JdbcSourceMapArtifactRepositoryTest {
         writes.upsert(777L, "1/101/777/dist/app.js.map", "dist/app.js", "a".repeat(64), 1234L);
     assertThat(out.id()).isPositive();
     assertThat(out.releaseId()).isEqualTo(777L);
-    assertThat(out.r2Key()).isEqualTo("1/101/777/dist/app.js.map");
+    assertThat(out.objectKey()).isEqualTo("1/101/777/dist/app.js.map");
     assertThat(out.originalPath()).isEqualTo("dist/app.js");
     assertThat(out.sha256()).isEqualTo("a".repeat(64));
     assertThat(out.sizeBytes()).isEqualTo(1234L);
@@ -119,7 +84,7 @@ class JdbcSourceMapArtifactRepositoryTest {
         writes.upsert(777L, "new/key.map", "dist/app.js", "b".repeat(64), 200L);
 
     assertThat(second.id()).isEqualTo(first.id());
-    assertThat(second.r2Key()).isEqualTo("new/key.map");
+    assertThat(second.objectKey()).isEqualTo("new/key.map");
     assertThat(second.sha256()).isEqualTo("b".repeat(64));
     assertThat(second.sizeBytes()).isEqualTo(200L);
 
@@ -168,10 +133,19 @@ class JdbcSourceMapArtifactRepositoryTest {
     assertThat(repository.findUnderRelease(777L, created.id())).isPresent();
   }
 
+  @Test
+  void rejectedUpsertLeavesNoRowAndTheRepositoryStaysUsable() {
+    assertThatThrownBy(() -> writes.upsert(9999L, "k.map", "dist/app.js", "a".repeat(64), 1L))
+        .satisfies(e -> assertThat(PostgresSupport.sqlState(e)).isNotNull());
+
+    assertThat(repository.listForRelease(9999L)).isEmpty();
+    assertThat(writes.upsert(777L, "k.map", "dist/app.js", "a".repeat(64), 1L).id()).isPositive();
+  }
+
   // ── helpers ─────────────────────────────────────────────────────────────
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(
           conn,

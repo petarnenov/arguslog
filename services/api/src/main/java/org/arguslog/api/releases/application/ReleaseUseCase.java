@@ -28,9 +28,9 @@ public interface ReleaseUseCase {
   Release update(long projectId, long id, ReleaseInput input);
 
   /**
-   * Hard-deletes a release. CASCADE on the FK drops every {@code source_map_artifacts} row, but R2
-   * blobs are NOT removed — left for a maintenance script. Returns {@code false} if the release
-   * does not exist in the project.
+   * Hard-deletes a release. CASCADE on the FK drops every {@code source_map_artifacts} row, but
+   * stored objects are NOT removed — left for a maintenance script. Returns {@code false} if the
+   * release does not exist in the project.
    */
   boolean delete(long projectId, long id);
 

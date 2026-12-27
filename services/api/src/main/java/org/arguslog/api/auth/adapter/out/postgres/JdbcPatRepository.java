@@ -1,5 +1,8 @@
 package org.arguslog.api.auth.adapter.out.postgres;
 
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.sql.Array;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -8,31 +11,51 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.arguslog.api.auth.application.port.PatRepository;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Component;
+import org.arguslog.api.security.domain.PatScope;
 
-@Component
+@Singleton
 public class JdbcPatRepository implements PatRepository {
 
-  private final JdbcTemplate jdbc;
-  private final RowMapper<PersonalAccessToken> tokenMapper = JdbcPatRepository::mapToken;
+  private static final String INSERT =
+      """
+      INSERT INTO personal_access_tokens
+          (user_id, name, prefix, token_hash, expires_at, scopes)
+      VALUES (?, ?, ?, ?, ?, ?)
+      RETURNING id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes
+      """;
 
-  public JdbcPatRepository(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  private static final String LIST =
+      """
+      SELECT id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes
+        FROM personal_access_tokens
+       WHERE user_id = ?
+       ORDER BY created_at DESC, id DESC
+      """;
+
+  private static final String FIND_BY_PREFIX =
+      """
+      SELECT id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes,
+             token_hash
+        FROM personal_access_tokens
+       WHERE prefix = ?
+      """;
+
+  private final JdbcOperations jdbc;
+
+  public JdbcPatRepository(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
+  @Transactional
   public PersonalAccessToken create(
       UUID userId,
       String name,
@@ -40,19 +63,9 @@ public class JdbcPatRepository implements PatRepository {
       String tokenHash,
       Instant expiresAt,
       Set<PatScope> scopes) {
-    // Need a JDBC Array for the TEXT[] column — easier to construct via the live connection
-    // than to map through JdbcTemplate's typed-args overload. Wrap in execute so Hikari closes
-    // the borrowed conn cleanly.
     return jdbc.execute(
-        (Connection conn) -> {
-          try (PreparedStatement ps =
-              conn.prepareStatement(
-                  """
-                  INSERT INTO personal_access_tokens
-                      (user_id, name, prefix, token_hash, expires_at, scopes)
-                  VALUES (?, ?, ?, ?, ?, ?)
-                  RETURNING id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes
-                  """)) {
+        connection -> {
+          try (PreparedStatement ps = connection.prepareStatement(INSERT)) {
             ps.setObject(1, userId);
             ps.setString(2, name);
             ps.setString(3, prefix);
@@ -62,70 +75,92 @@ public class JdbcPatRepository implements PatRepository {
             } else {
               ps.setTimestamp(5, Timestamp.from(expiresAt));
             }
-            if (scopes == null || scopes.isEmpty()) {
-              ps.setNull(6, Types.ARRAY);
-            } else {
-              ps.setArray(
-                  6,
-                  conn.createArrayOf(
-                      "text", scopes.stream().map(PatScope::wire).toArray(String[]::new)));
-            }
+            setScopes(connection, ps, scopes);
             try (ResultSet rs = ps.executeQuery()) {
               rs.next();
-              return mapToken(rs, 0);
+              return mapToken(rs);
             }
           }
         });
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<PersonalAccessToken> listForUser(UUID userId) {
-    return jdbc.query(
-        """
-        SELECT id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes
-          FROM personal_access_tokens
-         WHERE user_id = ?
-         ORDER BY created_at DESC, id DESC
-        """,
-        tokenMapper,
-        userId);
+    return jdbc.execute(
+        connection -> {
+          try (PreparedStatement ps = connection.prepareStatement(LIST)) {
+            ps.setObject(1, userId);
+            try (ResultSet rs = ps.executeQuery()) {
+              List<PersonalAccessToken> tokens = new ArrayList<>();
+              while (rs.next()) {
+                tokens.add(mapToken(rs));
+              }
+              return tokens;
+            }
+          }
+        });
   }
 
   @Override
+  @Transactional(readOnly = true)
   public Optional<PatRow> findByPrefix(String prefix) {
-    try {
-      PatRow row =
-          jdbc.queryForObject(
-              """
-              SELECT id, user_id, name, prefix, expires_at, last_used_at, created_at, scopes,
-                     token_hash
-                FROM personal_access_tokens
-               WHERE prefix = ?
-              """,
-              (rs, n) -> new PatRow(mapToken(rs, n), rs.getString("token_hash")),
-              prefix);
-      return Optional.ofNullable(row);
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
+    return jdbc.execute(
+        connection -> {
+          try (PreparedStatement ps = connection.prepareStatement(FIND_BY_PREFIX)) {
+            ps.setString(1, prefix);
+            try (ResultSet rs = ps.executeQuery()) {
+              return rs.next()
+                  ? Optional.of(new PatRow(mapToken(rs), rs.getString("token_hash")))
+                  : Optional.empty();
+            }
+          }
+        });
+  }
+
+  @Override
+  @Transactional
+  public void recordUsage(long id, Instant when) {
+    jdbc.execute(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "UPDATE personal_access_tokens SET last_used_at = ? WHERE id = ?")) {
+            ps.setTimestamp(1, Timestamp.from(when));
+            ps.setLong(2, id);
+            return ps.executeUpdate();
+          }
+        });
+  }
+
+  @Override
+  @Transactional
+  public boolean deleteForUser(UUID userId, long id) {
+    return jdbc.execute(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "DELETE FROM personal_access_tokens WHERE user_id = ? AND id = ?")) {
+            ps.setObject(1, userId);
+            ps.setLong(2, id);
+            return ps.executeUpdate() > 0;
+          }
+        });
+  }
+
+  private static void setScopes(Connection connection, PreparedStatement ps, Set<PatScope> scopes)
+      throws SQLException {
+    if (scopes == null || scopes.isEmpty()) {
+      ps.setNull(6, Types.ARRAY);
+    } else {
+      ps.setArray(
+          6,
+          connection.createArrayOf(
+              "text", scopes.stream().map(PatScope::wire).toArray(String[]::new)));
     }
   }
 
-  @Override
-  public void recordUsage(long id, Instant when) {
-    jdbc.update(
-        "UPDATE personal_access_tokens SET last_used_at = ? WHERE id = ?",
-        Timestamp.from(when),
-        id);
-  }
-
-  @Override
-  public boolean deleteForUser(UUID userId, long id) {
-    return jdbc.update(
-            "DELETE FROM personal_access_tokens WHERE user_id = ? AND id = ?", userId, id)
-        > 0;
-  }
-
-  private static PersonalAccessToken mapToken(ResultSet rs, int rowNum) throws SQLException {
+  private static PersonalAccessToken mapToken(ResultSet rs) throws SQLException {
     Timestamp expires = rs.getTimestamp("expires_at");
     Timestamp lastUsed = rs.getTimestamp("last_used_at");
     return new PersonalAccessToken(

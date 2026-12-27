@@ -124,7 +124,7 @@
     "checking": "Checking…",
     "lastChecked": "Last checked {{when}}",
     "servicesTitle": "Services",
-    "workerNote": "The async worker (event fingerprinter / alert dispatcher) has no public port — it's monitored by Railway healthchecks against its internal /actuator/health. Outages there surface here indirectly: ingest still accepts events but issues won't update, so the API tile will report stale data instead.",
+    "workerNote": "The async worker (event fingerprinter / alert dispatcher) has no public port — Kubernetes liveness and readiness probes watch it on its internal /actuator/health endpoints. Outages there surface here indirectly: ingest still accepts events but issues won't update, so the API tile will report stale data instead.",
     "incidentsTitle": "Recent incidents",
     "incidentsEmpty": "No incidents recorded. The log is kept in apps/landing/src/data/incidents.md; commits to main update this page.",
     "overall": {

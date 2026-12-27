@@ -1,5 +1,7 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.UUID;
 import org.arguslog.api.application.port.MembershipRepository;
@@ -7,10 +9,8 @@ import org.arguslog.api.application.port.OrgWriteRepository;
 import org.arguslog.api.domain.Org;
 import org.arguslog.api.tier.application.port.TierLookupRepository;
 import org.arguslog.billing.PlanTier;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class OrgService implements OrgUseCase {
 
   static final int MIN_NAME = 2;

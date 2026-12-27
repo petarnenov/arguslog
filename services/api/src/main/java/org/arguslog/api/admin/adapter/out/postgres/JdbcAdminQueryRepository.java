@@ -1,35 +1,44 @@
 package org.arguslog.api.admin.adapter.out.postgres;
 
+import io.micronaut.data.connection.annotation.Connectable;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.arguslog.api.admin.application.port.AdminQueryPort;
 import org.arguslog.api.admin.domain.AdminAuditEntry;
 import org.arguslog.api.admin.domain.AdminOrgRow;
 import org.arguslog.api.admin.domain.AdminStats;
 import org.arguslog.api.admin.domain.AdminUserRow;
 import org.arguslog.api.admin.domain.BonusGrant;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
-@Component
+// Admin reads are deliberately not transactional: stats() answers zero for a count that fails, and
+// a
+// shared transaction would fail every count after the first failed one.
+@Singleton
 public class JdbcAdminQueryRepository implements AdminQueryPort {
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
 
-  public JdbcAdminQueryRepository(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcAdminQueryRepository(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
+  @Connectable
   public AdminStats stats() {
     long users = countOrZero("SELECT COUNT(*) FROM users");
     long orgs = countOrZero("SELECT COUNT(*) FROM organizations");
@@ -40,7 +49,7 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
             "SELECT COUNT(*) FROM users WHERE tier_expires_at IS NOT NULL AND tier_expires_at > NOW()");
 
     Map<String, Long> byTier = new HashMap<>();
-    jdbc.query(
+    query(
         """
         SELECT effective_tier AS tier, COUNT(*) AS n
           FROM (
@@ -62,9 +71,8 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
           ) AS effective
          GROUP BY effective_tier
         """,
-        rs -> {
-          byTier.put(rs.getString("tier"), rs.getLong("n"));
-        });
+        statement -> {},
+        rs -> byTier.put(rs.getString("tier"), rs.getLong("n")));
 
     long e7 = sumEvents(7);
     long e30 = sumEvents(30);
@@ -73,12 +81,9 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
 
   private long sumEvents(int days) {
     try {
-      Long n =
-          jdbc.queryForObject(
-              "SELECT COUNT(*) FROM events WHERE received_at > NOW() - (? || ' days')::interval",
-              Long.class,
-              String.valueOf(days));
-      return n == null ? 0L : n;
+      return queryCount(
+          "SELECT COUNT(*) FROM events WHERE received_at > NOW() - (? || ' days')::interval",
+          statement -> statement.setString(1, String.valueOf(days)));
     } catch (Exception e) {
       return 0L;
     }
@@ -86,17 +91,17 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
 
   private long countOrZero(String sql) {
     try {
-      Long n = jdbc.queryForObject(sql, Long.class);
-      return n == null ? 0 : n;
+      return queryCount(sql, statement -> {});
     } catch (Exception e) {
       return 0L;
     }
   }
 
   @Override
+  @Connectable
   public List<AdminUserRow> listUsers(String search, int offset, int limit) {
     String like = toLikeOrNull(search);
-    return jdbc.query(
+    return query(
         """
         SELECT
           u.id              AS user_id,
@@ -113,7 +118,12 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
         ORDER BY u.created_at DESC
         LIMIT ? OFFSET ?
         """,
-        (rs, rowNum) ->
+        statement -> {
+          bindSearch(statement, like);
+          statement.setInt(4, limit);
+          statement.setInt(5, offset);
+        },
+        rs ->
             new AdminUserRow(
                 (UUID) rs.getObject("user_id"),
                 rs.getString("email"),
@@ -121,66 +131,59 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
                 rs.getTimestamp("created_at").toInstant(),
                 rs.getInt("owned"),
                 rs.getInt("membered"),
-                rs.getString("tier")),
-        like,
-        like,
-        like,
-        limit,
-        offset);
+                rs.getString("tier")));
   }
 
   @Override
+  @Connectable
   public long countUsers(String search) {
     String like = toLikeOrNull(search);
-    Long n =
-        jdbc.queryForObject(
-            """
-            SELECT COUNT(*)
-              FROM users u
-             WHERE (?::text IS NULL
-                    OR LOWER(u.email) LIKE ?
-                    OR LOWER(COALESCE(u.display_name, '')) LIKE ?)
-            """,
-            Long.class,
-            like,
-            like,
-            like);
-    return n == null ? 0 : n;
+    return queryCount(
+        """
+        SELECT COUNT(*)
+          FROM users u
+         WHERE (?::text IS NULL
+                OR LOWER(u.email) LIKE ?
+                OR LOWER(COALESCE(u.display_name, '')) LIKE ?)
+        """,
+        statement -> bindSearch(statement, like));
   }
 
   @Override
+  @Connectable
   public List<AdminOrgRow> listOrgs(String search, int offset, int limit) {
     String like = toLikeOrNull(search);
-    return jdbc.query(orgQuery(true, true), this::mapOrgRow, like, like, like, limit, offset);
+    return query(
+        orgQuery(true, true),
+        statement -> {
+          bindSearch(statement, like);
+          statement.setInt(4, limit);
+          statement.setInt(5, offset);
+        },
+        this::mapOrgRow);
   }
 
   @Override
+  @Connectable
   public long countOrgs(String search) {
     String like = toLikeOrNull(search);
-    Long n =
-        jdbc.queryForObject(
-            """
-            SELECT COUNT(*)
-              FROM organizations o
-             WHERE (?::text IS NULL
-                    OR LOWER(o.slug) LIKE ?
-                    OR LOWER(o.name) LIKE ?)
-            """,
-            Long.class,
-            like,
-            like,
-            like);
-    return n == null ? 0 : n;
+    return queryCount(
+        """
+        SELECT COUNT(*)
+          FROM organizations o
+         WHERE (?::text IS NULL
+                OR LOWER(o.slug) LIKE ?
+                OR LOWER(o.name) LIKE ?)
+        """,
+        statement -> bindSearch(statement, like));
   }
 
   @Override
+  @Connectable
   public Optional<AdminOrgRow> getOrg(long orgId) {
-    try {
-      AdminOrgRow row = jdbc.queryForObject(orgQuery(false, false), this::mapOrgRow, orgId);
-      return Optional.ofNullable(row);
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
-    }
+    return query(orgQuery(false, false), statement -> statement.setLong(1, orgId), this::mapOrgRow)
+        .stream()
+        .findFirst();
   }
 
   private String orgQuery(boolean withSearch, boolean withPaging) {
@@ -237,7 +240,7 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
     return sb.toString();
   }
 
-  private AdminOrgRow mapOrgRow(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+  private AdminOrgRow mapOrgRow(ResultSet rs) throws SQLException {
     return new AdminOrgRow(
         rs.getLong("org_id"),
         rs.getString("slug"),
@@ -254,16 +257,16 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
         rs.getString("tier_granted_by_email"));
   }
 
-  private static Instant toInstant(java.sql.ResultSet rs, String column)
-      throws java.sql.SQLException {
+  private static Instant toInstant(ResultSet rs, String column) throws SQLException {
     Timestamp ts = rs.getTimestamp(column);
     return ts == null ? null : ts.toInstant();
   }
 
   @Override
+  @Transactional
   public void recordUserGrant(
       UUID userId, String tier, Instant until, UUID grantedBy, String reason) {
-    jdbc.update(
+    update(
         """
         UPDATE users
            SET tier             = ?::org_tier,
@@ -273,16 +276,23 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
                tier_reason      = ?
          WHERE id = ?
         """,
-        tier.toLowerCase(Locale.ROOT),
-        until == null ? null : Timestamp.from(until),
-        grantedBy,
-        reason,
-        userId);
+        statement -> {
+          statement.setString(1, tier.toLowerCase(Locale.ROOT));
+          if (until == null) {
+            statement.setNull(2, Types.TIMESTAMP);
+          } else {
+            statement.setTimestamp(2, Timestamp.from(until));
+          }
+          statement.setObject(3, grantedBy);
+          statement.setString(4, reason);
+          statement.setObject(5, userId);
+        });
   }
 
   @Override
+  @Transactional
   public void revokeUserGrant(UUID userId) {
-    jdbc.update(
+    update(
         """
         UPDATE users
            SET tier             = 'regular'::org_tier,
@@ -292,49 +302,52 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
                tier_reason      = NULL
          WHERE id = ?
         """,
-        userId);
+        statement -> statement.setObject(1, userId));
   }
 
   @Override
+  @Connectable
   public Optional<BonusGrant> findActiveUserBonus(UUID userId) {
-    try {
-      return Optional.ofNullable(
-          jdbc.queryForObject(
-              """
-              SELECT u.tier_expires_at,
-                     u.tier_granted_at,
-                     u.tier_granted_by,
-                     gb.email AS granted_by_email,
-                     u.tier_reason
-                FROM users u
-                LEFT JOIN users gb ON gb.id = u.tier_granted_by
-               WHERE u.id = ?
-                 AND u.tier_expires_at IS NOT NULL
-                 AND u.tier_expires_at > NOW()
-              """,
-              (rs, rowNum) ->
-                  new BonusGrant(
-                      toInstant(rs, "tier_expires_at"),
-                      toInstant(rs, "tier_granted_at"),
-                      (UUID) rs.getObject("tier_granted_by"),
-                      rs.getString("granted_by_email"),
-                      rs.getString("tier_reason")),
-              userId));
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
-    }
+    return query(
+            """
+            SELECT u.tier_expires_at,
+                   u.tier_granted_at,
+                   u.tier_granted_by,
+                   gb.email AS granted_by_email,
+                   u.tier_reason
+              FROM users u
+              LEFT JOIN users gb ON gb.id = u.tier_granted_by
+             WHERE u.id = ?
+               AND u.tier_expires_at IS NOT NULL
+               AND u.tier_expires_at > NOW()
+            """,
+            statement -> statement.setObject(1, userId),
+            rs ->
+                new BonusGrant(
+                    toInstant(rs, "tier_expires_at"),
+                    toInstant(rs, "tier_granted_at"),
+                    (UUID) rs.getObject("tier_granted_by"),
+                    rs.getString("granted_by_email"),
+                    rs.getString("tier_reason")))
+        .stream()
+        .findFirst();
   }
 
   @Override
+  @Connectable
   public List<AdminAuditEntry> listAudit(int offset, int limit) {
-    return jdbc.query(
+    return query(
         """
         SELECT id, ts, admin_user, admin_email, action, target_type, target_id, payload::text AS payload
           FROM admin_audit_log
          ORDER BY ts DESC
          LIMIT ? OFFSET ?
         """,
-        (rs, rowNum) ->
+        statement -> {
+          statement.setInt(1, limit);
+          statement.setInt(2, offset);
+        },
+        rs ->
             new AdminAuditEntry(
                 rs.getLong("id"),
                 rs.getObject("ts", OffsetDateTime.class).toInstant(),
@@ -343,18 +356,17 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
                 rs.getString("action"),
                 rs.getString("target_type"),
                 rs.getString("target_id"),
-                rs.getString("payload")),
-        limit,
-        offset);
+                rs.getString("payload")));
   }
 
   @Override
+  @Connectable
   public long countAudit() {
-    Long n = jdbc.queryForObject("SELECT COUNT(*) FROM admin_audit_log", Long.class);
-    return n == null ? 0 : n;
+    return queryCount("SELECT COUNT(*) FROM admin_audit_log", statement -> {});
   }
 
   @Override
+  @Transactional
   public void writeAudit(
       UUID adminUser,
       String adminEmail,
@@ -362,17 +374,55 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
       String targetType,
       String targetId,
       String payloadJson) {
-    jdbc.update(
+    update(
         """
         INSERT INTO admin_audit_log (admin_user, admin_email, action, target_type, target_id, payload)
         VALUES (?, ?, ?, ?, ?, ?::jsonb)
         """,
-        adminUser,
-        adminEmail,
-        action,
-        targetType,
-        targetId,
-        payloadJson == null ? "{}" : payloadJson);
+        statement -> {
+          statement.setObject(1, adminUser);
+          statement.setString(2, adminEmail);
+          statement.setString(3, action);
+          statement.setString(4, targetType);
+          statement.setString(5, targetId);
+          statement.setString(6, payloadJson == null ? "{}" : payloadJson);
+        });
+  }
+
+  private long queryCount(String sql, Binder binder) {
+    return query(sql, binder, rs -> rs.getLong(1)).getFirst();
+  }
+
+  private <T> List<T> query(String sql, Binder binder, Row<T> row) {
+    return jdbc.execute(
+        connection -> {
+          try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            binder.bind(statement);
+            try (ResultSet rs = statement.executeQuery()) {
+              List<T> rows = new ArrayList<>();
+              while (rs.next()) {
+                rows.add(row.map(rs));
+              }
+              return rows;
+            }
+          }
+        });
+  }
+
+  private void update(String sql, Binder binder) {
+    jdbc.execute(
+        connection -> {
+          try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            binder.bind(statement);
+            return statement.executeUpdate();
+          }
+        });
+  }
+
+  private static void bindSearch(PreparedStatement statement, String like) throws SQLException {
+    for (int position = 1; position <= 3; position++) {
+      statement.setString(position, like);
+    }
   }
 
   private static String toLikeOrNull(String search) {
@@ -380,5 +430,15 @@ public class JdbcAdminQueryRepository implements AdminQueryPort {
     String trimmed = search.trim().toLowerCase(Locale.ROOT);
     if (trimmed.isEmpty()) return null;
     return "%" + trimmed.replace("%", "\\%").replace("_", "\\_") + "%";
+  }
+
+  @FunctionalInterface
+  private interface Binder {
+    void bind(PreparedStatement statement) throws SQLException;
+  }
+
+  @FunctionalInterface
+  private interface Row<T> {
+    T map(ResultSet rs) throws SQLException;
   }
 }

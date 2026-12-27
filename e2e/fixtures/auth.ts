@@ -10,9 +10,9 @@
  *
  * Critical insight that lets us skip Keycloak entirely: the dashboard's API client
  * (`apps/web/src/api/client.ts`) sends whatever `useAuthStore.accessToken` holds
- * verbatim as the `Authorization: Bearer …` header. The backend's `SecurityConfig`
+ * verbatim as the `Authorization: Bearer …` header. The backend's `PatAuthenticationFetcher`
  * accepts `Bearer arglog_pat_*` strings as Personal Access Token credentials
- * (see `services/api/.../SecurityConfig.java`). So if we seed a synthetic OIDC
+ * (see `services/api/.../PatAuthenticationFetcher.java`). So if we seed a synthetic OIDC
  * user blob where `access_token = <runner PAT>`, the dashboard treats the user
  * as signed-in and every API call carries the PAT — which the backend resolves
  * to the PAT-owner identity.
@@ -219,9 +219,10 @@ export async function clearAuth(context: BrowserContext): Promise<void> {
 // need a JWT, not a PAT-as-OIDC-blob.
 //
 // Approach: Direct Access Grant (password grant) against the dev-only
-// `arguslog-seed` client (Direct Access Grants enabled in realm.template.json
-// — the production `arguslog-web` client keeps DAG off). Seed-demo creates
-// the demo user with a known password, so on local this is one fetch away.
+// `arguslog-seed` client (Direct Access Grants; only values-dev.yaml of
+// infra/helm/arguslog imports it — the production `arguslog-web` client keeps
+// DAG off). Seed-demo creates the demo user with a known password, so on local
+// this is one fetch away.
 //
 // Staging/prod: the realm doesn't ship `arguslog-seed`. To run these specs
 // against a remote env, set:

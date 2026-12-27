@@ -1,5 +1,7 @@
 package org.arguslog.api.alerts.userrouting.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -8,8 +10,6 @@ import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.userrouting.application.port.UserAlertRoutingRepository;
 import org.arguslog.api.alerts.userrouting.domain.UserAlertRoutingOverride;
 import org.arguslog.api.alerts.userrouting.domain.UserAlertRoutingOverride.Mode;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Read/write for an authenticated user's own routing overrides inside one org. {@code create}
@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * would still hold, but a stale destination id from another org could leak through (caller is on
  * the same org-guarded route, so we treat the mismatch as "not found").
  */
-@Service
+@Singleton
 public class UserAlertRoutingService {
 
   private final UserAlertRoutingRepository routing;

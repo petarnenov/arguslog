@@ -1,10 +1,11 @@
 package org.arguslog.api.alerts.adapter.in.web.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import org.arguslog.api.alerts.domain.AlertRule;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 public record AlertRuleResponse(
     long id,
@@ -16,7 +17,7 @@ public record AlertRuleResponse(
     boolean enabled,
     @JsonProperty("createdAt") Instant createdAt) {
 
-  /**
+  /*
    * Converts the domain row (which keeps {@code JsonNode} for forward-compat — the worker reads the
    * same shape) into the typed wire DTO. {@code @JsonIgnoreProperties(ignoreUnknown=true)} on the
    * records means rows carrying clauses the api hasn't typed yet still deserialize cleanly.
@@ -39,7 +40,7 @@ public record AlertRuleResponse(
     }
     try {
       return mapper.treeToValue(raw, AlertRuleConditions.class);
-    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+    } catch (JacksonException e) {
       // Domain stores were validated on the way in; falling back to an empty record here keeps
       // GET 200-able even if a hand-edited DB row carries a malformed shape — the operator can
       // PUT the right one to fix it.
@@ -53,7 +54,7 @@ public record AlertRuleResponse(
     }
     try {
       return mapper.treeToValue(raw, AlertRuleActions.class);
-    } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+    } catch (JacksonException e) {
       return new AlertRuleActions(java.util.List.of());
     }
   }

@@ -1,5 +1,7 @@
 package org.arguslog.worker.retention.application;
 
+import io.micronaut.context.annotation.Property;
+import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -9,8 +11,6 @@ import org.arguslog.worker.retention.application.port.RetentionPurgeRepository;
 import org.arguslog.worker.retention.domain.OrgRetention;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
 
 /**
  * Orchestrates per-org event retention. Reads the orgs whose effective retention is below the
@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service;
  * <p>Dry-run mode (default true on first deploy) replaces the DELETE with a count + log so the
  * operator can sanity-check scope before flipping the switch.
  */
-@Service
+@Singleton
 public class RetentionPurgeService {
 
   private static final Logger log = LoggerFactory.getLogger(RetentionPurgeService.class);
@@ -37,8 +37,8 @@ public class RetentionPurgeService {
       OrgRetentionRepository orgs,
       RetentionPurgeRepository purger,
       Clock clock,
-      @Value("${arguslog.retention.dry-run:true}") boolean dryRun,
-      @Value("${arguslog.retention.batch-size:10000}") int batchSize) {
+      @Property(name = "arguslog.retention.dry-run", defaultValue = "true") boolean dryRun,
+      @Property(name = "arguslog.retention.batch-size", defaultValue = "10000") int batchSize) {
     this.orgs = orgs;
     this.purger = purger;
     this.clock = clock;

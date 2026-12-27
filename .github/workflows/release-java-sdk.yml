@@ -80,8 +80,8 @@ jobs:
 
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: 21
+          distribution: corretto
+          java-version: 25
       - uses: gradle/actions/setup-gradle@v5
 
       - name: Build & test

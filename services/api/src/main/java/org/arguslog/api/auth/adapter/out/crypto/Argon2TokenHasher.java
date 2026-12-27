@@ -2,8 +2,8 @@ package org.arguslog.api.auth.adapter.out.crypto;
 
 import de.mkammerer.argon2.Argon2;
 import de.mkammerer.argon2.Argon2Factory;
+import jakarta.inject.Singleton;
 import org.arguslog.api.auth.application.port.TokenHasher;
-import org.springframework.stereotype.Component;
 
 /**
  * argon2id with conservative defaults — opaque PATs are 48 chars of high-entropy random so we don't
@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
  * latency under ~50 ms on commodity hardware while still being slow enough that a leaked database
  * dump is not trivially crackable.
  */
-@Component
+@Singleton
 public class Argon2TokenHasher implements TokenHasher {
 
   private static final int ITERATIONS = 2;

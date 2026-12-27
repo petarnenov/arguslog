@@ -143,12 +143,14 @@ Before you enter the Web room, **Keycloak**, the bouncer:
 - Hands you a **badge** (JWT token) — you carry it everywhere
 - Keeps passwords in its own pantry (a separate Postgres database)
 
-### 🗄️ S3/MinIO — the warehouse
+### 🗄️ S3 — the warehouse
 
 For big things (sourcemaps):
 
 - In production — **R2** (Cloudflare)
-- Locally — **MinIO**
+- Locally — **SeaweedFS**
+
+Both speak the same S3 language, and the code only knows the door (a port), not the product.
 
 ### 🤖 MCP — the bridge for AI helpers
 
@@ -204,7 +206,7 @@ Let's follow **one error** from start to finish:
 👷 Worker picks it up:
    ✓ Computes the fingerprint
    ✓ Is there an issue with this fingerprint already? NO → new issue
-   ✓ Symbolication: reads the sourcemap from MinIO
+   ✓ Symbolication: reads the sourcemap from the S3 storage
    ✓ Writes to Postgres (events hypertable, today's chunk)
    ↓
 🔔 Worker scans the alert rules:
@@ -269,7 +271,7 @@ Like a hospital: ER (ingest), operating theatre (worker), and reception (api). Y
 | 📚 **Postgres**                      | People, organizations, projects, errors, configurations | Forever                  |
 | ⏰ **TimescaleDB** (inside Postgres) | The events themselves                                   | 365 days (Platinum)      |
 | 🎢 **Redis Streams**                 | Letters in flight                                       | Minutes                  |
-| 🗄️ **S3/MinIO**                      | Sourcemaps                                              | As long as you keep them |
+| 🗄️ **S3 storage**                    | Sourcemaps                                              | As long as you keep them |
 | 🛡️ **Keycloak Postgres**             | Passwords + users (a separate database!)                | Forever                  |
 
 ---
@@ -467,7 +469,7 @@ Line 1, column 42 in bundle.js
 ```
 1. 🛠️ pnpm build → bundle.js + bundle.js.map
 2. 💻 argus releases upload-sourcemaps --release v1.1.1
-3. ⬆️ CLI uploads the maps to S3/MinIO
+3. ⬆️ CLI uploads the maps to the S3 storage
 4. 📝 CLI tells the API: "new release v1.1.1"
 5. 🌐 Deploy, a user hits an error
 6. 🧙‍♂️ SDK sends: "Error in a() at 1:42, release=v1.1.1"
@@ -492,22 +494,24 @@ make dev
 
 Starts:
 
-- 🐳 Docker compose — Postgres+Timescale, Redis, Keycloak, MinIO, Mailhog
-- 🟢 mprocs TUI — 4 panels: ingest (8080), api (8081), worker (8082), web (5173)
+- ☸️ A local Kubernetes (kind) cluster — Postgres+Timescale, Redis, Keycloak, SeaweedFS (S3), MailHog
+- 🟢 mprocs TUI — panels: ingest (8080), api (8081), worker (8082), web (5173), landing (5174), plus infra logs on demand
 
-### 🏢 Life 2: Staging (Railway, auto on main)
+### 🧪 Life 2: The whole town in kind
 
-`dev` → `main` merge → GitHub Actions:
+```bash
+make self-host-test
+```
 
-1. Builds Docker images
-2. Pushes to Railway
-3. Deploys to the staging environment
-4. URL: `staging.arguslog.org`
+Builds every image, installs the Helm chart in the local cluster and checks that every service answers.
 
-### 🌍 Life 3: Production (Railway, manual)
+### 🌍 Life 3: Kubernetes with Helm
 
-Same flow, but **triggered manually**. No auto-deploy in prod!
-URL: `arguslog.org`
+1. The `Images` GitHub workflow builds the Docker images and publishes them to the registry
+2. A person starts the `Helm deploy` workflow **by hand** (no auto-deploy)
+3. Helm installs the chart from `infra/helm/arguslog`
+
+So far the chart has only been checked in kind — a production deploy has not been run. More in [SELF_HOSTING.md](SELF_HOSTING.md).
 
 ### Cloudflare in front
 
@@ -516,7 +520,7 @@ A user in Japan
     ↓
 🌐 Cloudflare (CDN caches + DDoS protection + DNS)
     ↓
-🚂 Railway (your services)
+☸️ Kubernetes (your services)
 ```
 
 ---
@@ -570,22 +574,27 @@ Picture a **restaurant**:
 - 👨‍🍳 **The waiter** = MCP dispatcher (`tools.ts`)
 - 🍴 **The kitchen** = the API service
 
-### Step 1: Spring Boot → OpenAPI spec
+### Step 1: Micronaut 5 → OpenAPI spec
 
 Java annotations:
 
 ```java
-@RestController
-@RequestMapping("/api/v1/orgs")
-@Tag(name = "orgs")
+@Controller("/api/v1/orgs")
+@Tag(name = "org-controller")
 public class OrgController {
-  @PatchMapping("/{orgId}")
-  @Operation(operationId = "rename", summary = "Rename an org")
-  public OrgDto rename(@PathVariable long orgId, @RequestBody RenameRequest body) { ... }
+  @Patch("/{orgId}")
+  @Operation(operationId = "rename")
+  OrgResponse rename(@PathVariable long orgId, @Body OrgRequest body) { ... }
 }
 ```
 
-At build time, `springdoc-openapi` automatically generates `openapi.json`:
+Micronaut describes the API, and a contract test compares it with the committed `services/api/openapi.json`. After a REST change the file is rewritten with:
+
+```bash
+ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests '*OpenApiContractTest'
+```
+
+It looks like this:
 
 ```json
 {
@@ -611,7 +620,7 @@ At build time, `springdoc-openapi` automatically generates `openapi.json`:
 for (const [path, ops] of Object.entries(spec.paths)) {
   for (const [method, op] of Object.entries(ops)) {
     let name = makeName(tag, opId);
-    name = name.replace(/_controller_/g, '_');  // strip Spring boilerplate
+    name = name.replace(/_controller_/g, '_');  // strip controller-class boilerplate
     // verb-first: "org_rename" → "rename_org"
     // Smithery/Glama marketplaces prefer verb-first
 
@@ -704,9 +713,9 @@ fetch('https://api.arguslog.org/api/v1/orgs/8', {
 ### The full life cycle
 
 ```
-🧑‍💻 Developer adds @PatchMapping in Java
+🧑‍💻 Developer adds @Patch in Java
    ↓ git commit
-🤖 CI builds API → springdoc generates openapi.json
+🧪 OpenApiContractTest (write mode) rewrites openapi.json
    ↓ commit
 🍳 pnpm run generate → openapi-tools.ts
    ↓ (optional: curated entry)
@@ -734,7 +743,7 @@ Arguslog has **two** GitHub repos:
 - `.github/workflows/` — CI/CD
 - Everything else
 
-The manor house — all the code. Not public (Railway secrets, history, …).
+The manor house — all the code. Not public (internal configuration, history, …).
 
 ### Repo 2: `petarnenov/arguslog-sdks` (PUBLIC)
 
@@ -769,7 +778,7 @@ There was a whole billing flow, Stripe webhooks, the works.
 - **No money in the code**
 - The tier values still live in the schema
 - They're granted by an admin (env allow-list `ARGUSLOG_PLATFORM_ADMINS`)
-- Self-hosted: `ARGUSLOG_DEFAULT_TIER=platinum` → everyone unlimited
+- Self-hosted: everyone starts on `regular`; the admin raises the tier
 
 ### Platform Admin
 
@@ -796,7 +805,7 @@ All code in **one** repo:
 ```
 argus/
 ├── apps/        ← React apps
-├── services/    ← Java/Spring services
+├── services/    ← Java/Micronaut services
 ├── packages/    ← Shared TS packages
 ├── java-sdk/    ← Java SDK
 ├── python-sdk/  ← Python SDK
@@ -866,7 +875,7 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
                   ↓               ↓
             🎢 Redis ←──── 👷 Worker ────→ 📚 Postgres+Timescale
                                 ↓
-                          🗄️ S3/MinIO
+                          🗄️ S3 storage
                                 ↓
                           🔔 Slack/Telegram/Email
 
@@ -885,7 +894,7 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
 4. **RLS = automatic isolation** between orgs
 5. **API-first + OpenAPI = SDK/MCP/CLI generate themselves**
 6. **Monorepo = one commit changes everything at once**
-7. **Three environments (local/staging/prod), auto-deploy only on dev→main**
+7. **Kubernetes with a Helm chart — local (kind) today, the same chart for production, deploy started by hand**
 8. **OSS pivot — no billing, only admin-granted tiers**
 9. **Public mirror = SDKs public, backend private**
 
@@ -902,7 +911,7 @@ Change the API → the same PR updates the SDK + Web + MCP + docs. No five PRs i
 7. They spot the error and fix it
 8. EVERYTHING'S WELL! 🎉
 
-And it all runs in **one city** (Railway cloud) or in **your house** (self-hosted with Docker).
+And it all runs in **one city** (the hosted arguslog.org) or in **your house** (self-hosted on your own Kubernetes).
 
 ---
 

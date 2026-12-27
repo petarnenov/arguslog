@@ -1,6 +1,19 @@
 package org.arguslog.api.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Patch;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.http.annotation.QueryValue;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -10,64 +23,63 @@ import org.arguslog.api.adapter.in.web.dto.IssueAssigneeRequest;
 import org.arguslog.api.adapter.in.web.dto.IssueResponse;
 import org.arguslog.api.adapter.in.web.dto.IssueStatusRequest;
 import org.arguslog.api.adapter.in.web.dto.PageResponse;
-import org.arguslog.api.application.CursorCodec.InvalidCursorException;
+import org.arguslog.api.adapter.in.web.issue.BadFilterException;
 import org.arguslog.api.application.GetIssueUseCase;
 import org.arguslog.api.application.IssueTriageUseCase;
-import org.arguslog.api.application.IssueTriageUseCase.InvalidAiAnalysisException;
-import org.arguslog.api.application.IssueTriageUseCase.InvalidAssigneeException;
 import org.arguslog.api.application.ListIssueEventsUseCase;
 import org.arguslog.api.application.ListIssuesUseCase;
 import org.arguslog.api.application.ListIssuesUseCase.AssigneeFilter;
 import org.arguslog.api.application.ListIssuesUseCase.Query;
 import org.arguslog.api.auth.PatScopeGuard;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.domain.Issue;
 import org.arguslog.api.security.AccessException;
-import org.arguslog.api.security.AuthActor;
-import org.arguslog.api.security.OrgContext;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.application.port.CurrentActor;
+import org.arguslog.api.security.application.port.CurrentOrganization;
+import org.arguslog.api.security.domain.PatScope;
+import org.jspecify.annotations.Nullable;
 
-@RestController
-@RequestMapping(
-    value = "/api/v1/projects/{projectId}/issues",
-    produces = MediaType.APPLICATION_JSON_VALUE)
-public class IssueController {
+@Controller("/api/v1/projects/{projectId}/issues")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "issue-controller")
+class IssueController {
 
   private final ListIssuesUseCase listIssues;
   private final GetIssueUseCase getIssue;
   private final ListIssueEventsUseCase listEvents;
   private final IssueTriageUseCase triage;
+  private final PatScopeGuard scopeGuard;
+  private final CurrentActor actor;
+  private final CurrentOrganization organization;
 
-  public IssueController(
+  IssueController(
       ListIssuesUseCase listIssues,
       GetIssueUseCase getIssue,
       ListIssueEventsUseCase listEvents,
-      IssueTriageUseCase triage) {
+      IssueTriageUseCase triage,
+      PatScopeGuard scopeGuard,
+      CurrentActor actor,
+      CurrentOrganization organization) {
     this.listIssues = listIssues;
     this.getIssue = getIssue;
     this.listEvents = listEvents;
     this.triage = triage;
+    this.scopeGuard = scopeGuard;
+    this.actor = actor;
+    this.organization = organization;
   }
 
-  @GetMapping
-  public PageResponse<IssueResponse> list(
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_10")
+  @ApiResponse(responseCode = "200", description = "OK")
+  PageResponse<IssueResponse> list(
       @PathVariable long projectId,
-      @RequestParam(value = "status", required = false) String statusParam,
-      @RequestParam(value = "level", required = false) String levelParam,
-      @RequestParam(value = "q", required = false) String searchParam,
-      @RequestParam(value = "assignee", required = false) String assigneeParam,
-      @RequestParam(value = "cursor", required = false) String cursor,
-      @RequestParam(value = "limit", required = false, defaultValue = "50") int limit) {
+      @QueryValue("status") @Nullable String statusParam,
+      @QueryValue("level") @Nullable String levelParam,
+      @QueryValue("q") @Nullable String searchParam,
+      @QueryValue("assignee") @Nullable String assigneeParam,
+      @QueryValue @Nullable String cursor,
+      @QueryValue(defaultValue = "50") int limit) {
 
     Optional<Issue.Status> status = parseStatus(statusParam);
     Optional<Issue.Level> level = parseLevel(levelParam);
@@ -88,92 +100,84 @@ public class IssueController {
     return PageResponse.of(data, page.nextCursor().orElse(null));
   }
 
-  @GetMapping("/{issueId}")
-  public IssueResponse getOne(@PathVariable long projectId, @PathVariable long issueId) {
+  @Get("/{issueId}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "getOne")
+  @ApiResponse(responseCode = "200", description = "OK")
+  IssueResponse getOne(@PathVariable long projectId, @PathVariable long issueId) {
     return getIssue
         .get(projectId, issueId)
         .map(IssueResponse::from)
         .orElseThrow(() -> AccessException.notFound(issueId));
   }
 
-  @GetMapping("/{issueId}/events")
-  public PageResponse<EventResponse> listEvents(
+  @Get("/{issueId}/events")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "listEvents")
+  @ApiResponse(responseCode = "200", description = "OK")
+  PageResponse<EventResponse> listEvents(
       @PathVariable long projectId,
       @PathVariable long issueId,
-      @RequestParam(value = "cursor", required = false) String cursor,
-      @RequestParam(value = "limit", required = false, defaultValue = "50") int limit) {
+      @QueryValue @Nullable String cursor,
+      @QueryValue(defaultValue = "50") int limit) {
 
     var page =
         listEvents.list(
             new ListIssueEventsUseCase.Query(
                 projectId, issueId, Optional.ofNullable(cursor), limit));
-    if (page.events().isEmpty() && cursor == null) {
-      // ListIssueEventsService returns an empty page for an unknown issue under this project so
-      // controller code stays straight-line. Map that to 404 here. (A genuinely empty issue still
-      // returns 200 + [], but only after the issue lookup confirms it exists — see service.)
-      if (getIssue.get(projectId, issueId).isEmpty()) {
-        throw AccessException.notFound(issueId);
-      }
+    // The use case answers an unknown issue with an empty page; only then is the lookup repeated to
+    // tell "no such issue" (404) from an issue without events (200).
+    if (page.events().isEmpty() && cursor == null && getIssue.get(projectId, issueId).isEmpty()) {
+      throw AccessException.notFound(issueId);
     }
     List<EventResponse> data = page.events().stream().map(EventResponse::from).toList();
     return PageResponse.of(data, page.nextCursor().orElse(null));
   }
 
-  /**
-   * Status mutation — resolve / ignore / reopen. Any org member can do this; the access guard
-   * upstream already verifies the caller belongs to the project's org. PAT-driven callers need
-   * {@link PatScope#ISSUES_WRITE}.
-   */
-  @PatchMapping(value = "/{issueId}", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public IssueResponse updateStatus(
-      @PathVariable long projectId,
-      @PathVariable long issueId,
-      @RequestBody IssueStatusRequest body) {
-    PatScopeGuard.require(PatScope.ISSUES_WRITE);
+  // Resolve, ignore or reopen. Any member of the project's organization may do this.
+  @Patch("/{issueId}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "updateStatus")
+  @ApiResponse(responseCode = "200", description = "OK")
+  IssueResponse updateStatus(
+      @PathVariable long projectId, @PathVariable long issueId, @Body IssueStatusRequest body) {
+    scopeGuard.require(PatScope.ISSUES_WRITE);
     Issue.Status status = parseRequiredStatus(body.status());
     return triage
-        .updateStatus(OrgContext.requireCurrent(), projectId, issueId, status)
+        .updateStatus(organization.require(), projectId, issueId, status)
         .map(IssueResponse::from)
         .orElseThrow(() -> AccessException.notFound(issueId));
   }
 
-  /**
-   * Assignee mutation. Pass {@code null} userId to unassign. The assignee MUST be a member of the
-   * project's org — otherwise we'd allow outside accounts to be attached to an issue.
-   */
-  @PatchMapping(value = "/{issueId}/assignee", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public IssueResponse updateAssignee(
-      @PathVariable long projectId,
-      @PathVariable long issueId,
-      @RequestBody IssueAssigneeRequest body) {
-    PatScopeGuard.require(PatScope.ISSUES_WRITE);
-    UUID assignee = body == null ? null : body.userId();
+  // A null userId unassigns. The use case requires the assignee to be a member of the project's
+  // organization, so outside accounts cannot be attached to an issue.
+  @Patch("/{issueId}/assignee")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "updateAssignee")
+  @ApiResponse(responseCode = "200", description = "OK")
+  IssueResponse updateAssignee(
+      @PathVariable long projectId, @PathVariable long issueId, @Body IssueAssigneeRequest body) {
+    scopeGuard.require(PatScope.ISSUES_WRITE);
     return triage
-        .updateAssignee(OrgContext.requireCurrent(), projectId, issueId, assignee)
+        .updateAssignee(organization.require(), projectId, issueId, body.userId())
         .map(IssueResponse::from)
         .orElseThrow(() -> AccessException.notFound(issueId));
   }
 
-  /**
-   * Auto-triage agent's write-back. The hosted Claude agent (Managed Agent or equivalent) is
-   * triggered by an Arguslog webhook alert, fetches the issue + recent events via MCP, generates a
-   * root-cause analysis, and PATCH-es the markdown body back here. Status and assignee are
-   * intentionally untouched — the human still owns the triage decision; this is a suggestion field
-   * only. PAT-driven callers need {@link PatScope#ISSUES_WRITE} (the agent's own PAT, scoped to one
-   * or more projects).
-   */
-  @PatchMapping(value = "/{issueId}/ai-analysis", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public IssueResponse attachAiAnalysis(
-      @PathVariable long projectId,
-      @PathVariable long issueId,
-      @RequestBody IssueAiAnalysisRequest body) {
-    PatScopeGuard.require(PatScope.ISSUES_WRITE);
-    if (body == null) {
-      throw new InvalidAiAnalysisException("request body required");
-    }
+  // Write-back of the auto-triage agent. It stores a suggestion only: status and assignee stay a
+  // human decision.
+  @Patch("/{issueId}/ai-analysis")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "attachAiAnalysis")
+  @ApiResponse(responseCode = "200", description = "OK")
+  IssueResponse attachAiAnalysis(
+      @PathVariable long projectId, @PathVariable long issueId, @Body IssueAiAnalysisRequest body) {
+    scopeGuard.require(PatScope.ISSUES_WRITE);
     return triage
-        .attachAiAnalysis(
-            OrgContext.requireCurrent(), projectId, issueId, body.analysis(), body.model())
+        .attachAiAnalysis(organization.require(), projectId, issueId, body.analysis(), body.model())
         .map(IssueResponse::from)
         .orElseThrow(() -> AccessException.notFound(issueId));
   }
@@ -190,7 +194,7 @@ public class IssueController {
     }
   }
 
-  private static Optional<Issue.Status> parseStatus(String raw) {
+  private static Optional<Issue.Status> parseStatus(@Nullable String raw) {
     if (raw == null || raw.isBlank()) return Optional.empty();
     try {
       return Optional.of(Issue.Status.fromString(raw));
@@ -199,12 +203,9 @@ public class IssueController {
     }
   }
 
-  /**
-   * Decode the {@code ?assignee=} query param. Accepts three shapes: {@code none} →
-   * unassigned-only; {@code me} → the caller's user id (handy for "my issues"); {@code <uuid>} →
-   * exact match on that user. Empty/missing → no assignee constraint.
-   */
-  private static Optional<AssigneeFilter> parseAssignee(String raw) {
+  // ?assignee= accepts "none" (unassigned only), "me" (the caller) or a user UUID. Empty or
+  // missing means no assignee constraint.
+  private Optional<AssigneeFilter> parseAssignee(@Nullable String raw) {
     if (raw == null) return Optional.empty();
     String value = raw.trim();
     if (value.isEmpty() || "all".equalsIgnoreCase(value)) return Optional.empty();
@@ -212,7 +213,7 @@ public class IssueController {
       return Optional.of(AssigneeFilter.UNASSIGNED);
     }
     if ("me".equalsIgnoreCase(value)) {
-      return Optional.of(new AssigneeFilter.User(AuthActor.currentUserId()));
+      return Optional.of(new AssigneeFilter.User(actor.userId()));
     }
     try {
       return Optional.of(new AssigneeFilter.User(UUID.fromString(value)));
@@ -222,51 +223,13 @@ public class IssueController {
     }
   }
 
-  private static Optional<Issue.Level> parseLevel(String raw) {
+  private static Optional<Issue.Level> parseLevel(@Nullable String raw) {
     if (raw == null || raw.isBlank()) return Optional.empty();
     try {
       return Optional.of(Issue.Level.fromString(raw));
     } catch (IllegalArgumentException e) {
       throw new BadFilterException(
           "level", raw, "must be one of: fatal, error, warning, info, debug");
-    }
-  }
-
-  @ExceptionHandler(InvalidCursorException.class)
-  ResponseEntity<ProblemDetail> handleInvalidCursor(InvalidCursorException e) {
-    return problem(400, "Invalid cursor", e.getMessage());
-  }
-
-  @ExceptionHandler(BadFilterException.class)
-  ResponseEntity<ProblemDetail> handleBadFilter(BadFilterException e) {
-    return problem(400, "Invalid filter", e.getMessage());
-  }
-
-  @ExceptionHandler(InvalidAssigneeException.class)
-  ResponseEntity<ProblemDetail> handleInvalidAssignee(InvalidAssigneeException e) {
-    return problem(400, "Invalid assignee", e.getMessage());
-  }
-
-  @ExceptionHandler(InvalidAiAnalysisException.class)
-  ResponseEntity<ProblemDetail> handleInvalidAiAnalysis(InvalidAiAnalysisException e) {
-    return problem(400, "Invalid AI analysis", e.getMessage());
-  }
-
-  private static ResponseEntity<ProblemDetail> problem(int status, String title, String detail) {
-    ProblemDetail body =
-        ProblemDetail.forStatusAndDetail(
-            org.springframework.http.HttpStatus.valueOf(status), detail);
-    body.setTitle(title);
-    body.setType(
-        URI.create("https://arguslog.org/problems/" + title.toLowerCase().replace(' ', '-')));
-    return ResponseEntity.status(status).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(body);
-  }
-
-  static final class BadFilterException extends RuntimeException {
-    private static final long serialVersionUID = 1L;
-
-    BadFilterException(String field, String value, String hint) {
-      super("query parameter '" + field + "'='" + value + "' is invalid: " + hint);
     }
   }
 }

@@ -64,13 +64,12 @@ Sort every changed and untracked path into three buckets.
 
 - Secrets: `.env`, `.env.*` (not `.env.example`), `*.pem`, `*.key`, `id_rsa*`, `*.p12`, `*.jks`,
   `*.keystore`, `credentials.json`, `service-account*.json`, `secrets/`,
-  `e2e/.local-runner-pat`, `e2e/.staging-runner-pat`, real DSNs, `arglog_pat_` tokens and Railway tokens.
+  `e2e/.local-runner-pat`, `e2e/.staging-runner-pat`, real DSNs, `arglog_pat_` tokens and cluster credentials (kubeconfig files such as `infra/kind/.kubeconfig`).
 - Customer data, real captured events, session replays and database dumps.
 - Build output (root `.gitignore`): `build/`, `out/`, `dist/`, `.gradle/`, `*.class`.
 - Node and Turbo output: `node_modules/`, `coverage/`, `.turbo/`, `.vite/`, `.output/`, `.wxt/`, `*.tsbuildinfo`,
   `playwright-report/`, `test-results/`.
 - Python output: `__pycache__/`, `*.pyc`, `.venv/`, `.pytest_cache/`, `.ruff_cache/`.
-- The generated `services/keycloak/realm/arguslog-realm.json`; its source is `realm.template.json`.
 - Agent transient files: `.claude/goal-runs/` (ignored by the root `.gitignore`),
   `.codex/goal-runs/`, `.claude/settings.local.json`, `.claude/scheduled_tasks.lock`.
 - IDE and OS cruft: `.idea/`, `.vscode/*` (except `extensions.json` and `settings.recommended.json`), `*.iml`, `.DS_Store`,

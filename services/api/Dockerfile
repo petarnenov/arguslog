@@ -4,12 +4,14 @@
 # Gradle has access to settings/build files + every other module via the version catalog. We
 # explicitly skip tests because the CI build already gates them; rebuilding test containers in the
 # container build would slow deploys without catching new bugs.
-FROM gradle:8.11-jdk21 AS builder
+FROM amazoncorretto:25-al2023-jdk AS builder
+# gradlew needs xargs, which the Corretto image does not ship.
+RUN dnf install -y findutils && dnf clean all
 WORKDIR /workspace
 
 # Cache Gradle metadata + plugins on a separate layer so source-only changes don't re-download.
-# (Single COPY of the whole tree would be simpler, but Railway's per-deploy build caching benefits
-# from the smaller invalidation surface.)
+# (Single COPY of the whole tree would be simpler, but layer caching benefits from the smaller
+# invalidation surface.)
 COPY settings.gradle.kts build.gradle.kts gradlew gradlew.bat ./
 COPY gradle ./gradle
 COPY buildSrc ./buildSrc
@@ -22,18 +24,22 @@ COPY services ./services
 COPY java-sdk ./java-sdk
 COPY lib ./lib
 
-RUN ./gradlew :services:api:bootJar -x test --no-daemon
+RUN ./gradlew :services:api:installDist -x test --no-daemon
 
-# Runtime stage — JRE only, executable boot jar copied in. eclipse-temurin matches the JDK used
-# above so byte-for-byte compatibility is guaranteed.
-FROM eclipse-temurin:21-jre AS runtime
+# Runtime stage — headless Corretto only, application and dependency jars copied in. Same Corretto
+# release line as the build stage.
+FROM amazoncorretto:25-al2023-headless AS runtime
 WORKDIR /app
-COPY --from=builder /workspace/services/api/build/libs/api-*.jar /app/app.jar
+# 0555 rather than 0444: the mode also applies to the directory, which must stay traversable.
+COPY --chmod=0555 --from=builder /workspace/services/api/build/install/api/lib /app/lib
 
-# Railway injects PORT — Spring Boot reads ${PORT}; default to 8080 for local docker run.
+# The service reads ${PORT}; default to 8080 for local docker run.
 ENV PORT=8080
 EXPOSE 8080
 
 # JVM tuning lives in JAVA_TOOL_OPTIONS so it can be overridden per environment without touching
-# the image. The runbook recommends -XX:MaxRAMPercentage=75 on Railway.
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_TOOL_OPTIONS -jar /app/app.jar"]
+# the image. The runbook recommends -XX:MaxRAMPercentage=75.
+# Numeric so that Kubernetes runAsNonRoot can verify it; the headless image has no useradd.
+USER 10001
+# The JVM reads JAVA_TOOL_OPTIONS itself and expands the classpath wildcard, so no shell is needed.
+ENTRYPOINT ["java", "-cp", "/app/lib/*", "org.arguslog.api.ApiApplication"]

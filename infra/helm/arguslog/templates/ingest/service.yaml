@@ -1,0 +1,3 @@
+{{- if .Values.ingest.enabled }}
+{{ include "arguslog.service" (dict "root" . "component" "ingest" "ports" (list (dict "name" "http" "port" 8080))) }}
+{{- end }}

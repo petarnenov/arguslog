@@ -1,9 +1,9 @@
 /**
  * HTTP-layer security tests for {@code createApp}. Covers the three defense-in-depth
  * mitigations added on top of the per-request PAT auth model: no {@code X-Powered-By} leak,
- * a Cloudflare origin-token guard (closes the {@code *.up.railway.app} bypass), and the
+ * a Cloudflare origin-token guard (closes the direct-to-origin bypass), and the
  * per-PAT rate limiter. {@code /healthz} must remain reachable without either gate so
- * Railway healthchecks don't churn the service.
+ * the platform's health probes don't churn the service.
  */
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -96,7 +96,7 @@ describe('createApp — security middleware', () => {
     }
   });
 
-  it('healthz works without CF origin token (Railway healthcheck bypasses the CDN)', async () => {
+  it('healthz works without CF origin token (health probes bypass the CDN)', async () => {
     process.env.CF_ORIGIN_TOKEN = 'secret-token-value';
     const { server, url } = await listen();
     try {

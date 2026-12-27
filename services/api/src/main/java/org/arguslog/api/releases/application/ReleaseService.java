@@ -1,5 +1,7 @@
 package org.arguslog.api.releases.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import org.arguslog.api.releases.application.port.ReleaseRepository;
@@ -7,11 +9,8 @@ import org.arguslog.api.releases.domain.Release;
 import org.arguslog.api.releases.domain.ReleaseInput;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class ReleaseService implements ReleaseUseCase {
 
   private static final Logger log = LoggerFactory.getLogger(ReleaseService.class);
@@ -41,10 +40,9 @@ public class ReleaseService implements ReleaseUseCase {
     ReleaseInput sanitized = sanitize(input);
     try {
       return repository.create(projectId, sanitized);
-    } catch (DuplicateKeyException e) {
+    } catch (org.arguslog.api.releases.application.port.DuplicateReleaseException e) {
       // Race against a concurrent create with the same version — surface as 409 at the controller.
-      throw new DuplicateReleaseException(
-          "release version already exists for this project: " + sanitized.version());
+      throw versionTaken(sanitized.version());
     }
   }
 
@@ -71,9 +69,8 @@ public class ReleaseService implements ReleaseUseCase {
               () ->
                   new ReleaseNotFoundException(
                       "release " + id + " does not exist in project " + projectId));
-    } catch (DuplicateKeyException e) {
-      throw new DuplicateReleaseException(
-          "release version already exists for this project: " + sanitized.version());
+    } catch (org.arguslog.api.releases.application.port.DuplicateReleaseException e) {
+      throw versionTaken(sanitized.version());
     }
   }
 
@@ -85,6 +82,11 @@ public class ReleaseService implements ReleaseUseCase {
       log.debug("delete no-op: release {} not in project {}", id, projectId);
     }
     return removed;
+  }
+
+  private static DuplicateReleaseException versionTaken(String version) {
+    return new DuplicateReleaseException(
+        "release version already exists for this project: " + version);
   }
 
   /**

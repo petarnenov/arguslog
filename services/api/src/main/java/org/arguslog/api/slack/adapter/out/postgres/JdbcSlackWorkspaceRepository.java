@@ -1,86 +1,99 @@
 package org.arguslog.api.slack.adapter.out.postgres;
 
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.data.jdbc.runtime.ConnectionCallback;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import javax.sql.DataSource;
-import org.arguslog.api.security.OrgContext;
+import org.arguslog.api.security.application.port.CurrentOrganization;
 import org.arguslog.api.slack.application.port.SlackWorkspaceRepository;
 import org.arguslog.api.slack.application.port.SlackWorkspaceWriteRepository;
 import org.arguslog.api.slack.domain.SlackWorkspace;
 import org.arguslog.crypto.SecretCipher;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.RowMapper;
-import org.springframework.stereotype.Component;
+import org.jspecify.annotations.Nullable;
 
-/**
- * {@code @ConditionalOnProperty(arguslog.slack.enabled, matchIfMissing = true)} loads this in
- * production by default, but lets test contexts opt out by setting the property to false. The same
- * guard sits on {@link org.arguslog.api.slack.application.SlackCommandDispatcher} and {@link
- * org.arguslog.api.slack.adapter.in.web.SlackController}, so the three skip together — no
- * half-loaded graph that wedges Spring's bean factory.
- */
-@Component
-@ConditionalOnProperty(name = "arguslog.slack.enabled", havingValue = "true", matchIfMissing = true)
+/** Present unless {@code arguslog.slack.enabled} is false, like the rest of the Slack stack. */
+@Singleton
+@Requires(property = "arguslog.slack.enabled", value = "true", defaultValue = "true")
 public class JdbcSlackWorkspaceRepository
     implements SlackWorkspaceRepository, SlackWorkspaceWriteRepository {
 
-  private final JdbcTemplate jdbc;
+  private static final String COLUMNS =
+      """
+      id, slack_team_id, slack_team_name, install_token_encrypted, org_id,
+      default_project_id, installed_by_user_id, installed_at, deactivated_at,
+      webhook_url_encrypted, webhook_channel
+      """;
+
+  private final JdbcOperations jdbc;
   private final SecretCipher cipher;
-  private final RowMapper<SlackWorkspace> rowMapper = this::mapRow;
+  private final CurrentOrganization organization;
 
-  public JdbcSlackWorkspaceRepository(DataSource dataSource, SecretCipher cipher) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcSlackWorkspaceRepository(
+      JdbcOperations jdbc, SecretCipher cipher, CurrentOrganization organization) {
+    this.jdbc = jdbc;
     this.cipher = cipher;
+    this.organization = organization;
   }
 
   @Override
+  @Transactional(readOnly = true)
   public Optional<SlackWorkspace> findActiveByTeamId(String slackTeamId) {
-    // No RLS pin — the Slack dispatcher discovers the org from the result of this query, so
-    // pinning here would be circular. Safety is maintained because slack_team_id is unique
-    // and the caller scopes every subsequent action to the row's org_id.
-    try {
-      SlackWorkspace row =
-          jdbc.queryForObject(
-              """
-              SELECT id, slack_team_id, slack_team_name, install_token_encrypted, org_id,
-                     default_project_id, installed_by_user_id, installed_at, deactivated_at,
-                     webhook_url_encrypted, webhook_channel
-                FROM slack_workspaces
-               WHERE slack_team_id = ?
-                 AND deactivated_at IS NULL
-              """,
-              rowMapper,
-              slackTeamId);
-      return Optional.ofNullable(row);
-    } catch (EmptyResultDataAccessException e) {
-      return Optional.empty();
-    }
+    // No RLS pin: the Slack dispatcher discovers the org from the result of this query, so pinning
+    // here would be circular. slack_team_id is unique and the caller scopes every subsequent action
+    // to the row's org_id.
+    return jdbc.execute(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "SELECT "
+                      + COLUMNS
+                      + " FROM slack_workspaces"
+                      + " WHERE slack_team_id = ? AND deactivated_at IS NULL")) {
+            ps.setString(1, slackTeamId);
+            return first(ps);
+          }
+        });
   }
 
   @Override
+  @Transactional(readOnly = true)
   public List<SlackWorkspace> listForOrg(long orgId) {
-    pinOrgContextForRls();
-    return jdbc.query(
-        """
-        SELECT id, slack_team_id, slack_team_name, install_token_encrypted, org_id,
-               default_project_id, installed_by_user_id, installed_at, deactivated_at,
-               webhook_url_encrypted, webhook_channel
-          FROM slack_workspaces
-         WHERE org_id = ?
-         ORDER BY installed_at DESC, id DESC
-        """,
-        rowMapper,
-        orgId);
+    return pinned(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "SELECT "
+                      + COLUMNS
+                      + " FROM slack_workspaces"
+                      + " WHERE org_id = ?"
+                      + " ORDER BY installed_at DESC, id DESC")) {
+            ps.setLong(1, orgId);
+            try (ResultSet rs = ps.executeQuery()) {
+              List<SlackWorkspace> workspaces = new ArrayList<>();
+              while (rs.next()) {
+                workspaces.add(mapRow(rs));
+              }
+              return workspaces;
+            }
+          }
+        });
   }
 
   @Override
+  @Transactional
   public SlackWorkspace upsert(
       String slackTeamId,
       String slackTeamName,
@@ -92,35 +105,41 @@ public class JdbcSlackWorkspaceRepository
       String webhookChannel) {
     String encrypted = encryptToBase64(installToken);
     String webhookEncrypted = webhookUrl == null ? null : encryptToBase64(webhookUrl);
-    return jdbc.queryForObject(
-        """
-        INSERT INTO slack_workspaces (slack_team_id, slack_team_name, install_token_encrypted,
-                                      org_id, default_project_id, installed_by_user_id,
-                                      webhook_url_encrypted, webhook_channel)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (slack_team_id)
-            DO UPDATE SET slack_team_name         = EXCLUDED.slack_team_name,
-                          install_token_encrypted = EXCLUDED.install_token_encrypted,
-                          org_id                  = EXCLUDED.org_id,
-                          default_project_id      = EXCLUDED.default_project_id,
-                          installed_by_user_id    = EXCLUDED.installed_by_user_id,
-                          webhook_url_encrypted   = EXCLUDED.webhook_url_encrypted,
-                          webhook_channel         = EXCLUDED.webhook_channel,
-                          installed_at            = NOW(),
-                          deactivated_at          = NULL
-          RETURNING id, slack_team_id, slack_team_name, install_token_encrypted, org_id,
-                    default_project_id, installed_by_user_id, installed_at, deactivated_at,
-                    webhook_url_encrypted, webhook_channel
-        """,
-        rowMapper,
-        slackTeamId,
-        slackTeamName,
-        encrypted,
-        orgId,
-        defaultProjectId,
-        installedByUserId,
-        webhookEncrypted,
-        webhookChannel);
+    return jdbc.execute(
+            connection -> {
+              try (PreparedStatement ps =
+                  connection.prepareStatement(
+                      """
+                      INSERT INTO slack_workspaces (slack_team_id, slack_team_name,
+                                                    install_token_encrypted, org_id,
+                                                    default_project_id, installed_by_user_id,
+                                                    webhook_url_encrypted, webhook_channel)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                      ON CONFLICT (slack_team_id)
+                          DO UPDATE SET slack_team_name         = EXCLUDED.slack_team_name,
+                                        install_token_encrypted = EXCLUDED.install_token_encrypted,
+                                        org_id                  = EXCLUDED.org_id,
+                                        default_project_id      = EXCLUDED.default_project_id,
+                                        installed_by_user_id    = EXCLUDED.installed_by_user_id,
+                                        webhook_url_encrypted   = EXCLUDED.webhook_url_encrypted,
+                                        webhook_channel         = EXCLUDED.webhook_channel,
+                                        installed_at            = NOW(),
+                                        deactivated_at          = NULL
+                        RETURNING \
+                      """
+                          + COLUMNS)) {
+                ps.setString(1, slackTeamId);
+                ps.setString(2, slackTeamName);
+                ps.setString(3, encrypted);
+                ps.setLong(4, orgId);
+                setNullableLong(ps, 5, defaultProjectId);
+                ps.setObject(6, installedByUserId);
+                ps.setString(7, webhookEncrypted);
+                ps.setString(8, webhookChannel);
+                return first(ps);
+              }
+            })
+        .orElseThrow(() -> new IllegalStateException("slack workspace UPSERT returned no row"));
   }
 
   private String encryptToBase64(String plaintext) {
@@ -129,50 +148,82 @@ public class JdbcSlackWorkspaceRepository
   }
 
   @Override
+  @Transactional
   public void deactivate(long workspaceId) {
-    // Pin OrgContext for RLS so a caller in org A cannot UPDATE a row in org B by guessing an
-    // id. SlackInstallController's callback path doesn't hit this (it only upserts), so the
-    // OrgContext requirement is fine here — every legitimate caller (dashboard DELETE,
-    // future slash-command uninstall) runs inside an OrgAccessGuard-pinned context.
-    pinOrgContextForRls();
-    jdbc.update(
-        "UPDATE slack_workspaces SET deactivated_at = NOW() WHERE id = ? AND deactivated_at IS NULL",
-        workspaceId);
+    // The RLS pin keeps a caller in org A from updating a row of org B by guessing an id. The OAuth
+    // callback only upserts, so every caller of this method runs as an organization.
+    pinned(
+        connection -> {
+          try (PreparedStatement ps =
+              connection.prepareStatement(
+                  "UPDATE slack_workspaces SET deactivated_at = NOW()"
+                      + " WHERE id = ? AND deactivated_at IS NULL")) {
+            ps.setLong(1, workspaceId);
+            return ps.executeUpdate();
+          }
+        });
   }
 
   @Override
+  @Transactional
   public SlackWorkspace setDefaultProject(long workspaceId, Long defaultProjectId) {
-    // Same RLS-pinning rationale as deactivate(). Returns null if RLS filters the row out;
-    // callers that need a "found" guarantee should listForOrg + verify before calling.
-    pinOrgContextForRls();
-    return jdbc.queryForObject(
-        """
-        UPDATE slack_workspaces
-           SET default_project_id = ?
-         WHERE id = ?
-        RETURNING id, slack_team_id, slack_team_name, install_token_encrypted, org_id,
-                  default_project_id, installed_by_user_id, installed_at, deactivated_at,
-                  webhook_url_encrypted, webhook_channel
-        """,
-        rowMapper,
-        defaultProjectId,
-        workspaceId);
+    // Same RLS pin as deactivate(). Callers verify ownership through listForOrg first.
+    return pinned(
+            connection -> {
+              try (PreparedStatement ps =
+                  connection.prepareStatement(
+                      "UPDATE slack_workspaces SET default_project_id = ?"
+                          + " WHERE id = ? RETURNING "
+                          + COLUMNS)) {
+                setNullableLong(ps, 1, defaultProjectId);
+                ps.setLong(2, workspaceId);
+                return first(ps);
+              }
+            })
+        .orElseThrow(
+            () -> new IllegalStateException("no slack workspace to update: " + workspaceId));
   }
 
-  private void pinOrgContextForRls() {
-    long orgId = OrgContext.requireCurrent();
-    jdbc.queryForObject(
-        "SELECT set_config('arguslog.org_id', ?, true)", String.class, String.valueOf(orgId));
+  private Optional<SlackWorkspace> first(PreparedStatement query) throws SQLException {
+    try (ResultSet rs = query.executeQuery()) {
+      return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+    }
   }
 
-  private SlackWorkspace mapRow(ResultSet rs, int rowNum) throws SQLException {
+  private static void setNullableLong(PreparedStatement ps, int index, @Nullable Long value)
+      throws SQLException {
+    if (value == null) {
+      ps.setNull(index, Types.BIGINT);
+    } else {
+      ps.setLong(index, value);
+    }
+  }
+
+  /** Runs the work on the transaction's connection with the organization set for RLS. */
+  private <R> R pinned(ConnectionCallback<R> work) {
+    return jdbc.execute(
+        connection -> {
+          pinOrganization(connection);
+          return work.call(connection);
+        });
+  }
+
+  private void pinOrganization(Connection connection) throws SQLException {
+    try (PreparedStatement pin =
+        connection.prepareStatement("SELECT set_config('arguslog.org_id', ?, true)")) {
+      pin.setString(1, String.valueOf(organization.require()));
+      pin.execute();
+    }
+  }
+
+  private SlackWorkspace mapRow(ResultSet rs) throws SQLException {
     byte[] encrypted = Base64.getDecoder().decode(rs.getString("install_token_encrypted"));
     String token = new String(cipher.decrypt(encrypted), StandardCharsets.UTF_8);
     Object installedBy = rs.getObject("installed_by_user_id");
     UUID installedByUuid = installedBy instanceof UUID u ? u : null;
     long defaultProjectRaw = rs.getLong("default_project_id");
     Long defaultProject = rs.wasNull() ? null : defaultProjectRaw;
-    java.sql.Timestamp deactivatedAt = rs.getTimestamp("deactivated_at");
+    Timestamp deactivatedAt = rs.getTimestamp("deactivated_at");
     String webhookEncrypted = rs.getString("webhook_url_encrypted");
     String webhookUrl = null;
     if (webhookEncrypted != null) {

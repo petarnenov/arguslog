@@ -1,68 +1,86 @@
 package org.arguslog.api.auth.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.PathVariable;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import org.arguslog.api.auth.PatScopeGuard;
 import org.arguslog.api.auth.adapter.in.web.dto.PatRequest;
 import org.arguslog.api.auth.adapter.in.web.dto.PatResponse;
 import org.arguslog.api.auth.application.PatUseCase;
 import org.arguslog.api.auth.application.PatUseCase.InvalidPatException;
 import org.arguslog.api.auth.application.PatUseCase.Issued;
-import org.arguslog.api.auth.domain.PatScope;
-import org.arguslog.api.security.AuthActor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.application.port.CurrentActor;
+import org.arguslog.api.security.domain.PatScope;
+import org.jspecify.annotations.Nullable;
 
-/**
- * "My tokens" — every endpoint here implicitly scopes to the authenticated user (read from the
- * security context). PATs are personal credentials so org-membership checks never enter the
- * picture.
- */
-@RestController
-@RequestMapping(value = "/api/v1/me/tokens", produces = MediaType.APPLICATION_JSON_VALUE)
-public class MeTokensController {
+// "My tokens": every endpoint scopes to the authenticated user. Tokens are personal credentials, so
+// organization membership never enters the picture. Creating and revoking are dashboard-only: a
+// leaked token must not be able to mint a peer token or revoke one.
+@Controller("/api/v1/me/tokens")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "me-tokens-controller")
+class MeTokensController {
 
   private final PatUseCase useCase;
+  private final PatScopeGuard scopeGuard;
+  private final CurrentActor actor;
 
-  public MeTokensController(PatUseCase useCase) {
+  MeTokensController(PatUseCase useCase, PatScopeGuard scopeGuard, CurrentActor actor) {
     this.useCase = useCase;
+    this.scopeGuard = scopeGuard;
+    this.actor = actor;
   }
 
-  @GetMapping
-  public List<PatResponse> list() {
-    return useCase.list(currentUserId()).stream().map(PatResponse::from).toList();
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_9")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<PatResponse> list() {
+    return useCase.list(actor.userId()).stream().map(PatResponse::from).toList();
   }
 
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<PatResponse> create(@RequestBody PatRequest body) {
-    // Disallow PAT-mints-PAT entirely. A PAT with broad scopes could otherwise issue a
-    // peer token (or worse, a longer-lived one) outside the user's dashboard awareness.
-    // The dashboard is the only legitimate token-management surface.
-    PatScopeGuard.requireDashboardSession();
-    PatRequest req = body == null ? new PatRequest(null, null, null) : body;
-    Set<PatScope> scopes = parseScopes(req.scopes());
-    Issued issued = useCase.create(currentUserId(), req.name(), req.expiresAt(), scopes);
-    return ResponseEntity.created(URI.create(String.valueOf(issued.token().id())))
+  // The answer is 201; the published document has always declared 200.
+  @Post
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "create_9")
+  @ApiResponse(
+      responseCode = "200",
+      description = "OK",
+      content = @Content(schema = @Schema(implementation = PatResponse.class)))
+  MutableHttpResponse<PatResponse> create(@Body PatRequest body) {
+    scopeGuard.requireDashboardSession();
+    Issued issued =
+        useCase.create(actor.userId(), body.name(), body.expiresAt(), parseScopes(body.scopes()));
+    return HttpResponse.<PatResponse>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, String.valueOf(issued.token().id()))
         .body(PatResponse.fromIssued(issued.token(), issued.plaintext()));
   }
 
-  // null wire input → null domain set ("implicit-all", back-compat with pre-V12 callers).
-  // An explicit list pins the token to those scopes; unknown wire strings 400 here so a typo
+  // null wire input → null domain set ("implicit-all", back-compat with pre-V12 callers). An
+  // explicit list pins the token to those scopes; unknown wire strings are refused here so a typo
   // can't silently mint an over-scoped token.
-  private static Set<PatScope> parseScopes(List<String> wire) {
+  private static @Nullable Set<PatScope> parseScopes(@Nullable List<String> wire) {
     if (wire == null) return null;
     Set<PatScope> out = new LinkedHashSet<>();
     for (String w : wire) {
@@ -75,29 +93,15 @@ public class MeTokensController {
     return out;
   }
 
-  @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable long id) {
-    // Same rationale as create: token revocation is a dashboard-only operation. A leaked PAT
-    // shouldn't be usable to revoke a peer PAT to lock the legitimate user out, nor should
-    // the leaked PAT be self-revocable in a way that destroys forensic context.
-    PatScopeGuard.requireDashboardSession();
-    if (!useCase.revoke(currentUserId(), id)) {
-      return ResponseEntity.notFound().build();
+  @Delete("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "delete_7")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> delete(@PathVariable long id) {
+    scopeGuard.requireDashboardSession();
+    if (!useCase.revoke(actor.userId(), id)) {
+      return HttpResponse.notFound();
     }
-    return ResponseEntity.noContent().build();
-  }
-
-  @ExceptionHandler(InvalidPatException.class)
-  ResponseEntity<ProblemDetail> handleInvalid(InvalidPatException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid token");
-    body.setType(URI.create("https://arguslog.org/problems/invalid-pat"));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
-  private static UUID currentUserId() {
-    return AuthActor.currentUserId();
+    return HttpResponse.noContent();
   }
 }

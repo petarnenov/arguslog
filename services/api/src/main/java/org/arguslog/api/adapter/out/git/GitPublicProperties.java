@@ -1,7 +1,8 @@
 package org.arguslog.api.adapter.out.git;
 
+import io.micronaut.context.annotation.ConfigurationProperties;
 import java.time.Duration;
-import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Knobs for the unauthenticated public-API clients used by the "Create release" form's branch
@@ -11,9 +12,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * <p>Timeouts and cache TTL are shared across providers — the requests are tiny, infrequent, and
  * driven by UI clicks, so there's no reason to tune them differently.
  */
-@ConfigurationProperties(prefix = "arguslog.git.public")
+@ConfigurationProperties("arguslog.git.public")
 public record GitPublicProperties(
-    String githubApiBaseUrl, String gitlabApiBaseUrl, Duration timeout, Duration cacheTtl) {
+    @Nullable String githubApiBaseUrl,
+    @Nullable String gitlabApiBaseUrl,
+    @Nullable Duration timeout,
+    @Nullable Duration cacheTtl) {
 
   public GitPublicProperties {
     if (githubApiBaseUrl == null || githubApiBaseUrl.isBlank()) {

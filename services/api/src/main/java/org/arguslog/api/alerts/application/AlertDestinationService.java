@@ -1,17 +1,17 @@
 package org.arguslog.api.alerts.application;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import java.util.Optional;
 import org.arguslog.api.alerts.application.port.AlertDestinationRepository;
 import org.arguslog.api.alerts.application.port.AlertDestinationWriteRepository;
 import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.domain.DestinationKind;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-@Service
+@Singleton
 public class AlertDestinationService implements AlertDestinationUseCase {
 
   private final AlertDestinationRepository repository;
@@ -106,7 +106,7 @@ public class AlertDestinationService implements AlertDestinationUseCase {
         // at dispatch time.
         JsonNode assignee = config.get("assignee");
         if (assignee != null && !assignee.isNull()) {
-          if (!assignee.isTextual() || assignee.asText().isBlank()) {
+          if (!assignee.isString() || assignee.asString("").isBlank()) {
             throw new InvalidDestinationConfigException(
                 kind.dbValue() + ".assignee must be a non-empty string when provided");
           }
@@ -122,7 +122,7 @@ public class AlertDestinationService implements AlertDestinationUseCase {
 
   private static void requireString(JsonNode config, String field, DestinationKind kind) {
     JsonNode node = config.get(field);
-    if (node == null || !node.isTextual() || node.asText().isBlank()) {
+    if (node == null || !node.isString() || node.asString("").isBlank()) {
       throw new InvalidDestinationConfigException(
           kind.dbValue() + " destination requires a non-empty string '" + field + "'");
     }

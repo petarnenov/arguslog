@@ -1,0 +1,1 @@
+{"id":1,"projectId":1,"name":"errors","conditions":{"level":{"in":["error","fatal"]},"occurrenceThreshold":5},"actions":{"destinationIds":[1]},"throttleSeconds":600,"enabled":false,"createdAt":"<now>"}

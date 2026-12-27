@@ -1,29 +1,32 @@
 package org.arguslog.api.adapter.out.postgres;
 
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
+import java.util.Optional;
 import java.util.OptionalLong;
-import javax.sql.DataSource;
 import org.arguslog.api.application.port.ProjectRepository;
-import org.springframework.dao.EmptyResultDataAccessException;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
-@Component
+@Singleton
 public class JdbcProjectRepository implements ProjectRepository {
 
-  private final JdbcTemplate jdbc;
+  private final JdbcOperations jdbc;
 
-  public JdbcProjectRepository(DataSource dataSource) {
-    this.jdbc = new JdbcTemplate(dataSource);
+  public JdbcProjectRepository(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
+  @Transactional(readOnly = true)
   public OptionalLong findOrgIdForProject(long projectId) {
-    try {
-      Long orgId =
-          jdbc.queryForObject("SELECT org_id FROM projects WHERE id = ?", Long.class, projectId);
-      return orgId == null ? OptionalLong.empty() : OptionalLong.of(orgId);
-    } catch (EmptyResultDataAccessException e) {
-      return OptionalLong.empty();
-    }
+    Optional<Long> orgId =
+        jdbc.execute(
+            connection ->
+                Sql.first(
+                    connection,
+                    "SELECT org_id FROM projects WHERE id = ?",
+                    row -> row.getLong(1),
+                    projectId));
+    return orgId.map(OptionalLong::of).orElseGet(OptionalLong::empty);
   }
 }

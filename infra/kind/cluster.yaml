@@ -1,0 +1,19 @@
+# Local cluster of the development and self-host checks. Each host port is the one a service on the
+# host already uses by default; each node port is set in infra/helm/arguslog/values-dev.yaml.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: arguslog
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      # PostgreSQL
+      - { containerPort: 30432, hostPort: 5432, listenAddress: 127.0.0.1 }
+      # Redis
+      - { containerPort: 30379, hostPort: 6379, listenAddress: 127.0.0.1 }
+      # Keycloak
+      - { containerPort: 30180, hostPort: 8180, listenAddress: 127.0.0.1 }
+      # Object storage, S3 API
+      - { containerPort: 30900, hostPort: 9000, listenAddress: 127.0.0.1 }
+      # MailHog SMTP and UI
+      - { containerPort: 31025, hostPort: 1025, listenAddress: 127.0.0.1 }
+      - { containerPort: 30825, hostPort: 8025, listenAddress: 127.0.0.1 }

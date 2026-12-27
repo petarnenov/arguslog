@@ -1,92 +1,127 @@
-spring:
+micronaut:
   application:
     name: arguslog-api
-  threads:
-    virtual:
+    default-charset: UTF-8
+  server:
+    port: ${PORT:8081}
+    cors:
       enabled: true
-  datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/arguslog}
+      configurations:
+        web:
+          allowed-origins: ${cors.origins}
+          allow-credentials: true
+  lifecycle:
+    graceful-shutdown:
+      enabled: true
+  codec:
+    json:
+      additional-types:
+        - application/vnd.spring-boot.actuator.v3+json
+  router:
+    static-resources:
+      swagger-ui:
+        paths: classpath:META-INF/swagger/views/swagger-ui
+        mapping: /swagger-ui/**
+  security:
+    intercept-url-map:
+      - { pattern: /actuator/health/**, access: isAnonymous() }
+      - { pattern: /api/v1/info, access: isAnonymous() }
+      - { pattern: /api/v1/platforms, access: isAnonymous() }
+      - { pattern: /api/v1/billing/plans, access: isAnonymous() }
+      - { pattern: /v3/api-docs/**, access: isAnonymous() }
+      - { pattern: /swagger-ui/**, access: isAnonymous() }
+      # The document address the generated Swagger UI page loads.
+      - { pattern: /swagger/openapi.json, access: isAnonymous() }
+      - { pattern: /api/v1/webhooks/stripe, access: isAnonymous() }
+      - { pattern: /api/v1/webhooks/nowpayments, access: isAnonymous() }
+      # Slack traffic carries no bearer; its HMAC signature is the authentication.
+      - { pattern: /api/v1/slack/**, access: isAnonymous() }
+      - { pattern: /**, access: isAuthenticated() }
+    token:
+      jwt:
+        signatures:
+          jwks:
+            keycloak:
+              url: ${keycloak.jwks.url}
+        claims-validators:
+          # IssuerAndLifetimeClaimsValidator checks the lifetime with the accepted clock skew.
+          expiration: false
+
+datasources:
+  default:
+    url: ${DATABASE_URL:`jdbc:postgresql://localhost:5432/arguslog`}
     username: ${DATABASE_USER:arguslog}
     password: ${DATABASE_PASSWORD:arguslog}
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    properties:
-      hibernate.jdbc.time_zone: UTC
-  data:
-    redis:
-      url: ${REDIS_URL:redis://localhost:6379}
-  flyway:
+    dialect: POSTGRES
+
+flyway:
+  datasources:
+    default:
+      enabled: true
+      locations: classpath:db/migration
+      schemas: public
+
+jackson:
+  serialization-inclusion: NON_NULL
+
+endpoints:
+  all:
+    path: /actuator
+    enabled: false
+  health:
     enabled: true
-    locations: classpath:db/migration
-    schemas: public
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${KEYCLOAK_ISSUER:http://${DEV_HOST:localhost}:8180/realms/arguslog}
-  jackson:
-    default-property-inclusion: non_null
+    sensitive: false
+    details-visible: NEVER
+  info:
+    enabled: true
+    sensitive: false
+  metrics:
+    enabled: true
+    sensitive: false
 
-server:
-  port: ${PORT:8081}
-  shutdown: graceful
-
-springdoc:
-  api-docs:
-    path: /v3/api-docs
-  swagger-ui:
-    path: /swagger-ui
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics,prometheus
-  endpoint:
-    health:
-      probes:
-        enabled: true
+# Defaults that contain another placeholder. Each key is the property form of the environment
+# variable that overrides it (KEYCLOAK_ISSUER, KEYCLOAK_JWKS_URL, CORS_ORIGINS, ...).
+keycloak:
+  issuer: http://${DEV_HOST:localhost}:8180/realms/arguslog
+  jwks:
+    url: ${keycloak.issuer}/.well-known/openid-configuration
+cors:
+  origins: http://localhost:5173,http://localhost:5174,http://${DEV_HOST:localhost}:5173,http://${DEV_HOST:localhost}:5174
+ingest:
+  public:
+    host: http://${DEV_HOST:localhost}:8080
+dashboard:
+  base:
+    url: http://${DEV_HOST:localhost}:5173
+slack:
+  oauth:
+    redirect:
+      uri: http://${DEV_HOST:localhost}:8081/api/v1/slack/oauth/callback
 
 arguslog:
   cors:
-    # ${DEV_HOST:localhost} resolves to whatever the dev machine's LAN IP is (or localhost when
-    # unset) so a phone or second laptop loading the dashboard at http://192.168.x.y:5173 isn't
-    # blocked by CORS. CORS_ORIGINS, when set, replaces the whole list — used in prod to lock
-    # down to app.arguslog.org only.
-    # Default also allows :5174 (landing app) so a local dev stack with both Vite servers running
-    # doesn't need a CORS_ORIGINS override to make the landing's /api/v1/platforms fetch work.
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://${DEV_HOST:localhost}:5173,http://${DEV_HOST:localhost}:5174}
+    allowed-origins: ${cors.origins}
   ingest:
-    # Used to render DSN strings in /projects/{id}/keys responses. The DSN points clients at the
-    # ingest service, not the api — set INGEST_PUBLIC_HOST in production to your ingest hostname.
-    public-host: ${INGEST_PUBLIC_HOST:http://${DEV_HOST:localhost}:8080}
+    # Public-facing URL clients use in their DSN. Frontend renders DSN snippets using this value.
+    public-host: ${ingest.public.host}
   stripe:
     api-key: ${STRIPE_API_KEY:}
     webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
-    # Stripe price id for the Pro tier — pulled from env so test + live mode use different
-    # objects without a code change. Empty until Stripe is provisioned.
     price-pro-id: ${STRIPE_PRICE_PRO:}
-    # Where Stripe redirects after Checkout / Customer Portal — points at the dashboard.
-    dashboard-base-url: ${DASHBOARD_BASE_URL:http://${DEV_HOST:localhost}:5173}
+    dashboard-base-url: ${dashboard.base.url}
   nowpayments:
-    # NOWPayments crypto checkout (Phase 2 secondary provider). Empty until production secrets
-    # are wired in Railway env vars. Endpoints short-circuit to 503 when unconfigured.
     api-key: ${NOWPAYMENTS_API_KEY:}
     ipn-secret: ${NOWPAYMENTS_IPN_SECRET:}
     public-key: ${NOWPAYMENTS_PUBLIC_KEY:}
-    api-base-url: ${NOWPAYMENTS_API_BASE_URL:https://api.nowpayments.io/v1}
-    dashboard-base-url: ${DASHBOARD_BASE_URL:http://${DEV_HOST:localhost}:5173}
-    # Public URL NOWPayments will POST IPN events to. Configure the same value in the
-    # NOWPayments dashboard's Store Settings → IPN Callback URL.
-    ipn-callback-url: ${NOWPAYMENTS_IPN_CALLBACK_URL:https://api.arguslog.org/api/v1/webhooks/nowpayments}
+    api-base-url: ${NOWPAYMENTS_API_BASE_URL:`https://api.nowpayments.io/v1`}
+    dashboard-base-url: ${dashboard.base.url}
+    ipn-callback-url: ${NOWPAYMENTS_IPN_CALLBACK_URL:`https://api.arguslog.org/api/v1/webhooks/nowpayments`}
   billing:
-    # ISO-8601 duration. 7 days matches industry norms (GitHub, Vercel) and is short enough
-    # to bound disk burn from a customer with a permanently broken card.
+    # How long a past_due subscription retains Pro before the daily job downgrades it to Free.
     grace-period: ${BILLING_GRACE_PERIOD:P7D}
   ratelimit:
-    # Per-instance Bucket4j on every /api/** request. Two tiers — DEFAULT for the dashboard
-    # surface, STRICT for public webhook endpoints (lower cost, lower legitimate cadence).
+    # In-memory per-instance token bucket. `strict` covers public unauthed writes (webhooks);
+    # `default` covers everything under /api/** including authed dashboard traffic.
     enabled: ${RATELIMIT_ENABLED:true}
     default:
       tokens: ${RATELIMIT_DEFAULT_TOKENS:600}
@@ -94,56 +129,50 @@ arguslog:
     strict:
       tokens: ${RATELIMIT_STRICT_TOKENS:30}
       window: ${RATELIMIT_STRICT_WINDOW:PT1M}
-  # Comma-separated email allowlist — these accounts can hit /api/v1/admin/** endpoints.
-  # Empty list (default) → no platform admins, every admin request returns 403. Set via env
-  # ARGUSLOG_PLATFORM_ADMINS in production.
+  # Comma-separated emails that get the platform-admin UI + the /api/v1/admin/* routes. Empty =
+  # no platform admins (the routes 403 for everyone).
   platform-admins: ${ARGUSLOG_PLATFORM_ADMINS:}
-  # Dogfood — when ARGUSLOG_DSN is set the SDK auto-init forwards ERROR-level Logback events
-  # back into Arguslog itself. Empty in dev/test → SDK is a no-op so log lines stay local.
+  # Dogfood: the api emits its own errors back into Arguslog. All blank/off by default; set
+  # ARGUSLOG_DSN to a project DSN to enable. See docs/runbooks/enable-dogfood.md.
   dsn: ${ARGUSLOG_DSN:}
   environment: ${ARGUSLOG_ENVIRONMENT:dev}
   release: ${ARGUSLOG_RELEASE:0.0.1-SNAPSHOT}
   r2:
-    endpoint: ${R2_ENDPOINT:http://localhost:9000}
+    # Source-map storage. The local default endpoint targets the bundled object storage of the chart.
+    endpoint: ${R2_ENDPOINT:`http://localhost:9000`}
     bucket: ${R2_BUCKET:arguslog-sourcemaps}
     access-key: ${R2_ACCESS_KEY:minioadmin}
     secret-key: ${R2_SECRET_KEY:minioadmin}
+    # Address presigned upload URLs are signed for, when clients reach storage under another one.
+    upload-endpoint: ${R2_UPLOAD_ENDPOINT:}
+  git:
+    public:
+      # Unauthenticated provider APIs behind the branch dropdown of the "Create release" form.
+      github-api-base-url: ${ARGUSLOG_GIT_PUBLIC_GITHUBAPIBASEURL:`https://api.github.com`}
+      gitlab-api-base-url: ${ARGUSLOG_GIT_PUBLIC_GITLABAPIBASEURL:`https://gitlab.com/api/v4`}
+      timeout: ${ARGUSLOG_GIT_PUBLIC_TIMEOUT:5s}
+      cache-ttl: ${ARGUSLOG_GIT_PUBLIC_CACHETTL:60s}
   invites:
-    # Resend HTTP API used to notify org-invitees. Reuses RESEND_API_KEY/RESEND_FROM that are
-    # already provisioned for alert delivery. apiKey blank → log-and-drop (membership row is
-    # still inserted, invitee can still log in, just no email).
     email:
-      api-base-url: ${INVITE_EMAIL_API_URL:https://api.resend.com}
+      # Resend HTTP API for invitation emails. Empty key → sender no-ops (logs warn) so invites
+      # still work locally without a Resend account.
+      api-base-url: ${INVITE_EMAIL_API_URL:`https://api.resend.com`}
       api-key: ${RESEND_API_KEY:}
       from: ${RESEND_FROM:noreply@arguslog.local}
-      dashboard-base-url: ${DASHBOARD_BASE_URL:http://${DEV_HOST:localhost}:5173}
+      dashboard-base-url: ${dashboard.base.url}
       timeout: 5s
   slack:
-    # OAuth install flow — dashboard → Slack consent → callback → upsert workspace.
-    # Empty client-id / client-secret short-circuits the install controller to 503 so
-    # self-hosters who haven't created a Slack app yet aren't surprised by a 500.
+    # ADR 0006 — global Slack App OAuth installer + /arguslog slash command. Operators register
+    # one Slack App via docs/runbooks/slack-app-setup.md and feed the three secrets via env vars.
+    # Empty defaults keep the bean wiring viable for dev (the install endpoint returns 503 until
+    # they're filled in).
     oauth:
       client-id: ${SLACK_CLIENT_ID:}
       client-secret: ${SLACK_CLIENT_SECRET:}
-      # Secret used to HMAC-sign the state token round-tripped through Slack's authorize URL.
-      # Separate from SLACK_SIGNING_SECRET on purpose — leaking one secret must not let an
-      # attacker forge the other.
       state-secret: ${SLACK_OAUTH_STATE_SECRET:}
-      authorize-url: ${SLACK_AUTHORIZE_URL:https://slack.com/oauth/v2/authorize}
-      api-base-url: ${SLACK_API_BASE_URL:https://slack.com/api}
-      # Public URL of the API's callback endpoint — must match a redirect URL registered in
-      # the Slack app config. One per environment.
-      redirect-uri: ${SLACK_OAUTH_REDIRECT_URI:http://${DEV_HOST:localhost}:8081/api/v1/slack/oauth/callback}
-      # Where the callback redirects the browser back to after upsert. Matches the dashboard
-      # origin so the toast `?installed=<team>` renders inside the existing SPA.
-      dashboard-base-url: ${DASHBOARD_BASE_URL:http://${DEV_HOST:localhost}:5173}
+      authorize-url: ${SLACK_AUTHORIZE_URL:`https://slack.com/oauth/v2/authorize`}
+      api-base-url: ${SLACK_API_BASE_URL:`https://slack.com/api`}
+      redirect-uri: ${slack.oauth.redirect.uri}
+      dashboard-base-url: ${dashboard.base.url}
       timeout: 5s
-      # Bot scopes requested at install — commands lets us register the slash command,
-      # chat:write + incoming-webhook leave room for future worker-side broadcasts without
-      # a re-consent round trip.
-      scopes: ${SLACK_OAUTH_SCOPES:commands,chat:write,incoming-webhook}
-
-logging:
-  level:
-    root: INFO
-    org.arguslog: INFO
+      scopes: ${SLACK_OAUTH_SCOPES:`commands,chat:write,incoming-webhook`}

@@ -7,12 +7,12 @@
 // path uses.
 //
 // Run:
-//   ARGUSLOG_API_URL=https://arguslog-api-staging.up.railway.app \
+//   ARGUSLOG_API_URL=https://api.staging.example.com \
 //   k6 run infra/k6/dashboard-read.js
 //
 // Once Keycloak is on staging (#6), an authed variant lands here to hit the BillingPage poll
 // directly. Until then we benchmark the unauthenticated endpoints to detect throughput
-// regressions in Spring's request handling.
+// regressions in the api's request handling.
 import http from 'k6/http';
 import { check } from 'k6';
 
@@ -46,8 +46,8 @@ export default function () {
   });
   check(health, { 'health 200': (r) => r.status === 200 });
 
-  // OpenAPI spec is a heavier read (springdoc enumerates every controller) — gives a
-  // more realistic "Spring is doing actual work" baseline than the trivial health endpoint.
+  // The OpenAPI document covers every controller, so it is a heavier read and a more
+  // realistic baseline of the api doing actual work than the trivial health endpoint.
   const spec = http.get(`${API_URL}/v3/api-docs`, {
     tags: { endpoint: 'openapi' },
   });

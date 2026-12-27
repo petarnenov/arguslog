@@ -1,6 +1,6 @@
 # arguslog stack reference
 
-Verified from repository files on 2026-12-26 at `f4976a7`. Recheck `AGENTS.md`, `CONTRIBUTING.md`,
+Verified from repository files on 2026-12-27 in the working tree on top of `1cda0ba` (the move to Micronaut and Helm is not committed there). Recheck `AGENTS.md`, `CONTRIBUTING.md`,
 `.github/copilot-instructions.md`, `package.json`, `settings.gradle.kts`, `gradle/libs.versions.toml` and
 `.github/workflows/` when they change. Where this sheet and `AGENTS.md` or `CONTRIBUTING.md` disagree, those
 documents win; where a document and the code disagree, the code is listed under "Known contradictions".
@@ -18,8 +18,12 @@ documents win; where a document and the code disagree, the code is listed under 
 | `:services:worker`                                        | Redis Streams consumer: scrub, fingerprint, persist, symbolicate, alert, retention and tier expiry (port 8082)    |
 | `:java-sdk`                                               | published Java SDK (Maven Central)                                                                                |
 | `:lib:crypto-aes-gcm`, `:lib:plan-tier`, `:lib:r2-config` | shared Java libraries                                                                                             |
+| `:lib:service-operations`                                 | shared service beans: self-monitoring, readiness scope and actuator response format                               |
 
-- `services/keycloak` is a Docker image (realm template, theme), not a Gradle project.
+- The three services are Micronaut applications on Java 25. `java-sdk` keeps Java 21 bytecode and its Spring Boot
+  integration.
+- `services/keycloak` is a Docker image (theme, identity-provider patcher), not a Gradle project; the realm is
+  `infra/helm/arguslog/files/realm.json`, mounted by the chart.
 - TypeScript workspaces (`pnpm-workspace.yaml`):
 
 | Package                       | Directory                | Role                                                                                 |
@@ -34,30 +38,32 @@ documents win; where a document and the code disagree, the code is listed under 
 | `@arguslog/scripts`           | `scripts`                | backup, restore, doctor, seed, tag verification                                      |
 
 - `python-sdk`: published Python SDK (Python >=3.9, hatchling, uv). `tools/figma-plugin` is standalone and uses npm.
-- `pacts/` holds generated consumer contracts against ingest; `infra/` holds compose files, k6 load tests,
-  dogfood SQL and the Railway runbook.
+- `pacts/` holds generated consumer contracts against ingest; `infra/` holds the Helm chart
+  (`helm/arguslog`), the kind scripts (`kind/`), k6 load tests and dogfood SQL.
 - There is no ADR directory. Design records are the plans in `docs/*.md` and `CHANGELOG.md`.
 
 ## Toolchain
 
-| Tool                                       | Version                                         | Source                                       |
-| ------------------------------------------ | ----------------------------------------------- | -------------------------------------------- |
-| Node.js                                    | >=22 (`.nvmrc` 24, CI 22)                       | `package.json` `engines`, `.nvmrc`, `pr.yml` |
-| pnpm                                       | 9.10.0                                          | `package.json` `packageManager`              |
-| Turbo / Prettier / ESLint                  | 2.9.9 / 3.8.3 / 9.39.4                          | `pnpm-lock.yaml`                             |
-| TypeScript / Vite / Vitest                 | 5.9.3 / 7.3.2 / 3.2.4                           | `pnpm-lock.yaml`                             |
-| React / Mantine / TanStack Query / Zustand | 19.2.5 / 7.17.8 / 5.100.9 / 5.0.13              | `pnpm-lock.yaml`                             |
-| Playwright                                 | 1.59.1                                          | `pnpm-lock.yaml`                             |
-| JDK                                        | 21                                              | `gradle/libs.versions.toml`                  |
-| Gradle                                     | 8.11.1, wrapper `./gradlew`                     | `gradle/wrapper/gradle-wrapper.properties`   |
-| Spring Boot                                | 3.4.1                                           | `gradle/libs.versions.toml`                  |
-| Flyway / Lettuce / Testcontainers          | 11.1.0 / 6.5.1 / 1.21.4                         | `gradle/libs.versions.toml`                  |
-| Mockito / Pact                             | 5.15.2 / 4.6.16                                 | `gradle/libs.versions.toml`                  |
-| Spotless                                   | 7.0.1 (google-java-format 1.25.2, ktlint 1.5.0) | `build.gradle.kts`                           |
-| Python tooling                             | uv, pytest, ruff                                | `python-sdk/pyproject.toml`, `Makefile`      |
+| Tool                                         | Version                                                  | Source                                              |
+| -------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
+| Node.js                                      | >=22 (`.nvmrc` 24, CI 22)                                | `package.json` `engines`, `.nvmrc`, `pr.yml`        |
+| pnpm                                         | 9.10.0                                                   | `package.json` `packageManager`                     |
+| Turbo / Prettier / ESLint                    | 2.9.9 / 3.8.3 / 9.39.4                                   | `pnpm-lock.yaml`                                    |
+| TypeScript / Vite / Vitest                   | 5.9.3 / 7.3.2 / 3.2.4                                    | `pnpm-lock.yaml`                                    |
+| React / Mantine / TanStack Query / Zustand   | 19.2.5 / 7.17.8 / 5.100.9 / 5.0.13                       | `pnpm-lock.yaml`                                    |
+| Playwright                                   | 1.59.1                                                   | `pnpm-lock.yaml`                                    |
+| JDK                                          | 25 (Amazon Corretto)                                     | `gradle/libs.versions.toml`                         |
+| Gradle                                       | 9.8.2, wrapper `./gradlew`                               | `gradle/wrapper/gradle-wrapper.properties`          |
+| Micronaut platform / Gradle plugin           | 5.2.11 / 5.1.0                                           | `gradle/libs.versions.toml`                         |
+| Spring Boot (`java-sdk` integration only)    | 3.4.1                                                    | `gradle/libs.versions.toml`                         |
+| Flyway / Lettuce / Testcontainers (services) | 12.11.0 / 7.6.0 / 2.0.5 (the catalog pins Flyway 11.1.0) | Micronaut platform BOM, `gradle/libs.versions.toml` |
+| Mockito / Pact                               | 5.15.2 / 4.6.16                                          | `gradle/libs.versions.toml`                         |
+| Spotless                                     | 8.12.0 (google-java-format 1.35.0, ktlint 1.5.0)         | `build.gradle.kts`                                  |
+| Python tooling                               | uv, pytest, ruff                                         | `python-sdk/pyproject.toml`, `Makefile`             |
 
-- Services compile with `-parameters -Xlint:all -Werror` (`buildSrc/src/main/kotlin/arguslog.spring-service.gradle.kts`);
-  `java-sdk` compiles without `-Werror`.
+- Services compile with `-parameters -Xlint:all,-processing -Werror`
+  (`buildSrc/src/main/kotlin/arguslog.micronaut-service.gradle.kts`); `java-sdk` compiles without `-Werror`, to
+  release 21.
 - Vite resolves workspace SDKs from their built outputs: run `make build-sdks` once in a fresh worktree.
 
 ## Commands
@@ -66,7 +72,7 @@ Run from the repository root unless a row names another directory.
 
 | Purpose                    | Command                                                                                                         | Notes                                                                                  |
 | -------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Toolchain check            | `make doctor`                                                                                                   | Docker, JDK 21, Node, pnpm, mprocs, jq                                                 |
+| Toolchain check            | `make doctor`                                                                                                   | Docker, kind, kubectl, helm, pnpm, Node, JDK 25, mprocs, jq, curl                      |
 | Install                    | `pnpm install --frozen-lockfile`                                                                                | also wires the Husky pre-push hook                                                     |
 | TypeScript static gate     | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`                                                              | together `make preflight`, which is also the pre-push hook                             |
 | Fix formatting             | `pnpm format`                                                                                                   | the whole tree; `make preflight-fix` re-runs the gate after it                         |
@@ -84,8 +90,8 @@ Run from the repository root unless a row names another directory.
 | E2E                        | `pnpm e2e:install` once, then `make e2e-local`                                                                  | needs the running local stack (`make`, `make seed`)                                    |
 | Loop tooling tests         | `node --test <file>`                                                                                            | `.claude/skills/ar.*/scripts/*.test.mjs`                                               |
 
-Never run `make reset`, `make fresh`, `make demo`, `make self-host-down` (they drop local volumes), `make stop`
-(it stops every Gradle daemon and dev server) or any `make deploy-*` target from the loop.
+Never run `make reset`, `make fresh`, `make demo`, `make self-host-down` (they delete the kind cluster or its data), or `make stop`
+(it stops every Gradle daemon and dev server) from the loop.
 
 Final gates of the delivery loop, from the repository root of the settled change, in this order; skip a line only
 when the change touches none of its inputs and record that reason:
@@ -131,22 +137,27 @@ A gate result is reused while the fingerprint is unchanged.
   Platform-admin endpoints accept only an allowlisted JWT, never a PAT. Slack routes rely on HMAC verification.
 - Secrets at rest use AES-256-GCM (`lib/crypto-aes-gcm`); api and worker share the byte layout. A blank key falls back
   to a built-in development key with only a warning.
-- Errors: api returns RFC 7807 `ProblemDetail`; ingest returns `{"error":"<code>"}`.
+- Errors: api returns RFC 7807 problem documents (`ProblemResponses`); ingest returns `{"error":"<code>"}`.
 - Tier limits go through `org.arguslog.billing.PlanTier` and `TierLookupRepository`, never a hardcoded tier name.
 - Generated files are never edited by hand: `services/api/openapi.json`, `packages/mcp-server/src/generated/*`,
-  `pacts/*`, `services/keycloak/realm/arguslog-realm.json`.
+  `pacts/*`.
 - No secrets, tokens, DSNs with secrets or customer event data in code, tests, fixtures or logs.
 
 ## Runtime and deployment
 
-- Railway hosts the services; each has a Dockerfile and `railway.toml` with a health check on
-  `/actuator/health/readiness`. Java images run on `eclipse-temurin:21-jre`, web is served by Caddy.
-- A push to `main` deploys api, ingest, worker and web to staging (`deploy-staging.yml`); staging E2E follows
-  (`e2e-staging.yml`). Production is manual: `deploy.yml` or `make deploy-prod`, which ships the local source tree.
-  Keycloak deploys only through `make deploy-keycloak`. Deploys belong to the user, never to the loop.
+- Helm and kind are the only deployment and local infrastructure. The chart is `infra/helm/arguslog`: `values.yaml`
+  holds the production defaults (external PostgreSQL, Redis, Keycloak database and object storage, existing Secrets),
+  `values-dev.yaml` the kind values.
+- api, ingest and worker expose Micronaut management health on `/actuator/health/readiness`. Java images build on
+  `amazoncorretto:25-al2023-jdk` and run on `amazoncorretto:25-al2023-headless`; web is served by Caddy.
+- Local infrastructure is the kind cluster `arguslog` (`make up`, scripts in `infra/kind/`, kubeconfig
+  `infra/kind/.kubeconfig`): PostgreSQL with Timescale, Redis, object storage, MailHog and Keycloak. One service runs
+  with `./gradlew :services:<name>:run`, or `make api` and `make worker` with the host environment.
+- `images.yml` publishes the images on a push to `main` or a `v*` tag. `helm-deploy.yml` deploys manually
+  (`workflow_dispatch`, inputs `environment`, `image-tag`, `namespace`). Deploys belong to the user, never to the loop.
 - Flyway runs when api starts, so an api deploy is also a schema deploy; expand first and contract in a later release.
-- Self-hosting is supported: a new environment variable needs a default and an entry in `SELF_HOSTING.md`, and compose
-  changes are checked by `self-host-smoke.yml`.
+- Self-hosting is supported: a new environment variable needs a default and an entry in `SELF_HOSTING.md`, and chart,
+  kind script and Dockerfile changes are checked by `self-host-smoke.yml`.
 - SDKs, CLI, MCP server, Java SDK and Python SDK release on tags (`release-*.yml`); `scripts/verify-tag-version.mjs`
   compares tag and manifest. Releases and tags belong to the user.
 - CI (`pr.yml`) runs for Pull Requests and pushes on `main` only and ignores documentation changes, so a Pull Request to
@@ -168,12 +179,11 @@ A gate result is reused while the fingerprint is unchanged.
 - `CONTRIBUTING.md` omits `ARGUSLOG_OPENAPI_WRITE=true` from the OpenAPI regeneration command; without it nothing is
   written.
 - `CONTRIBUTING.md` says no global stores; `apps/web/src/auth/useAuthStore.ts` uses Zustand for the auth session.
-- `deploy-staging.yml` describes a green-CI gate, but it triggers on push without depending on `pr.yml`.
 
 ## Unknowns to preserve
 
 - TODO(target): the production database role, and so whether row-level security is effective there.
-- TODO(target): live Railway settings and GitHub branch protection.
+- TODO(target): live cluster settings, GitHub environment values (`KUBECONFIG`, `HELM_VALUES`) and branch protection.
 - TODO(target): how `packages/*` and `cli` reach the public SDK mirror (`pnpm-public-mirror.yaml`).
 
 Do not invent commands, versions, environments, dates or readiness claims for these; record `TODO(target)` where a

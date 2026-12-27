@@ -13,6 +13,7 @@ One row per completed run. Numbers come from the run log, never from estimates.
 
 | date | run log | tier | loop ver | delegations | attempts ≥2 | rejected reports | blocking review | gate amends | tokens | wall-clock | lessons (filed / applied / validated / reverted) | fix loops |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-27 | 2026-12-26-hexagonal-microkernel-helm.md | HIGH | ar.loop@2026-12-26.1 | 39 | 3 | 0 | 2 | 2 | unavailable | 205 min | 1 / 1 / 0 / 0 | 1 |
 
 ## Lessons
 
@@ -20,3 +21,4 @@ Status values and automatic write-back rules are defined by the target's adapted
 
 | id | status | seen | signal | mechanism | evidence | target | rule |
 |---|---|---|---|---|---|---|---|
+| K01 | applied@2026-12-27 (review=2754e783279ac8fe09e8cd195921e11501c2ee07f7e44405d41585692e58a8b2) | 1 | Health answers over HTTP fail in ingest and in the worker | Micronaut has no body writer for the actuator vendor media type | .claude/goal-runs/2026-12-26-hexagonal-microkernel-helm.md, delegation rows T14 and T15 | conventions §K7 (P1) | Register a body writer for every returned media type that Micronaut cannot already encode; list vendor JSON types under `micronaut.codec.json.additional-types` in the `application.yml` of each service that returns them. |

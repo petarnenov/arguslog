@@ -4,8 +4,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import jakarta.inject.Singleton;
 import java.time.Duration;
-import org.springframework.stereotype.Component;
 
 /**
  * Per-project token bucket for burst protection. 60 tokens / 10 s — small enough to flag a
@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * scale and avoids Redis network hops on the hot path. Cross-instance burst limiting is tracked as
  * a P5 follow-up via {@code bucket4j-redis}.
  */
-@Component
+@Singleton
 public class Bucket4jBurstLimiter {
 
   private static final long BURST_TOKENS = 60;

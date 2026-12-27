@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
+import org.arguslog.api.security.domain.PatScope;
 
 /** Persistence port for {@code personal_access_tokens}. */
 public interface PatRepository {

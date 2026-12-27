@@ -1,43 +1,37 @@
 package org.arguslog.worker.retention.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import org.arguslog.worker.retention.application.port.RetentionPurgeRepository;
-import org.flywaydb.core.Flyway;
+import org.arguslog.worker.support.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcRetentionPurgeRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
   private static HikariDataSource dataSource;
+  private static ApplicationContext context;
   private static RetentionPurgeRepository repo;
 
   @BeforeAll
@@ -47,22 +41,23 @@ class JdbcRetentionPurgeRepositoryTest {
     config.setUsername(POSTGRES.getUsername());
     config.setPassword(POSTGRES.getPassword());
     dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations(resolveMigrations()).load().migrate();
-    repo = new JdbcRetentionPurgeRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    context = PostgresSupport.context(POSTGRES);
+    repo = context.getBean(JdbcRetentionPurgeRepository.class);
   }
 
   @AfterAll
   static void stop() {
+    if (context != null) context.close();
     if (dataSource != null) dataSource.close();
   }
 
   @BeforeEach
   void seed() throws Exception {
-    var jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
-    jdbc.execute("TRUNCATE events");
-    jdbc.execute("TRUNCATE issues RESTART IDENTITY CASCADE");
-    jdbc.execute("TRUNCATE projects RESTART IDENTITY CASCADE");
-    jdbc.execute("TRUNCATE organizations RESTART IDENTITY CASCADE");
+    execute("TRUNCATE events");
+    execute("TRUNCATE issues RESTART IDENTITY CASCADE");
+    execute("TRUNCATE projects RESTART IDENTITY CASCADE");
+    execute("TRUNCATE organizations RESTART IDENTITY CASCADE");
     insertOrg(1L, "acme");
     insertOrg(2L, "other");
     insertProject(101L, 1L, "web");
@@ -115,6 +110,22 @@ class JdbcRetentionPurgeRepositoryTest {
     assertThat(thirdBatch).isEqualTo(5);
     assertThat(fourthBatch).isZero();
     assertThat(countEvents()).isZero();
+  }
+
+  @Test
+  void aDatabaseFailureNamesTheOrgAndTheCutoff() throws Exception {
+    Instant cutoff = Instant.parse("2026-04-15T00:00:00Z");
+    execute("ALTER TABLE events RENAME TO events_away");
+    try {
+      assertThatThrownBy(() -> repo.purgeBatch(1L, cutoff, 10))
+          .isExactlyInstanceOf(RuntimeException.class)
+          .hasMessage("Retention purge failed for org=1 cutoff=2026-04-15T00:00:00Z");
+      assertThatThrownBy(() -> repo.countEligible(1L, cutoff))
+          .isExactlyInstanceOf(RuntimeException.class)
+          .hasMessage("Retention count failed for org=1 cutoff=2026-04-15T00:00:00Z");
+    } finally {
+      execute("ALTER TABLE events_away RENAME TO events");
+    }
   }
 
   // ── helpers ─────────────────────────────────────────────────────────────
@@ -184,16 +195,10 @@ class JdbcRetentionPurgeRepositoryTest {
     }
   }
 
-  private static String resolveMigrations() {
-    List<Path> candidates =
-        List.of(
-            Path.of("../api/src/main/resources/db/migration"),
-            Path.of("services/api/src/main/resources/db/migration"));
-    return candidates.stream()
-        .map(Path::toAbsolutePath)
-        .filter(Files::isDirectory)
-        .findFirst()
-        .map(p -> "filesystem:" + p)
-        .orElseThrow(() -> new IllegalStateException("Cannot locate api migrations"));
+  private static void execute(String sql) throws SQLException {
+    try (Connection conn = dataSource.getConnection();
+        Statement statement = conn.createStatement()) {
+      statement.execute(sql);
+    }
   }
 }

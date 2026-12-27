@@ -1,172 +1,215 @@
 package org.arguslog.api.releases.adapter.in.web;
 
-import static org.hamcrest.Matchers.startsWith;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.UUID;
-import org.arguslog.api.auth.adapter.in.web.PatAuthenticationFilter.PatAuthentication;
-import org.arguslog.api.auth.domain.PatScope;
-import org.arguslog.api.auth.domain.PersonalAccessToken;
+import java.util.Map;
+import org.arguslog.api.characterisation.support.Person;
+import org.arguslog.api.characterisation.support.Replies;
+import org.arguslog.api.characterisation.support.Reply;
+import org.arguslog.api.releases.application.SourceMapArtifactUseCase;
 import org.arguslog.api.releases.application.SourceMapArtifactUseCase.CreatedUpload;
 import org.arguslog.api.releases.application.SourceMapArtifactUseCase.InvalidSourceMapException;
 import org.arguslog.api.releases.application.SourceMapArtifactUseCase.ReleaseNotFoundException;
 import org.arguslog.api.releases.domain.SourceMapArtifact;
-import org.arguslog.api.testsupport.AbstractControllerTest;
+import org.arguslog.api.security.domain.PatScope;
+import org.arguslog.api.testsupport.ApiWebServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 
-class SourceMapArtifactControllerTest extends AbstractControllerTest {
+class SourceMapArtifactControllerTest {
 
+  private static final long PROJECT_ID = 101L;
+  private static final long ORG_ID = 1L;
   private static final String SHA = "a".repeat(64);
+  private static final String ROUTE = "/api/v1/projects/101/releases/7/sourcemaps";
+  private static final String UNKNOWN_RELEASE_ROUTE =
+      "/api/v1/projects/101/releases/999/sourcemaps";
 
-  @Test
-  void postReturnsArtifactPlusUploadUrl() throws Exception {
-    SourceMapArtifact stored =
-        new SourceMapArtifact(
-            42L,
-            7L,
-            "1/101/7/dist/app.js.map",
-            "dist/app.js",
-            SHA,
-            1234L,
-            Instant.parse("2026-05-05T12:00:00Z"));
-    when(sourceMapArtifactUseCase.create(eq(101L), eq(7L), eq("dist/app.js"), eq(SHA), eq(1234L)))
-        .thenReturn(
-            new CreatedUpload(
-                stored,
-                URI.create("https://r2.example/upload?sig=abc"),
-                Instant.parse("2026-05-05T12:05:00Z")));
+  private static ApiWebServer api;
+  private static SourceMapArtifactUseCase artifacts;
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases/7/sourcemaps")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"originalPath\":\"dist/app.js\",\"sha256\":\""
-                        + SHA
-                        + "\",\"sizeBytes\":1234}"))
-        .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.artifact.id").value(42))
-        .andExpect(jsonPath("$.artifact.r2Key").value("1/101/7/dist/app.js.map"))
-        .andExpect(jsonPath("$.artifact.originalPath").value("dist/app.js"))
-        .andExpect(jsonPath("$.uploadUrl").value("https://r2.example/upload?sig=abc"))
-        .andExpect(jsonPath("$.expiresAt").value("2026-05-05T12:05:00Z"));
+  private final Person member = ApiWebServer.person("member");
+
+  @BeforeAll
+  static void start() {
+    api = ApiWebServer.start(SourceMapArtifactUseCase.class);
+    artifacts = api.mock(SourceMapArtifactUseCase.class);
+  }
+
+  @AfterAll
+  static void stop() {
+    api.close();
+  }
+
+  @BeforeEach
+  void reset() {
+    api.resetMocks();
+    api.ownProject(PROJECT_ID, ORG_ID);
+    api.joinOrganization(member.id(), ORG_ID);
   }
 
   @Test
-  void invalidPayloadReturns400ProblemJson() throws Exception {
-    when(sourceMapArtifactUseCase.create(eq(101L), eq(7L), eq(""), eq(SHA), eq(1L)))
+  void postReturnsArtifactPlusUploadUrl() {
+    when(artifacts.create(PROJECT_ID, 7L, "dist/app.js", SHA, 1234L))
+        .thenReturn(upload("dist/app.js", 1234L));
+
+    Reply reply = api.as(member).post(ROUTE, body("dist/app.js", ",\"sizeBytes\":1234"));
+
+    assertThat(reply.status()).isEqualTo(201);
+    assertThat(reply.header("location")).isEqualTo("42");
+    assertThat(reply.object())
+        .containsEntry("uploadUrl", "https://r2.example/upload?sig=abc")
+        .containsEntry("expiresAt", "2026-05-05T12:05:00Z");
+    assertThat((Map<?, ?>) reply.object().get("artifact"))
+        .extracting("id", "r2Key", "originalPath")
+        .containsExactly(BigDecimal.valueOf(42), "1/101/7/dist/app.js.map", "dist/app.js");
+  }
+
+  @Test
+  void aMissingSizeReachesTheUseCaseAsZero() {
+    assertSizeReachesTheUseCaseAsZero("");
+  }
+
+  @Test
+  void aNullSizeReachesTheUseCaseAsZero() {
+    assertSizeReachesTheUseCaseAsZero(",\"sizeBytes\":null");
+  }
+
+  @Test
+  void aNullBodyIsRejectedBeforeTheUseCase() {
+    Reply reply = api.as(member).post(ROUTE, "null");
+
+    assertThat(reply.status()).as(reply.body()).isEqualTo(400);
+    verifyNoInteractions(artifacts);
+  }
+
+  @Test
+  void invalidPayloadReturns400ProblemJson() {
+    when(artifacts.create(PROJECT_ID, 7L, "", SHA, 1L))
         .thenThrow(new InvalidSourceMapException("originalPath is required"));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases/7/sourcemaps")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"originalPath\":\"\",\"sha256\":\"" + SHA + "\",\"sizeBytes\":1}"))
-        .andExpect(status().isBadRequest())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(startsWith("Invalid")));
+    Reply reply = api.as(member).post(ROUTE, body("", ",\"sizeBytes\":1"));
+
+    Replies.assertProblem(
+        reply,
+        400,
+        "invalid-sourcemap",
+        "Invalid sourcemap upload",
+        "originalPath is required",
+        ROUTE);
   }
 
   @Test
-  void missingReleaseReturns404ProblemJson() throws Exception {
-    when(sourceMapArtifactUseCase.create(eq(101L), eq(999L), eq("dist/app.js"), eq(SHA), eq(1L)))
+  void missingReleaseReturns404ProblemJson() {
+    when(artifacts.create(PROJECT_ID, 999L, "dist/app.js", SHA, 1L))
         .thenThrow(new ReleaseNotFoundException("release 999 not found"));
 
-    mvc.perform(
-            post("/api/v1/projects/101/releases/999/sourcemaps")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(
-                    "{\"originalPath\":\"dist/app.js\",\"sha256\":\""
-                        + SHA
-                        + "\",\"sizeBytes\":1}"))
-        .andExpect(status().isNotFound())
-        .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-        .andExpect(jsonPath("$.title").value(startsWith("Release")));
+    Reply reply =
+        api.as(member).post(UNKNOWN_RELEASE_ROUTE, body("dist/app.js", ",\"sizeBytes\":1"));
+
+    assertReleaseNotFound(reply);
   }
 
   @Test
-  void getListReturnsRowsForRelease() throws Exception {
-    when(sourceMapArtifactUseCase.list(101L, 7L))
+  void getListReturnsRowsForRelease() {
+    when(artifacts.list(PROJECT_ID, 7L))
         .thenReturn(
             List.of(
-                new SourceMapArtifact(
-                    1L,
-                    7L,
-                    "k1.map",
-                    "dist/app.js",
-                    SHA,
-                    1L,
-                    Instant.parse("2026-05-05T11:00:00Z")),
-                new SourceMapArtifact(
-                    2L,
-                    7L,
-                    "k2.map",
-                    "dist/vendor.js",
-                    SHA,
-                    2L,
-                    Instant.parse("2026-05-05T11:00:00Z"))));
+                artifact(1L, "k1.map", "dist/app.js", 1L),
+                artifact(2L, "k2.map", "dist/vendor.js", 2L)));
 
-    mvc.perform(get("/api/v1/projects/101/releases/7/sourcemaps"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].originalPath").value("dist/app.js"))
-        .andExpect(jsonPath("$[1].originalPath").value("dist/vendor.js"));
+    Reply reply = api.as(member).get(ROUTE);
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(reply.objects())
+        .extracting(row -> row.get("originalPath"))
+        .containsExactly("dist/app.js", "dist/vendor.js");
   }
 
   @Test
-  void listOnMissingReleaseReturns404() throws Exception {
-    when(sourceMapArtifactUseCase.list(101L, 999L))
+  void listOnMissingReleaseReturns404() {
+    when(artifacts.list(PROJECT_ID, 999L))
         .thenThrow(new ReleaseNotFoundException("release 999 not found"));
 
-    mvc.perform(get("/api/v1/projects/101/releases/999/sourcemaps"))
-        .andExpect(status().isNotFound());
+    Reply reply = api.as(member).get(UNKNOWN_RELEASE_ROUTE);
+
+    assertReleaseNotFound(reply);
   }
 
   @Test
-  void deleteReturns204() throws Exception {
-    when(sourceMapArtifactUseCase.delete(101L, 7L, 42L)).thenReturn(true);
+  void deleteReturns204() {
+    when(artifacts.delete(PROJECT_ID, 7L, 42L)).thenReturn(true);
 
-    mvc.perform(delete("/api/v1/projects/101/releases/7/sourcemaps/42"))
-        .andExpect(status().isNoContent());
-    verify(sourceMapArtifactUseCase).delete(101L, 7L, 42L);
+    Reply reply = api.as(member).delete(ROUTE + "/42");
+
+    Replies.assertEmpty(reply, 204);
+    verify(artifacts).delete(PROJECT_ID, 7L, 42L);
   }
 
   @Test
-  void deleteMissingArtifactReturns404() throws Exception {
-    when(sourceMapArtifactUseCase.delete(101L, 7L, 9999L)).thenReturn(false);
+  void deleteMissingArtifactReturns404() {
+    when(artifacts.delete(PROJECT_ID, 7L, 9999L)).thenReturn(false);
 
-    mvc.perform(delete("/api/v1/projects/101/releases/7/sourcemaps/9999"))
-        .andExpect(status().isNotFound());
+    Reply reply = api.as(member).delete(ROUTE + "/9999");
+
+    Replies.assertNotFound(reply, 9999L, ROUTE + "/9999");
   }
 
   @Test
-  void deleteWithPatLackingSourceMapsWriteIs403() throws Exception {
-    PatAuthentication patWithoutScope =
-        new PatAuthentication(
-            new PersonalAccessToken(
-                7L,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"),
-                "ci",
-                "ABCDEFGH",
-                null,
-                null,
-                Instant.parse("2026-05-05T12:00:00Z"),
-                EnumSet.of(PatScope.RELEASES_READ)));
+  void deleteWithPatLackingSourceMapsWriteIs403() {
+    Reply reply = api.asToken(member.id(), PatScope.RELEASES_READ).delete(ROUTE + "/42");
 
-    mvc.perform(
-            delete("/api/v1/projects/101/releases/7/sourcemaps/42")
-                .with(authentication(patWithoutScope)))
-        .andExpect(status().isForbidden());
+    assertThat(reply.status()).isEqualTo(403);
+    verifyNoInteractions(artifacts);
+  }
+
+  private void assertSizeReachesTheUseCaseAsZero(String sizeField) {
+    when(artifacts.create(PROJECT_ID, 7L, "dist/app.js", SHA, 0L))
+        .thenThrow(new InvalidSourceMapException("sizeBytes must be positive"));
+
+    Reply reply = api.as(member).post(ROUTE, body("dist/app.js", sizeField));
+
+    Replies.assertProblem(
+        reply,
+        400,
+        "invalid-sourcemap",
+        "Invalid sourcemap upload",
+        "sizeBytes must be positive",
+        ROUTE);
+  }
+
+  private static void assertReleaseNotFound(Reply reply) {
+    Replies.assertProblem(
+        reply,
+        404,
+        "release-not-found",
+        "Release not found",
+        "release 999 not found",
+        UNKNOWN_RELEASE_ROUTE);
+  }
+
+  private static String body(String path, String sizeField) {
+    return "{\"originalPath\":\"" + path + "\",\"sha256\":\"" + SHA + "\"" + sizeField + "}";
+  }
+
+  private static CreatedUpload upload(String path, long sizeBytes) {
+    return new CreatedUpload(
+        artifact(42L, "1/101/7/dist/app.js.map", path, sizeBytes),
+        URI.create("https://r2.example/upload?sig=abc"),
+        Instant.parse("2026-05-05T12:05:00Z"));
+  }
+
+  private static SourceMapArtifact artifact(long id, String key, String path, long sizeBytes) {
+    return new SourceMapArtifact(
+        id, 7L, key, path, SHA, sizeBytes, Instant.parse("2026-05-05T12:00:00Z"));
   }
 }

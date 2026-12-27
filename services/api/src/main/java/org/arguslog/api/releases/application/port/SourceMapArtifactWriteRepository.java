@@ -7,13 +7,13 @@ import org.arguslog.api.releases.domain.SourceMapArtifact;
  * shares {@code (release_id, original_path)} so a CLI re-upload after a rebuild is a no-op for
  * downstream readers (latest sha256 wins).
  *
- * <p>Org isolation is enforced by RLS — caller must have pinned {@code arguslog.org_id} via {@code
- * OrgContext} before invoking these methods.
+ * <p>Org isolation is enforced by RLS — caller must have established the current organization
+ * before invoking these methods.
  */
 public interface SourceMapArtifactWriteRepository {
 
   SourceMapArtifact upsert(
-      long releaseId, String r2Key, String originalPath, String sha256, long sizeBytes);
+      long releaseId, String objectKey, String originalPath, String sha256, long sizeBytes);
 
   /**
    * Drops the artifact row scoped to a single release. Returns {@code true} when a row was deleted,

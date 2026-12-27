@@ -9,7 +9,7 @@ Some explanatory prelude.
 <!-- INCIDENTS BELOW -->
 
 ## 2026-05-13T18:42Z — Worker deploy failed (minor)
-Transient Railway builder failure on first attempt. Retry succeeded.
+Transient image build failure on first attempt. Retry succeeded.
 - Affected: worker
 - Status: resolved
 - Duration: 7 min

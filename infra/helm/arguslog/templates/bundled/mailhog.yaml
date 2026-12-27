@@ -1,0 +1,36 @@
+{{- if .Values.bundled.mailhog.enabled }}
+{{- $component := dict "root" . "component" "mailhog" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "arguslog.componentName" $component }}
+  labels:
+    {{- include "arguslog.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "arguslog.selectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "arguslog.labels" $component | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: mailhog
+          image: mailhog/mailhog:latest
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          readinessProbe:
+            tcpSocket:
+              port: smtp
+            periodSeconds: 5
+---
+{{ include "arguslog.service" (dict "root" . "component" "mailhog" "ports" (list
+    (dict "name" "smtp" "port" 1025 "nodePort" .Values.bundled.mailhog.smtpNodePort)
+    (dict "name" "http" "port" 8025 "nodePort" .Values.bundled.mailhog.uiNodePort))) }}
+{{- end }}

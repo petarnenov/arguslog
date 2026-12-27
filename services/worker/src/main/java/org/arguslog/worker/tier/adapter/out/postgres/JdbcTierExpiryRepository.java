@@ -1,19 +1,18 @@
 package org.arguslog.worker.tier.adapter.out.postgres;
 
-import java.sql.Connection;
+import io.micronaut.data.exceptions.DataAccessException;
+import io.micronaut.data.jdbc.runtime.JdbcOperations;
+import jakarta.inject.Singleton;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import javax.sql.DataSource;
 import org.arguslog.worker.tier.application.port.TierExpiryRepository;
-import org.springframework.stereotype.Repository;
 
-@Repository
+@Singleton
 public class JdbcTierExpiryRepository implements TierExpiryRepository {
 
   // V30+: drop the user back to regular and clear grant metadata atomically. The CTE returns
@@ -38,26 +37,30 @@ public class JdbcTierExpiryRepository implements TierExpiryRepository {
         JOIN org_members m ON m.user_id = d.id AND m.role = 'owner'::org_role
       """;
 
-  private final DataSource dataSource;
+  private final JdbcOperations jdbc;
 
-  public JdbcTierExpiryRepository(DataSource dataSource) {
-    this.dataSource = dataSource;
+  public JdbcTierExpiryRepository(JdbcOperations jdbc) {
+    this.jdbc = jdbc;
   }
 
   @Override
   public List<Long> downgradeExpiredTiers(Instant now) {
-    List<Long> orgIds = new ArrayList<>();
-    try (Connection conn = dataSource.getConnection();
-        PreparedStatement stmt = conn.prepareStatement(DOWNGRADE_SQL)) {
-      stmt.setObject(1, Timestamp.from(now), Types.TIMESTAMP);
-      try (ResultSet rs = stmt.executeQuery()) {
-        while (rs.next()) orgIds.add(rs.getLong(1));
-      }
-    } catch (SQLException e) {
+    try {
+      return jdbc.execute(
+          connection -> {
+            List<Long> orgIds = new ArrayList<>();
+            try (PreparedStatement stmt = connection.prepareStatement(DOWNGRADE_SQL)) {
+              stmt.setObject(1, Timestamp.from(now), Types.TIMESTAMP);
+              try (ResultSet rs = stmt.executeQuery()) {
+                while (rs.next()) orgIds.add(rs.getLong(1));
+              }
+            }
+            return orgIds;
+          });
+    } catch (DataAccessException e) {
       // Intentionally no timestamp in the message — Arguslog fingerprints by exception value
       // and a mutable Instant would splay every daily run into a fresh "issue".
       throw new RuntimeException("Tier expiry downgrade failed", e);
     }
-    return orgIds;
   }
 }

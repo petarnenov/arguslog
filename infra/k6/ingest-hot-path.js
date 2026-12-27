@@ -6,7 +6,7 @@
 // table itself.
 //
 // Run:
-//   ARGUSLOG_INGEST_URL=https://arguslog-ingest-staging.up.railway.app \
+//   ARGUSLOG_INGEST_URL=https://ingest.staging.example.com \
 //   ARGUSLOG_PROJECT_ID=101 \
 //   ARGUSLOG_DSN=k6_bench_pk_01HXYZK6BENCHPUBLIC0001 \
 //   k6 run infra/k6/ingest-hot-path.js

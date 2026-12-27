@@ -3,14 +3,14 @@
 # scripts/doctor.sh — verify local-dev prerequisites for Arguslog.
 #
 # Detects the host OS via `uname -s` and prints the canonical install command
-# for any missing tool. Java is version-checked (must be 21), not just present
-# — JDK 11/17 are common on dev boxes and won't build this project.
+# for any missing tool. Java is version-checked (must be 25), not just present
+# — older JDKs are common on dev boxes and won't build this project.
 #
 # Exit code: 0 = all green, 1 = at least one prerequisite missing/wrong.
 
 set -u -o pipefail
 
-REQUIRED_JAVA_MAJOR=21
+REQUIRED_JAVA_MAJOR=25
 REQUIRED_NODE_MAJOR=22
 
 OS="$(uname -s)"
@@ -69,18 +69,36 @@ if command -v docker >/dev/null 2>&1; then
 else
   record_miss "docker" "$(hint_for docker \
     'brew install --cask docker' \
-    'sudo apt install docker.io docker-compose-plugin' \
+    'sudo apt install docker.io' \
     'https://docs.docker.com/engine/install/')"
 fi
 
-# ── docker compose (v2 plugin) ────────────────────────────────────────────
-if docker compose version >/dev/null 2>&1; then
-  record_ok "docker compose" "v2 plugin available"
+# ── kind, kubectl, helm (the local infra runs in a kind cluster) ──────────
+if command -v kind >/dev/null 2>&1; then
+  record_ok "kind" "$(kind version 2>/dev/null)"
 else
-  record_miss "docker compose" "$(hint_for compose \
-    'Docker Desktop ships it; if separate: brew install docker-compose' \
-    'sudo apt install docker-compose-plugin' \
-    'https://docs.docker.com/compose/install/')"
+  record_miss "kind" "$(hint_for kind \
+    'brew install kind' \
+    'https://kind.sigs.k8s.io/docs/user/quick-start/#installation' \
+    'https://kind.sigs.k8s.io/docs/user/quick-start/#installation')"
+fi
+
+if command -v kubectl >/dev/null 2>&1; then
+  record_ok "kubectl" "$(kubectl version --client 2>/dev/null | head -n1)"
+else
+  record_miss "kubectl" "$(hint_for kubectl \
+    'brew install kubernetes-cli' \
+    'https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/' \
+    'https://kubernetes.io/docs/tasks/tools/')"
+fi
+
+if command -v helm >/dev/null 2>&1; then
+  record_ok "helm" "$(helm version --short 2>/dev/null)"
+else
+  record_miss "helm" "$(hint_for helm \
+    'brew install helm' \
+    'https://helm.sh/docs/intro/install/' \
+    'https://helm.sh/docs/intro/install/')"
 fi
 
 # ── pnpm ──────────────────────────────────────────────────────────────────
@@ -113,18 +131,20 @@ else
     'https://nodejs.org/')"
 fi
 
-# ── java 21 ───────────────────────────────────────────────────────────────
+# ── java 25 ───────────────────────────────────────────────────────────────
 # Prefer /usr/libexec/java_home on macOS — more reliable than parsing `java -version`.
 JAVA_OK=0
 JAVA_DETAIL=""
 if [ "$OS" = "Darwin" ] && [ -x /usr/libexec/java_home ]; then
-  if JHOME="$(/usr/libexec/java_home -v "$REQUIRED_JAVA_MAJOR" 2>/dev/null)"; then
+  # java_home -v N also returns newer JDKs, so the release file decides.
+  if JHOME="$(/usr/libexec/java_home -v "$REQUIRED_JAVA_MAJOR" 2>/dev/null)" \
+    && grep -q "^JAVA_VERSION=\"$REQUIRED_JAVA_MAJOR[.\"]" "$JHOME/release"; then
     JAVA_OK=1
     JAVA_DETAIL="JDK $REQUIRED_JAVA_MAJOR at $JHOME"
   fi
 fi
 if [ "$JAVA_OK" -eq 0 ] && command -v java >/dev/null 2>&1; then
-  # Parse: openjdk version "21.0.5" 2024-10-15 → 21
+  # Parse: openjdk version "25.0.5" 2026-10-20 → 25
   JAVA_VERSION_STRING="$(java -version 2>&1 | head -n1)"
   JAVA_MAJOR="$(printf '%s' "$JAVA_VERSION_STRING" | sed -n 's/.*"\([0-9][0-9]*\)\..*/\1/p')"
   if [ "$JAVA_MAJOR" = "$REQUIRED_JAVA_MAJOR" ]; then
@@ -132,18 +152,18 @@ if [ "$JAVA_OK" -eq 0 ] && command -v java >/dev/null 2>&1; then
     JAVA_DETAIL="$JAVA_VERSION_STRING"
   elif [ -n "$JAVA_MAJOR" ]; then
     record_miss "java (need ${REQUIRED_JAVA_MAJOR}, found ${JAVA_MAJOR})" "$(hint_for java \
-      'brew install openjdk@21 && echo "export PATH=/opt/homebrew/opt/openjdk@21/bin:\$PATH" >> ~/.zshrc' \
-      'curl -s https://get.sdkman.io | bash && sdk install java 21.0.5-tem' \
-      'https://adoptium.net/temurin/releases/?version=21')"
+      'brew install --cask corretto@25' \
+      'curl -s https://get.sdkman.io | bash && sdk install java 25.0.5.1.2-amzn' \
+      'https://docs.aws.amazon.com/corretto/latest/corretto-25-ug/downloads-list.html')"
   fi
 fi
 if [ "$JAVA_OK" -eq 1 ]; then
   record_ok "java" "$JAVA_DETAIL"
 elif ! command -v java >/dev/null 2>&1; then
   record_miss "java" "$(hint_for java \
-    'brew install openjdk@21 && echo "export PATH=/opt/homebrew/opt/openjdk@21/bin:\$PATH" >> ~/.zshrc' \
-    'curl -s https://get.sdkman.io | bash && sdk install java 21.0.5-tem' \
-    'https://adoptium.net/temurin/releases/?version=21')"
+    'brew install --cask corretto@25' \
+    'curl -s https://get.sdkman.io | bash && sdk install java 25.0.5.1.2-amzn' \
+    'https://docs.aws.amazon.com/corretto/latest/corretto-25-ug/downloads-list.html')"
 fi
 
 # ── gradle wrapper ────────────────────────────────────────────────────────

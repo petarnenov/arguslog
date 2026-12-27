@@ -23,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DuplicateKeyException;
 
 @ExtendWith(MockitoExtension.class)
 class ReleaseServiceTest {
@@ -121,12 +120,12 @@ class ReleaseServiceTest {
 
   @Test
   void duplicateRowSurfacesAsDuplicateReleaseException() {
-    when(repository.create(eq(101L), any(ReleaseInput.class)))
-        .thenThrow(new DuplicateKeyException("uq violation"));
+    when(repository.create(eq(101L), any(ReleaseInput.class))).thenThrow(duplicateRow());
 
     assertThatThrownBy(() -> service.create(101L, ReleaseInput.versionOnly("1.2.3")))
         .isInstanceOf(DuplicateReleaseException.class)
-        .hasMessageContaining("1.2.3");
+        .hasMessageContaining("1.2.3")
+        .hasMessage("release version already exists for this project: 1.2.3");
   }
 
   @Test
@@ -184,10 +183,16 @@ class ReleaseServiceTest {
 
   @Test
   void updateSurfacesDuplicateAsDomainException() {
-    when(repository.update(eq(101L), eq(7L), any(ReleaseInput.class)))
-        .thenThrow(new DuplicateKeyException("uq violation"));
+    when(repository.update(eq(101L), eq(7L), any(ReleaseInput.class))).thenThrow(duplicateRow());
     assertThatThrownBy(() -> service.update(101L, 7L, ReleaseInput.versionOnly("1.0.0")))
-        .isInstanceOf(DuplicateReleaseException.class);
+        .isInstanceOf(DuplicateReleaseException.class)
+        .hasMessage("release version already exists for this project: 1.0.0");
+  }
+
+  private static org.arguslog.api.releases.application.port.DuplicateReleaseException
+      duplicateRow() {
+    return new org.arguslog.api.releases.application.port.DuplicateReleaseException(
+        new IllegalStateException("uq violation"));
   }
 
   @Test

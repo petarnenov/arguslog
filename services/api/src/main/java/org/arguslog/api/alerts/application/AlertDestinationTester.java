@@ -1,9 +1,6 @@
 package org.arguslog.api.alerts.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.inject.Singleton;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -14,7 +11,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.email.InviteEmailProperties;
-import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Sends a small "this is a test" message via an alert destination's wire format, so the operator
@@ -26,9 +28,10 @@ import org.springframework.stereotype.Service;
  * (Resend creds for {@code email}) raise {@link UnsupportedKindException} and the caller surfaces a
  * hint to the operator.
  */
-@Service
+@Singleton
 public class AlertDestinationTester {
 
+  private static final Logger log = LoggerFactory.getLogger(AlertDestinationTester.class);
   private static final Duration TIMEOUT = Duration.ofSeconds(5);
   private static final String TEST_TEXT =
       ":wave: Arguslog test message — if you see this, alert delivery to this destination is working.";
@@ -58,10 +61,7 @@ public class AlertDestinationTester {
     String webhookUrl = requireString(config, "webhookUrl", "slack");
     String body = encode(payload -> payload.put("text", TEST_TEXT));
     HttpResponse<String> resp = post(webhookUrl, "application/json", body);
-    if (resp.statusCode() / 100 != 2) {
-      throw new TestFailedException(
-          "Slack returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
-    }
+    requireAccepted("Slack", resp);
     return new Result(true, "Slack");
   }
 
@@ -75,10 +75,7 @@ public class AlertDestinationTester {
               payload.put("source", "https://arguslog.org/docs/alerts/webhook#test-payload");
             });
     HttpResponse<String> resp = post(url, "application/json", body);
-    if (resp.statusCode() / 100 != 2) {
-      throw new TestFailedException(
-          "Webhook returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
-    }
+    requireAccepted("Webhook", resp);
     return new Result(true, url);
   }
 
@@ -97,20 +94,17 @@ public class AlertDestinationTester {
             "https://api.telegram.org/bot" + botToken + "/sendMessage",
             "application/x-www-form-urlencoded",
             form);
-    if (resp.statusCode() / 100 != 2) {
-      throw new TestFailedException(
-          "Telegram returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
-    }
+    requireAccepted("Telegram", resp);
     // Telegram returns {"ok":true,...} even with 200; double-check the field so a webhook
     // pretending to be Telegram doesn't fool us into a green check.
     try {
       JsonNode parsed = mapper.readTree(resp.body());
       if (!parsed.path("ok").asBoolean(false)) {
-        throw new TestFailedException(
-            "Telegram returned ok=false: " + truncate(parsed.path("description").asText("")));
+        throw rejected("Telegram rejected the test message (ok=false)");
       }
-    } catch (IOException e) {
-      throw new TestFailedException("Telegram returned non-JSON body: " + truncate(resp.body()));
+    } catch (JacksonException e) {
+      // The parser message can quote the body, so the cause is dropped.
+      throw rejected("Telegram returned a response that is not JSON");
     }
     return new Result(true, "chat " + chatId);
   }
@@ -129,7 +123,7 @@ public class AlertDestinationTester {
           "Email test cannot run — set arguslog.invites.email.api-key (RESEND_API_KEY) "
               + "on the api so test sends can hit Resend.");
     }
-    String firstRecipient = to.get(0).asText("");
+    String firstRecipient = to.get(0).asString("");
     if (firstRecipient.isBlank()) {
       throw new TestFailedException("first recipient in email.to is empty");
     }
@@ -155,15 +149,12 @@ public class AlertDestinationTester {
     try {
       resp = http.send(req, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {
-      throw new TestFailedException("network error talking to Resend: " + e.getMessage());
+      throw failed("network error talking to Resend", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new TestFailedException("interrupted while waiting for Resend");
     }
-    if (resp.statusCode() / 100 != 2) {
-      throw new TestFailedException(
-          "Resend returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
-    }
+    requireAccepted("Resend", resp);
     return new Result(true, firstRecipient);
   }
 
@@ -189,7 +180,7 @@ public class AlertDestinationTester {
     try {
       resp = http.send(req, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {
-      throw new TestFailedException("network error talking to GitHub: " + e.getMessage());
+      throw failed("network error talking to GitHub", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new TestFailedException("interrupted while waiting for GitHub");
@@ -206,10 +197,7 @@ public class AlertDestinationTester {
               + " (repo missing, or "
               + "fine-grained PAT not scoped to it)");
     }
-    if (resp.statusCode() / 100 != 2) {
-      throw new TestFailedException(
-          "GitHub returned HTTP " + resp.statusCode() + ": " + truncate(resp.body()));
-    }
+    requireAccepted("GitHub", resp);
     // Returned target hints at the test boundary — operator should know we DIDN'T create an
     // issue, just verified credentials.
     return new Result(true, owner + "/" + repo + " (auth verified, no issue created)");
@@ -225,7 +213,7 @@ public class AlertDestinationTester {
     try {
       return http.send(req, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {
-      throw new TestFailedException("network error: " + e.getMessage());
+      throw failed("network error while contacting the destination", e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new TestFailedException("interrupted while waiting for response");
@@ -235,9 +223,8 @@ public class AlertDestinationTester {
   private JsonNode parseConfig(AlertDestination destination) {
     try {
       return mapper.readTree(destination.configJson());
-    } catch (IOException e) {
-      throw new TestFailedException(
-          "destination " + destination.id() + " config is not valid JSON: " + e.getMessage());
+    } catch (JacksonException e) {
+      throw failed("destination " + destination.id() + " config is not valid JSON", e);
     }
   }
 
@@ -246,24 +233,36 @@ public class AlertDestinationTester {
     builder.accept(node);
     try {
       return mapper.writeValueAsString(node);
-    } catch (JsonProcessingException e) {
-      throw new TestFailedException("could not encode test payload: " + e.getMessage());
+    } catch (JacksonException e) {
+      throw failed("could not encode test payload", e);
     }
   }
 
   private static String requireString(JsonNode config, String field, String kind) {
     JsonNode node = config.path(field);
-    if (!node.isTextual() || node.asText().isBlank()) {
+    if (!node.isString() || node.asString("").isBlank()) {
       throw new TestFailedException(
           kind + " destination is missing required config field '" + field + "'");
     }
-    return node.asText();
+    return node.asString("");
   }
 
-  private static String truncate(String s) {
-    if (s == null) return "";
-    String trimmed = s.trim();
-    return trimmed.length() <= 200 ? trimmed : trimmed.substring(0, 200) + "…";
+  private static TestFailedException failed(String message, Exception cause) {
+    // Type only: a transport or parser message can carry the webhook URL or a token.
+    log.warn("alert destination test failed: {} ({})", message, cause.getClass().getName());
+    return new TestFailedException(message, cause);
+  }
+
+  // The response body never reaches the user or the log: it can echo URLs and tokens.
+  private static void requireAccepted(String provider, HttpResponse<String> response) {
+    if (response.statusCode() / 100 != 2) {
+      throw rejected(provider + " returned HTTP " + response.statusCode());
+    }
+  }
+
+  private static TestFailedException rejected(String message) {
+    log.warn("alert destination test failed: {}", message);
+    return new TestFailedException(message);
   }
 
   /** Successful send — carries a small description of where the message landed. */
@@ -284,6 +283,10 @@ public class AlertDestinationTester {
 
     public TestFailedException(String message) {
       super(message);
+    }
+
+    public TestFailedException(String message, Throwable cause) {
+      super(message, cause);
     }
   }
 }

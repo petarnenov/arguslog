@@ -2,63 +2,47 @@ package org.arguslog.api.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import javax.sql.DataSource;
 import org.arguslog.api.application.CursorCodec.UuidCursor;
 import org.arguslog.api.application.port.EventRepository;
 import org.arguslog.api.domain.Event;
-import org.arguslog.api.security.OrgContext;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.support.JdbcTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcEventRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
-  private static HikariDataSource dataSource;
+  private static ApplicationContext context;
+  private static long organizationId;
   private static EventRepository repository;
   private static long issueIdA;
   private static long issueIdB;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-
-    TransactionTemplate tx = new TransactionTemplate(new JdbcTransactionManager(dataSource));
-    JdbcEventRepository raw = new JdbcEventRepository(dataSource, new ObjectMapper());
-    repository = (issueId, cursor, limit) -> tx.execute(s -> raw.page(issueId, cursor, limit));
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
+    repository =
+        PostgresSupport.inOrganization(
+            context,
+            EventRepository.class,
+            context.getBean(JdbcEventRepository.class),
+            () -> organizationId);
 
     issueIdA = insertIssue("fp-a");
     issueIdB = insertIssue("fp-b");
@@ -66,20 +50,17 @@ class JdbcEventRepositoryTest {
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void prime() throws Exception {
-    OrgContext.set(1L);
-    try (Connection conn = dataSource.getConnection()) {
+    organizationId = 1L;
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE events");
     }
-  }
-
-  @AfterEach
-  void clear() {
-    OrgContext.clear();
   }
 
   @Test
@@ -131,8 +112,8 @@ class JdbcEventRepositoryTest {
         Instant.parse("2026-05-05T12:00:00Z"),
         "{\"level\":\"warning\",\"message\":\"hi\"}");
     Event e = repository.page(issueIdA, Optional.empty(), 1).get(0);
-    assertThat(e.payload().path("level").asText()).isEqualTo("warning");
-    assertThat(e.payload().path("message").asText()).isEqualTo("hi");
+    assertThat(e.payload().path("level").asString()).isEqualTo("warning");
+    assertThat(e.payload().path("message").asString()).isEqualTo("hi");
   }
 
   // ── helpers ──────────────────────────────────────────────────────────────
@@ -145,7 +126,7 @@ class JdbcEventRepositoryTest {
              VALUES (101, NULL, ?, 'unresolved'::issue_status, 'error'::event_level, ?, NULL, NOW(), NOW(), 1)
         RETURNING id
         """;
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt = conn.prepareStatement(sql)) {
       stmt.setString(1, fingerprint);
       stmt.setString(2, "Title for " + fingerprint);
@@ -162,7 +143,7 @@ class JdbcEventRepositoryTest {
   }
 
   private void insertEvent(long issueId, Instant receivedAt, String payload) {
-    try (Connection conn = dataSource.getConnection();
+    try (Connection conn = PostgresSupport.connect(POSTGRES);
         PreparedStatement stmt =
             conn.prepareStatement(
                 "INSERT INTO events (id, issue_id, project_id, environment_id, received_at, payload) VALUES (?, ?, 101, NULL, ?, ?::jsonb)")) {
@@ -176,8 +157,8 @@ class JdbcEventRepositoryTest {
     }
   }
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "INSERT INTO organizations (id, slug, name) VALUES (1, 'acme', 'Acme')");
       exec(
           conn,

@@ -1,7 +1,7 @@
 package org.arguslog.api.alerts.domain;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Instant;
+import tools.jackson.databind.JsonNode;
 
 /**
  * One row from {@code alert_rules}. {@code conditions} carries the JSON DSL the worker's rule

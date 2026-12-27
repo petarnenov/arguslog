@@ -1,0 +1,88 @@
+{{- if .Values.bundled.postgres.enabled }}
+{{- $component := dict "root" . "component" "postgres" }}
+{{- $name := include "arguslog.componentName" $component }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-init
+  labels:
+    {{- include "arguslog.labels" $component | nindent 4 }}
+data:
+  # Same roles as an external database: the owner migrates, the pipeline role bypasses row-level
+  # security, and Keycloak has a database of its own.
+  10-roles.sh: |
+    #!/bin/sh
+    set -eu
+    psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+      -v pipeline_user="$PIPELINE_USER" -v pipeline_password="$PIPELINE_PASSWORD" \
+      -v keycloak_user="$KEYCLOAK_DB_USER" -v keycloak_password="$KEYCLOAK_DB_PASSWORD" <<'SQL'
+    CREATE ROLE :"pipeline_user" LOGIN BYPASSRLS PASSWORD :'pipeline_password';
+    GRANT USAGE ON SCHEMA public TO :"pipeline_user";
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+      GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO :"pipeline_user";
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public
+      GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"pipeline_user";
+    CREATE ROLE :"keycloak_user" LOGIN PASSWORD :'keycloak_password';
+    CREATE DATABASE keycloak OWNER :"keycloak_user";
+    SQL
+---
+{{ include "arguslog.volumeClaim" (dict "root" . "component" "postgres" "storage" .Values.bundled.postgres.storage) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "arguslog.labels" $component | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "arguslog.selectorLabels" $component | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "arguslog.labels" $component | nindent 8 }}
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          image: timescale/timescaledb:latest-pg16
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: arguslog
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "POSTGRES_USER" "valuesKey" "database.existingSecret" "secret" .Values.database.existingSecret "key" "username") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "POSTGRES_PASSWORD" "valuesKey" "database.existingSecret" "secret" .Values.database.existingSecret "key" "password") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "PIPELINE_USER" "valuesKey" "database.pipeline.existingSecret" "secret" .Values.database.pipeline.existingSecret "key" "username") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "PIPELINE_PASSWORD" "valuesKey" "database.pipeline.existingSecret" "secret" .Values.database.pipeline.existingSecret "key" "password") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "KEYCLOAK_DB_USER" "valuesKey" "keycloak.database.existingSecret" "secret" .Values.keycloak.database.existingSecret "key" "username") | nindent 12 }}
+            {{- include "arguslog.bundledSecretEnv" (dict "name" "KEYCLOAK_DB_PASSWORD" "valuesKey" "keycloak.database.existingSecret" "secret" .Values.keycloak.database.existingSecret "key" "password") | nindent 12 }}
+          # TCP, because the server listens only on its socket while the init scripts run.
+          readinessProbe:
+            exec:
+              command: [sh, -c, 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d/10-roles.sh
+              subPath: 10-roles.sh
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ $name }}
+        - name: init
+          configMap:
+            name: {{ $name }}-init
+            defaultMode: 0755
+---
+{{ include "arguslog.service" (dict "root" . "component" "postgres" "ports" (list (dict "name" "postgres" "port" 5432 "nodePort" .Values.bundled.postgres.nodePort))) }}
+{{- end }}

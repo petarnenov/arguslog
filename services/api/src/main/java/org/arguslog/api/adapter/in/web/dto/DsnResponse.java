@@ -3,7 +3,7 @@ package org.arguslog.api.adapter.in.web.dto;
 import java.time.Instant;
 import org.arguslog.api.domain.Dsn;
 
-/**
+/*
  * Carries the fully-formed {@code dsn} string (scheme + public key + host + project id) so the web
  * UI can copy it without rebuilding it client-side. Returned ONLY by the {@code POST} endpoint that
  * mints a fresh key — listing uses {@link DsnSummaryResponse}, which omits the {@code dsn} field.

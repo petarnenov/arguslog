@@ -5,10 +5,8 @@
 #      identity providers from env vars (idempotent on every boot).
 #   3. wait's on the Keycloak PID so the container's lifecycle == kc.sh's.
 #
-# Background-execing kc.sh + foregrounding the patcher would have Railway
-# mark the container "started" before configuration completed; that's why
-# we keep kc.sh in the foreground (via wait) and run the patcher as a
-# detached coroutine that exits when done.
+# The container must live exactly as long as Keycloak, so the script waits on
+# kc.sh and runs the patcher detached; the patcher exits when done.
 
 set -u -o pipefail
 

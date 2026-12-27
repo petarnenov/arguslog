@@ -12,23 +12,23 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleActions;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleConditions;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleConditions.LevelClause;
-import org.arguslog.api.alerts.adapter.in.web.dto.AlertRuleConditions.TagClause;
 import org.arguslog.api.alerts.application.AlertRuleUseCase.InvalidAlertRuleException;
+import org.arguslog.api.alerts.application.RuleConditions.LevelClause;
+import org.arguslog.api.alerts.application.RuleConditions.TagClause;
 import org.arguslog.api.alerts.application.port.AlertRuleRepository;
 import org.arguslog.api.alerts.application.port.AlertRuleWriteRepository;
 import org.arguslog.api.alerts.domain.AlertRule;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
 class AlertRuleServiceTest {
@@ -47,8 +47,8 @@ class AlertRuleServiceTest {
 
   @Test
   void minimalCreateGoesThroughWithEmptyConditionsAndOneDestination() {
-    AlertRuleConditions conditions = new AlertRuleConditions(null, null, null, null);
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions = new RuleConditions(null, null, null, null);
+    RuleActions actions = new RuleActions(List.of(7L));
 
     when(writes.create(eq(101L), eq("ops"), any(), any(), eq(300), eq(true)))
         .thenReturn(sample(101L, "ops"));
@@ -59,24 +59,37 @@ class AlertRuleServiceTest {
   }
 
   @Test
+  void storedConditionsOmitTheAbsentClauses() {
+    ArgumentCaptor<JsonNode> stored = ArgumentCaptor.forClass(JsonNode.class);
+    when(writes.create(eq(101L), eq("ops"), any(), any(), eq(300), eq(true)))
+        .thenReturn(sample(101L, "ops"));
+
+    service.create(
+        101L,
+        "ops",
+        new RuleConditions(new LevelClause(List.of("fatal")), null, null, null),
+        new RuleActions(List.of(7L)),
+        300,
+        true);
+
+    verify(writes).create(eq(101L), eq("ops"), stored.capture(), any(), eq(300), eq(true));
+    assertThat(stored.getValue().toString()).isEqualTo("{\"level\":{\"in\":[\"fatal\"]}}");
+  }
+
+  @Test
   void blankNameIsRejected() {
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleActions actions = new RuleActions(List.of(7L));
     assertThatThrownBy(
             () ->
                 service.create(
-                    101L,
-                    "  ",
-                    new AlertRuleConditions(null, null, null, null),
-                    actions,
-                    300,
-                    true))
+                    101L, "  ", new RuleConditions(null, null, null, null), actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
         .hasMessageContaining("name");
   }
 
   @Test
   void conditionsRequiredEvenIfAllClausesEmpty() {
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleActions actions = new RuleActions(List.of(7L));
     assertThatThrownBy(() -> service.create(101L, "x", null, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
         .hasMessageContaining("conditions");
@@ -84,9 +97,9 @@ class AlertRuleServiceTest {
 
   @Test
   void unknownLevelEnumIsRejected() {
-    AlertRuleConditions conditions =
-        new AlertRuleConditions(new LevelClause(List.of("critical")), null, null, null);
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions =
+        new RuleConditions(new LevelClause(List.of("critical")), null, null, null);
+    RuleActions actions = new RuleActions(List.of(7L));
 
     assertThatThrownBy(() -> service.create(101L, "x", conditions, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
@@ -95,9 +108,9 @@ class AlertRuleServiceTest {
 
   @Test
   void emptyTagInIsRejected() {
-    AlertRuleConditions conditions =
-        new AlertRuleConditions(null, null, null, new TagClause("env", List.of()));
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions =
+        new RuleConditions(null, null, null, new TagClause("env", List.of()));
+    RuleActions actions = new RuleActions(List.of(7L));
 
     assertThatThrownBy(() -> service.create(101L, "x", conditions, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
@@ -106,9 +119,9 @@ class AlertRuleServiceTest {
 
   @Test
   void blankTagKeyIsRejected() {
-    AlertRuleConditions conditions =
-        new AlertRuleConditions(null, null, null, new TagClause("  ", List.of("prod")));
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions =
+        new RuleConditions(null, null, null, new TagClause("  ", List.of("prod")));
+    RuleActions actions = new RuleActions(List.of(7L));
 
     assertThatThrownBy(() -> service.create(101L, "x", conditions, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
@@ -117,8 +130,8 @@ class AlertRuleServiceTest {
 
   @Test
   void firstSeenWindowMustBeIso8601() {
-    AlertRuleConditions conditions = new AlertRuleConditions(null, "5min", null, null);
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions = new RuleConditions(null, "5min", null, null);
+    RuleActions actions = new RuleActions(List.of(7L));
 
     assertThatThrownBy(() -> service.create(101L, "x", conditions, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
@@ -127,8 +140,8 @@ class AlertRuleServiceTest {
 
   @Test
   void occurrenceThresholdMustBePositive() {
-    AlertRuleConditions conditions = new AlertRuleConditions(null, null, 0, null);
-    AlertRuleActions actions = new AlertRuleActions(List.of(7L));
+    RuleConditions conditions = new RuleConditions(null, null, 0, null);
+    RuleActions actions = new RuleActions(List.of(7L));
 
     assertThatThrownBy(() -> service.create(101L, "x", conditions, actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
@@ -137,11 +150,11 @@ class AlertRuleServiceTest {
 
   @Test
   void emptyDestinationIdsIsRejected() {
-    AlertRuleActions actions = new AlertRuleActions(List.of());
+    RuleActions actions = new RuleActions(List.of());
     assertThatThrownBy(
             () ->
                 service.create(
-                    101L, "x", new AlertRuleConditions(null, null, null, null), actions, 300, true))
+                    101L, "x", new RuleConditions(null, null, null, null), actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
         .hasMessageContaining("destinationIds");
   }
@@ -152,11 +165,11 @@ class AlertRuleServiceTest {
         java.util.stream.LongStream.rangeClosed(1, AlertRuleService.MAX_DESTINATIONS + 1)
             .boxed()
             .toList();
-    AlertRuleActions actions = new AlertRuleActions(ids);
+    RuleActions actions = new RuleActions(ids);
     assertThatThrownBy(
             () ->
                 service.create(
-                    101L, "x", new AlertRuleConditions(null, null, null, null), actions, 300, true))
+                    101L, "x", new RuleConditions(null, null, null, null), actions, 300, true))
         .isInstanceOf(InvalidAlertRuleException.class)
         .hasMessageContaining("capped");
   }
@@ -180,8 +193,8 @@ class AlertRuleServiceTest {
             101L,
             999L,
             "x",
-            new AlertRuleConditions(null, null, null, null),
-            new AlertRuleActions(List.of(7L)),
+            new RuleConditions(null, null, null, null),
+            new RuleActions(List.of(7L)),
             300,
             true);
 

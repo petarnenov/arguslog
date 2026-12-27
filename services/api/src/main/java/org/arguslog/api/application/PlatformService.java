@@ -1,12 +1,12 @@
 package org.arguslog.api.application;
 
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.util.List;
 import org.arguslog.api.application.port.PlatformRepository;
 import org.arguslog.api.domain.Platform;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-@Service
+@Singleton
 public class PlatformService implements PlatformUseCase {
 
   private final PlatformRepository platforms;

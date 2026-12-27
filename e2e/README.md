@@ -1,20 +1,28 @@
 # @arguslog/e2e
 
 End-to-end Playwright suite for the Arguslog dashboard and landing page. Runs against
-live **staging** on every merge to `main` via `.github/workflows/e2e-staging.yml`; can
+live **staging** nightly and by hand via `.github/workflows/e2e-staging.yml`; can
 also run locally against `make demo` or any self-hosted Arguslog stack.
 
-**URLs (per `railway variables --service arguslog-web --environment staging`):**
+**URLs.** A non-local target is named by four variables; in CI they come from GitHub
+repository variables.
 
-| Surface             | URL                                                |
-| ------------------- | -------------------------------------------------- |
-| Dashboard (staging) | `https://arguslog-web-staging.up.railway.app`      |
-| API (staging)       | `https://arguslog-api-staging.up.railway.app`      |
-| Keycloak (staging)  | `https://arguslog-keycloak-staging.up.railway.app` |
-| Landing             | `https://arguslog.org` (prod — see note below)     |
+| Surface   | Variable                    | GitHub repository variable |
+| --------- | --------------------------- | -------------------------- |
+| Dashboard | `ARGUSLOG_E2E_BASE_URL`     | `E2E_BASE_URL`             |
+| API       | `ARGUSLOG_E2E_API_URL`      | `E2E_API_URL`              |
+| Ingest    | `ARGUSLOG_E2E_INGEST_URL`   | `E2E_INGEST_URL`           |
+| Keycloak  | `ARGUSLOG_E2E_KEYCLOAK_URL` | `E2E_KEYCLOAK_URL`         |
+
+The landing page defaults to `https://arguslog.org` for staging runs (prod — see note below).
+
+With a local dashboard (`localhost` or `127.0.0.1`), unset variables default to
+`http://localhost:5173` (dashboard), `http://localhost:5174` (landing),
+`http://localhost:8081` (API), `http://localhost:8080` (ingest) and
+`http://localhost:8180` (Keycloak).
 
 `app.arguslog.org` is **prod** — E2E never targets it. Landing isn't deployed to
-staging at all (`deploy-staging.yml` only covers `api/ingest/worker/web`), so the
+staging at all, so the
 landing specs read-only against prod. They make no mutations and don't depend on
 any test user, so this is safe.
 
@@ -44,9 +52,13 @@ teardown (cascades to projects, DSNs, alert rules, releases, members).
 
 ### Against staging
 
-You need ONE secret — minted once on staging and exported as an env var:
+You need the four URL variables above and ONE secret, minted once on staging:
 
 ```bash
+export ARGUSLOG_E2E_BASE_URL=<staging dashboard URL>
+export ARGUSLOG_E2E_API_URL=<staging API URL>
+export ARGUSLOG_E2E_INGEST_URL=<staging ingest URL>
+export ARGUSLOG_E2E_KEYCLOAK_URL=<staging Keycloak URL>
 export ARGUSLOG_E2E_RUNNER_PAT=arglog_pat_<plaintext>
 ```
 
@@ -85,14 +97,14 @@ pnpm test:local
 plaintext in `E2E_RUNNER_PAT` secret. The auth fixture seeds an OIDC user blob into
 the page's `localStorage` where `access_token` is the PAT plaintext — the dashboard
 treats the user as signed in, and every API call ships the PAT as `Authorization:
-Bearer …`, which the backend's `SecurityConfig` resolves to the PAT owner's identity.
+Bearer …`, which the backend's `PatAuthenticationFetcher` resolves to the PAT owner's identity.
 
 No Keycloak seed client, no separate test user with a password, no OIDC password
 grant. The PAT-owner IS the E2E test user.
 
 ### Mint the PAT
 
-Sign in to **staging** (`https://arguslog-web-staging.up.railway.app/me/tokens`) as
+Sign in to **staging** (`$ARGUSLOG_E2E_BASE_URL/me/tokens`) as
 whoever you want the E2E test user to be — staging Keycloak is a separate realm from
 prod, so you may need to create an account there first via the standard sign-up flow.
 
@@ -118,8 +130,8 @@ Repo Settings → Secrets and variables → Actions → New repository secret:
 | ---------------- | --------------------------------------------- |
 | `E2E_RUNNER_PAT` | the PAT plaintext from above (`arglog_pat_…`) |
 
-That's the entire prereq. The CI workflow will pick up the secret on the next
-deploy-staging → e2e-staging trigger.
+That's the entire prereq. The CI workflow will pick up the secret on its next
+nightly or manual run.
 
 ### CLI shortcut
 
@@ -135,7 +147,6 @@ gh secret set E2E_RUNNER_PAT --body 'arglog_pat_…'
 
 `.github/workflows/e2e-staging.yml` runs:
 
-- **On every successful staging deploy** (`workflow_run` on `Deploy to staging`).
 - **Nightly at 04:00 UTC** (catches drift — expired tokens, Cloudflare config rot, etc.).
 - **Manually** via `workflow_dispatch` with an optional `grep` filter.
 
@@ -156,13 +167,13 @@ until someone cleans it manually. Quick sweep against staging:
 ```bash
 # Lists e2e-* orgs older than 1h that are stale (staging API).
 curl -sH "Authorization: Bearer $ARGUSLOG_E2E_RUNNER_PAT" \
-  https://arguslog-api-staging.up.railway.app/api/v1/orgs \
+  "$ARGUSLOG_E2E_API_URL/api/v1/orgs" \
   | jq -r '.[] | select(.slug | startswith("e2e-")) | select(.createdAt < (now - 3600 | strftime("%Y-%m-%dT%H:%M:%SZ"))) | .id'
 
 # Delete them
 for id in $(...command above...); do
   curl -X DELETE -H "Authorization: Bearer $ARGUSLOG_E2E_RUNNER_PAT" \
-    "https://arguslog-api-staging.up.railway.app/api/v1/orgs/${id}"
+    "$ARGUSLOG_E2E_API_URL/api/v1/orgs/${id}"
 done
 ```
 
@@ -188,7 +199,7 @@ when needed (CI's `cancel-in-progress: false` makes overlapping runs rare).
 
 - The dashboard's API client (`apps/web/src/api/client.ts`) just reads
   `useAuthStore.accessToken` and sends it as `Authorization: Bearer …`.
-- The backend's `SecurityConfig` has a PAT-aware bearer resolver that handles
+- The backend's `PatAuthenticationFetcher` handles
   `Bearer arglog_pat_*` strings as Personal Access Tokens, alongside regular
   OIDC JWTs. So a PAT in the access_token slot Just Works.
 - `oidc-client-ts`'s `WebStorageStateStore` only reads the user blob — it

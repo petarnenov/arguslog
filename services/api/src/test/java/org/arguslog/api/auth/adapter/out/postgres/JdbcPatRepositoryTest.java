@@ -2,8 +2,7 @@ package org.arguslog.api.auth.adapter.out.postgres;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.zaxxer.hikari.HikariConfig;
-import com.zaxxer.hikari.HikariDataSource;
+import io.micronaut.context.ApplicationContext;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Instant;
@@ -12,59 +11,47 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import javax.sql.DataSource;
-import org.arguslog.api.auth.application.port.PatRepository;
 import org.arguslog.api.auth.application.port.PatRepository.PatRow;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.auth.domain.PersonalAccessToken;
-import org.flywaydb.core.Flyway;
+import org.arguslog.api.security.domain.PatScope;
+import org.arguslog.api.testsupport.PostgresSupport;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers
 class JdbcPatRepositoryTest {
 
-  @Container
-  static final PostgreSQLContainer<?> POSTGRES =
-      new PostgreSQLContainer<>(
-              DockerImageName.parse("timescale/timescaledb:latest-pg16")
-                  .asCompatibleSubstituteFor("postgres"))
-          .withDatabaseName("arguslog")
-          .withUsername("arguslog")
-          .withPassword("arguslog");
+  @Container static final PostgreSQLContainer POSTGRES = PostgresSupport.container();
 
   private static final UUID USER = UUID.fromString("00000000-0000-0000-0000-000000000001");
   private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-000000000002");
 
-  private static HikariDataSource dataSource;
-  private static PatRepository repository;
+  private static ApplicationContext context;
+  private static JdbcPatRepository repository;
 
   @BeforeAll
   static void boot() throws Exception {
-    HikariConfig config = new HikariConfig();
-    config.setJdbcUrl(POSTGRES.getJdbcUrl());
-    config.setUsername(POSTGRES.getUsername());
-    config.setPassword(POSTGRES.getPassword());
-    dataSource = new HikariDataSource(config);
-    Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").load().migrate();
-    seed(dataSource);
-    repository = new JdbcPatRepository(dataSource);
+    PostgresSupport.migrate(POSTGRES);
+    seed();
+    context = PostgresSupport.context(POSTGRES);
+    repository = context.getBean(JdbcPatRepository.class);
   }
 
   @AfterAll
   static void stop() {
-    if (dataSource != null) dataSource.close();
+    if (context != null) {
+      context.close();
+    }
   }
 
   @BeforeEach
   void clean() throws Exception {
-    try (Connection conn = dataSource.getConnection()) {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       exec(conn, "TRUNCATE personal_access_tokens RESTART IDENTITY CASCADE");
     }
   }
@@ -98,7 +85,7 @@ class JdbcPatRepositoryTest {
     repository.create(USER, "a", "DUPLICATE01".substring(0, 8), "$h$", null, null);
     org.assertj.core.api.Assertions.assertThatThrownBy(
             () -> repository.create(USER, "b", "DUPLICATE01".substring(0, 8), "$h$", null, null))
-        .isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+        .satisfies(e -> assertThat(PostgresSupport.sqlState(e)).isEqualTo("23505"));
   }
 
   @Test
@@ -140,8 +127,8 @@ class JdbcPatRepositoryTest {
 
   // ── helpers ─────────────────────────────────────────────────────────────
 
-  private static void seed(DataSource ds) throws Exception {
-    try (Connection conn = ds.getConnection()) {
+  private static void seed() throws Exception {
+    try (Connection conn = PostgresSupport.connect(POSTGRES)) {
       try (PreparedStatement s =
           conn.prepareStatement("INSERT INTO users (id, email) VALUES (?, ?)")) {
         s.setObject(1, USER);

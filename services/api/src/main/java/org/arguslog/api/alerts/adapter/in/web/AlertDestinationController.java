@@ -1,95 +1,111 @@
 package org.arguslog.api.alerts.adapter.in.web;
 
-import java.net.URI;
+import io.micronaut.http.HttpHeaders;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.HttpStatus;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.MutableHttpResponse;
+import io.micronaut.http.annotation.Body;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Delete;
+import io.micronaut.http.annotation.Get;
+import io.micronaut.http.annotation.Patch;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.http.annotation.Put;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationEnabledRequest;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationRequest;
 import org.arguslog.api.alerts.adapter.in.web.dto.AlertDestinationResponse;
 import org.arguslog.api.alerts.application.AlertDestinationTester;
-import org.arguslog.api.alerts.application.AlertDestinationTester.TestFailedException;
-import org.arguslog.api.alerts.application.AlertDestinationTester.UnsupportedKindException;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase;
-import org.arguslog.api.alerts.application.AlertDestinationUseCase.DuplicateDestinationException;
 import org.arguslog.api.alerts.application.AlertDestinationUseCase.InvalidDestinationConfigException;
 import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.domain.DestinationKind;
 import org.arguslog.api.auth.PatScopeGuard;
-import org.arguslog.api.auth.domain.PatScope;
 import org.arguslog.api.security.AccessException;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.arguslog.api.security.domain.PatScope;
 
-@RestController
-@RequestMapping(
-    value = "/api/v1/orgs/{orgId}/alert-destinations",
-    produces = MediaType.APPLICATION_JSON_VALUE)
-public class AlertDestinationController {
+@Controller("/api/v1/orgs/{orgId}/alert-destinations")
+@Produces(MediaType.APPLICATION_JSON)
+@Tag(name = "alert-destination-controller")
+class AlertDestinationController {
 
   private final AlertDestinationUseCase useCase;
   private final AlertDestinationTester tester;
+  private final PatScopeGuard scopes;
 
-  public AlertDestinationController(
-      AlertDestinationUseCase useCase, AlertDestinationTester tester) {
+  AlertDestinationController(
+      AlertDestinationUseCase useCase, AlertDestinationTester tester, PatScopeGuard scopes) {
     this.useCase = useCase;
     this.tester = tester;
+    this.scopes = scopes;
   }
 
-  @GetMapping
-  public List<AlertDestinationResponse> list(@PathVariable long orgId) {
+  @Get
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "list_8")
+  @ApiResponse(responseCode = "200", description = "OK")
+  List<AlertDestinationResponse> list(long orgId) {
     return useCase.list(orgId).stream().map(AlertDestinationResponse::from).toList();
   }
 
-  @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<AlertDestinationResponse> create(
-      @PathVariable long orgId, @RequestBody AlertDestinationRequest body) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Post
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "create_8")
+  @ApiResponse(responseCode = "200", description = "OK")
+  MutableHttpResponse<AlertDestinationResponse> create(
+      long orgId, @Body AlertDestinationRequest body) {
+    scopes.require(PatScope.ALERTS_WRITE);
     DestinationKind kind = parseKind(body.kind());
     AlertDestination created = useCase.create(orgId, kind, body.name(), body.config());
-    return ResponseEntity.created(URI.create(String.valueOf(created.id())))
+    return HttpResponse.<AlertDestinationResponse>status(HttpStatus.CREATED)
+        .header(HttpHeaders.LOCATION, String.valueOf(created.id()))
         .body(AlertDestinationResponse.from(created));
   }
 
-  @GetMapping("/{id}")
-  public AlertDestinationResponse get(@PathVariable long orgId, @PathVariable long id) {
+  @Get("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "get_2")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AlertDestinationResponse get(long orgId, long id) {
     return useCase
         .get(orgId, id)
         .map(AlertDestinationResponse::from)
         .orElseThrow(() -> AccessException.notFound(id));
   }
 
-  @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public AlertDestinationResponse update(
-      @PathVariable long orgId, @PathVariable long id, @RequestBody AlertDestinationRequest body) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Put("/{id}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "update_2")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AlertDestinationResponse update(long orgId, long id, @Body AlertDestinationRequest body) {
+    scopes.require(PatScope.ALERTS_WRITE);
     return useCase
         .update(orgId, id, body.name(), body.config())
         .map(AlertDestinationResponse::from)
         .orElseThrow(() -> AccessException.notFound(id));
   }
 
-  /**
-   * Generic on/off toggle for any destination kind. The dashboard's pause switch hits this; CI /
-   * tooling can flip auto-triage destinations off during a freeze window and back on after.
-   */
-  @PatchMapping(value = "/{id}/enabled", consumes = MediaType.APPLICATION_JSON_VALUE)
-  public AlertDestinationResponse setEnabled(
-      @PathVariable long orgId,
-      @PathVariable long id,
-      @RequestBody AlertDestinationEnabledRequest body) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
-    if (body == null || body.enabled() == null) {
+  // Pauses or resumes any destination kind without re-sending its secret config.
+  @Patch("/{id}/enabled")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "setEnabled")
+  @ApiResponse(responseCode = "200", description = "OK")
+  AlertDestinationResponse setEnabled(
+      long orgId, long id, @Body AlertDestinationEnabledRequest body) {
+    scopes.require(PatScope.ALERTS_WRITE);
+    if (body.enabled() == null) {
       throw new InvalidDestinationConfigException("body must contain a boolean 'enabled' field");
     }
     return useCase
@@ -98,48 +114,32 @@ public class AlertDestinationController {
         .orElseThrow(() -> AccessException.notFound(id));
   }
 
-  @DeleteMapping("/{id}")
-  public ResponseEntity<Void> delete(@PathVariable long orgId, @PathVariable long id) {
-    PatScopeGuard.require(PatScope.ALERTS_WRITE);
+  @Delete("/{id}")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "delete_2")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<Void> delete(long orgId, long id) {
+    scopes.require(PatScope.ALERTS_WRITE);
     if (!useCase.delete(orgId, id)) {
       throw AccessException.notFound(id);
     }
-    return ResponseEntity.noContent().build();
+    return HttpResponse.noContent();
   }
 
-  /**
-   * Fire a single test message through this destination's wire format — the same shape the worker
-   * dispatcher uses at fire time. Green response here means real alerts will land too. Slack /
-   * Webhook / Telegram are supported; Email + GitHub_Issue raise 422 with an explanation.
-   */
-  @PostMapping("/{id}/test")
-  public TestResultResponse sendTest(@PathVariable long orgId, @PathVariable long id) {
+  // Sends one test message in the wire format the worker uses when an alert fires.
+  @Post("/{id}/test")
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "sendTest_1")
+  @ApiResponse(responseCode = "200", description = "OK")
+  TestResultResponse sendTest(long orgId, long id) {
     AlertDestination destination =
         useCase.get(orgId, id).orElseThrow(() -> AccessException.notFound(id));
     AlertDestinationTester.Result result = tester.sendTest(destination);
     return new TestResultResponse(result.ok(), result.target(), destination.kind().dbValue());
   }
 
-  public record TestResultResponse(boolean ok, String target, String kind) {}
-
-  @ExceptionHandler(UnsupportedKindException.class)
-  ResponseEntity<ProblemDetail> handleUnsupportedKind(UnsupportedKindException e) {
-    ProblemDetail body =
-        ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, e.getMessage());
-    body.setTitle("Test not supported for this destination kind");
-    return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
-  @ExceptionHandler(TestFailedException.class)
-  ResponseEntity<ProblemDetail> handleTestFailed(TestFailedException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, e.getMessage());
-    body.setTitle("Test message failed");
-    return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
+  @Schema(name = "TestResultResponse")
+  record TestResultResponse(boolean ok, String target, String kind) {}
 
   private static DestinationKind parseKind(String raw) {
     try {
@@ -148,25 +148,5 @@ public class AlertDestinationController {
       throw new InvalidDestinationConfigException(
           "kind must be one of: telegram, email, slack, webhook, github_issue");
     }
-  }
-
-  @ExceptionHandler(InvalidDestinationConfigException.class)
-  ResponseEntity<ProblemDetail> handleBadConfig(InvalidDestinationConfigException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
-    body.setTitle("Invalid alert destination");
-    body.setType(URI.create("https://arguslog.org/problems/invalid-alert-destination"));
-    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
-  }
-
-  @ExceptionHandler(DuplicateDestinationException.class)
-  ResponseEntity<ProblemDetail> handleDuplicate(DuplicateDestinationException e) {
-    ProblemDetail body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
-    body.setTitle("Duplicate alert destination");
-    body.setType(URI.create("https://arguslog.org/problems/duplicate-alert-destination"));
-    return ResponseEntity.status(HttpStatus.CONFLICT)
-        .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-        .body(body);
   }
 }

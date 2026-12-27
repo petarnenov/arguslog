@@ -1,7 +1,7 @@
 package org.arguslog.api.admin.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micronaut.transaction.annotation.Transactional;
+import jakarta.inject.Singleton;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -9,8 +9,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.arguslog.api.admin.application.port.AdminQueryPort;
 import org.arguslog.billing.PlanTier;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Admin-only operation: elevate a user's tier (silver / gold / platinum) for a fixed window or
@@ -22,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>OSS conversion (V30+): grants are per-user. The legacy per-org grant path is gone — a user's
  * tier covers every org they own automatically.
  */
-@Service
+@Singleton
 public class AdminGrantService {
 
   /**
@@ -92,7 +92,7 @@ public class AdminGrantService {
     String body;
     try {
       body = json.writeValueAsString(payload);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       body = "{}";
     }
     port.writeAudit(adminUser, adminEmail, action, targetType, targetId, body);

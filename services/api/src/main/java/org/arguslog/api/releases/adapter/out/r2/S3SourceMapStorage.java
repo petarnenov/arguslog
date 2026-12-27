@@ -1,12 +1,12 @@
 package org.arguslog.api.releases.adapter.out.r2;
 
+import jakarta.inject.Singleton;
 import java.net.URI;
 import java.time.Duration;
 import org.arguslog.api.releases.application.port.SourceMapStorage;
 import org.arguslog.storage.R2Properties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -18,7 +18,7 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  * never streams the sourcemap. Also handles best-effort blob deletion via the standard SDK client
  * when a release / source-map row is removed.
  */
-@Component
+@Singleton
 public class S3SourceMapStorage implements SourceMapStorage {
 
   private static final Logger log = LoggerFactory.getLogger(S3SourceMapStorage.class);
@@ -35,11 +35,11 @@ public class S3SourceMapStorage implements SourceMapStorage {
   }
 
   @Override
-  public URI presignPut(String r2Key, long expectedSizeBytes, Duration ttl) {
+  public URI presignPut(String objectKey, long expectedSizeBytes, Duration ttl) {
     PutObjectRequest objectReq =
         PutObjectRequest.builder()
             .bucket(bucket)
-            .key(r2Key)
+            .key(objectKey)
             .contentLength(expectedSizeBytes)
             .contentType(CONTENT_TYPE)
             .build();
@@ -56,14 +56,14 @@ public class S3SourceMapStorage implements SourceMapStorage {
   }
 
   @Override
-  public boolean deleteObject(String r2Key) {
+  public boolean deleteObject(String objectKey) {
     try {
-      client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(r2Key).build());
+      client.deleteObject(DeleteObjectRequest.builder().bucket(bucket).key(objectKey).build());
       return true;
     } catch (RuntimeException e) {
       // Best-effort: a missing key (e.g. row dropped, blob already purged by lifecycle policy) or
       // a transient SDK error should NOT roll back the database delete. The service layer logs.
-      log.warn("r2 delete failed for key {} (bucket {}): {}", r2Key, bucket, e.getMessage());
+      log.warn("r2 delete failed for key {} (bucket {}): {}", objectKey, bucket, e.getMessage());
       return false;
     }
   }

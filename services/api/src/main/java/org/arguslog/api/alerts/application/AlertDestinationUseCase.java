@@ -1,10 +1,10 @@
 package org.arguslog.api.alerts.application;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Optional;
 import org.arguslog.api.alerts.domain.AlertDestination;
 import org.arguslog.api.alerts.domain.DestinationKind;
+import tools.jackson.databind.JsonNode;
 
 public interface AlertDestinationUseCase {
 

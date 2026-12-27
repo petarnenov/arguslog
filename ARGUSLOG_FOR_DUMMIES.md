@@ -35,7 +35,7 @@ _Книжката, която обяснява как работи целият 
 
 **Arguslog** е голям град, който помага на програмистите да виждат **всички** счупвания от **всички** играчи по света — на едно място. Като големи очи навсякъде. 👀
 
-Arguslog е **open-source**, **multi-tenant** error tracking платформа — като Sentry, но твоя. Можеш да си я качиш на собствена инфраструктура (self-host), или да ползваш хостната версия на `arguslog.org` безплатно.
+Arguslog е **open-source**, **multi-tenant** error tracking платформа — като Sentry, но твоя. Можеш да си я качиш на собствена инфраструктура (self-host), или да ползваш хостнатата версия на `arguslog.org` безплатно.
 
 **Какво прави конкретно:**
 
@@ -140,17 +140,19 @@ Web няма свой ум — само пита API.
 Преди да влезеш в Web стаята, **Keycloak** охранителят:
 
 - Пита кой си → email + парола
-- Дава **bаdge** (JWT token) — носиш го навсякъде
+- Дава **badge** (JWT token) — носиш го навсякъде
 - Пази паролите в свой склад (отделна Postgres база)
 
-### 🗄️ S3/MinIO — складът
+### 🗄️ S3 — складът
 
 За големи неща (sourcemaps):
 
 - В production — **R2** (Cloudflare)
-- На локала — **MinIO**
+- На локала — **SeaweedFS**
 
-### 🤖 MCP — мост за AI помощници
+И двата говорят един и същ S3 език, а кодът познава само вратата (port), не продукта.
+
+### 🤖 MCP — мостът за AI помощници
 
 Специален сървър, по който Claude и други AI агенти говорят с Arguslog. Точно затова мога да викам `list_my_orgs`, `rename_org` от името на потребителя.
 
@@ -204,7 +206,7 @@ Web няма свой ум — само пита API.
 👷 Worker взема писмото:
    ✓ Прави fingerprint
    ✓ Има ли вече issue с този fingerprint? НЕ → нов issue
-   ✓ Symbolication: чете sourcemap от MinIO
+   ✓ Symbolication: чете sourcemap от S3 склада
    ✓ Пише в Postgres (events hypertable, днешния chunk)
    ↓
 🔔 Worker гледа alert rules:
@@ -269,7 +271,7 @@ Web няма свой ум — само пита API.
 | 📚 **Postgres**                 | Хора, organizations, проекти, грешки, конфигурации | Завинаги           |
 | ⏰ **TimescaleDB** (в Postgres) | Самите event-и                                     | 365 дни (Platinum) |
 | 🎢 **Redis Streams**            | Писма в полет                                      | Минути             |
-| 🗄️ **S3/MinIO**                 | Sourcemaps                                         | Колкото държиш     |
+| 🗄️ **S3 склад**                 | Sourcemaps                                         | Колкото държиш     |
 | 🛡️ **Keycloak Postgres**        | Пароли + потребители (отделна база!)               | Завинаги           |
 
 ---
@@ -328,7 +330,7 @@ PKCE = **Proof Key for Code Exchange**. Звучи страшно, ама е п�
 │   ├── project_keys
 │   └── environments
 │
-├── 📦 РЕЛИЙЗИ И КАРТИ
+├── 📦 РЕЛИЗИ И КАРТИ
 │   ├── releases
 │   └── source_map_artifacts
 │
@@ -374,7 +376,7 @@ SELECT * FROM issues;  -- автоматично филтрирано само �
 
 ### Continuous Aggregates — магически графики
 
-Dashboard-а показва **графики**: "колко грешки на 5 минути за 24 часа". С милиони events → секунди-минути query.
+Dashboard-ът показва **графики**: "колко грешки на 5 минути за 24 часа". С милиони events → секунди-минути query.
 
 **TimescaleDB решение:**
 
@@ -412,7 +414,7 @@ SELECT create_hypertable('events', 'received_at', chunk_time_interval => INTERVA
 Ако едно DSN праща > 100 events/sec → блокирай!
 ```
 
-**In-memory** (Bucket4j). Бързо, но per-pod. `bucket4j-redis` е P5 followup за cross-instance.
+**In-memory** (Bucket4j). Бързо, но per-pod. `bucket4j-redis` е P5 follow-up за cross-instance.
 
 ### Ниво 2: Sustained Rate Limit (с Redis) 🚦
 
@@ -467,7 +469,7 @@ Build-ът прави **карта** (`bundle.js.map`):
 ```
 1. 🛠️ pnpm build → bundle.js + bundle.js.map
 2. 💻 argus releases upload-sourcemaps --release v1.1.1
-3. ⬆️ CLI качва картите в S3/MinIO
+3. ⬆️ CLI качва картите в S3 склада
 4. 📝 CLI казва на API: "нов release v1.1.1"
 5. 🌐 Deploy, потребител прави грешка
 6. 🧙‍♂️ SDK праща: "Error in a() at 1:42, release=v1.1.1"
@@ -492,22 +494,24 @@ make dev
 
 Стартира:
 
-- 🐳 Docker compose — Postgres+Timescale, Redis, Keycloak, MinIO, Mailhog
-- 🟢 mprocs TUI — 4 панела: ingest (8080), api (8081), worker (8082), web (5173)
+- ☸️ Локален Kubernetes (kind) клъстер — Postgres+Timescale, Redis, Keycloak, SeaweedFS (S3), MailHog
+- 🟢 mprocs TUI — панели: ingest (8080), api (8081), worker (8082), web (5173), landing (5174) и логовете на инфраструктурата при поискване
 
-### 🏢 Живот 2: Staging (Railway, auto от main)
+### 🧪 Живот 2: Целият град в kind
 
-`dev` → `main` merge → GitHub Actions:
+```bash
+make self-host-test
+```
 
-1. Build Docker images
-2. Push на Railway
-3. Deploy на staging environment
-4. URL: `staging.arguslog.org`
+Прави всички images, инсталира Helm chart-а в локалния клъстер и проверява дали всеки service отговаря.
 
-### 🌍 Живот 3: Production (Railway, manual)
+### 🌍 Живот 3: Kubernetes с Helm
 
-Същото, но **ръчно** trigger. Никакъв auto-deploy в prod!
-URL: `arguslog.org`
+1. GitHub workflow-ът `Images` прави Docker images и ги качва в registry-то
+2. Човек пуска workflow-а `Helm deploy` **ръчно** (няма auto-deploy)
+3. Helm инсталира chart-а от `infra/helm/arguslog`
+
+Засега chart-ът е проверен само в kind — production deploy не е пускан. Повече в [SELF_HOSTING.md](SELF_HOSTING.md).
 
 ### Cloudflare като фронт
 
@@ -516,7 +520,7 @@ URL: `arguslog.org`
     ↓
 🌐 Cloudflare (CDN кешове + DDoS защита + DNS)
     ↓
-🚂 Railway (твоите services)
+☸️ Kubernetes (твоите services)
 ```
 
 ---
@@ -570,22 +574,27 @@ Ingest казва: "очаквам {event_id, message, level}"
 - 👨‍🍳 **Сервитьорът** = MCP dispatcher (`tools.ts`)
 - 🍴 **Кухнята** = API service
 
-### Стъпка 1: Spring Boot → OpenAPI spec
+### Стъпка 1: Micronaut 5 → OpenAPI spec
 
 Java анотации:
 
 ```java
-@RestController
-@RequestMapping("/api/v1/orgs")
-@Tag(name = "orgs")
+@Controller("/api/v1/orgs")
+@Tag(name = "org-controller")
 public class OrgController {
-  @PatchMapping("/{orgId}")
-  @Operation(operationId = "rename", summary = "Rename an org")
-  public OrgDto rename(@PathVariable long orgId, @RequestBody RenameRequest body) { ... }
+  @Patch("/{orgId}")
+  @Operation(operationId = "rename")
+  OrgResponse rename(@PathVariable long orgId, @Body OrgRequest body) { ... }
 }
 ```
 
-При build, `springdoc-openapi` автоматично прави `openapi.json`:
+Micronaut описва API-то, а contract test сравнява описанието с commit-натия `services/api/openapi.json`. След промяна по REST файлът се презаписва с:
+
+```bash
+ARGUSLOG_OPENAPI_WRITE=true ./gradlew :services:api:test --tests '*OpenApiContractTest'
+```
+
+Изглежда така:
 
 ```json
 {
@@ -611,7 +620,7 @@ public class OrgController {
 for (const [path, ops] of Object.entries(spec.paths)) {
   for (const [method, op] of Object.entries(ops)) {
     let name = makeName(tag, opId);
-    name = name.replace(/_controller_/g, '_');  // махни Spring boilerplate
+    name = name.replace(/_controller_/g, '_');  // махни boilerplate-а от controller класовете
     // verb-first: "org_rename" → "rename_org"
     // Smithery/Glama marketplace предпочитат verb-first
 
@@ -704,9 +713,9 @@ fetch('https://api.arguslog.org/api/v1/orgs/8', {
 ### Целият жизнен цикъл
 
 ```
-🧑‍💻 Програмист добавя @PatchMapping в Java
+🧑‍💻 Програмист добавя @Patch в Java
    ↓ git commit
-🤖 CI build на API → springdoc gen-ва openapi.json
+🧪 OpenApiContractTest (режим запис) презаписва openapi.json
    ↓ commit
 🍳 pnpm run generate → openapi-tools.ts
    ↓ (опционално: curated entry)
@@ -734,7 +743,7 @@ Arguslog има **две** GitHub repo-та:
 - `.github/workflows/` — CI/CD
 - Всичко останало
 
-Manor house — целият код. Не публичен (Railway secrets, history, …).
+Manor house — целият код. Не публичен (вътрешна конфигурация, history, …).
 
 ### Repo 2: `petarnenov/arguslog-sdks` (PUBLIC)
 
@@ -769,7 +778,7 @@ scripts/sync-public-mirror.sh
 - **Без пари в кода**
 - Tier-овете все още в схемата
 - Раздават се от admin (env-allowlist `ARGUSLOG_PLATFORM_ADMINS`)
-- Self-hosted: `ARGUSLOG_DEFAULT_TIER=platinum` → всички unlimited
+- Self-hosted: всеки започва на `regular`; админът вдига tier-а
 
 ### Platform Admin
 
@@ -796,7 +805,7 @@ scripts/sync-public-mirror.sh
 ```
 argus/
 ├── apps/        ← React приложения
-├── services/    ← Java/Spring приложения
+├── services/    ← Java/Micronaut приложения
 ├── packages/    ← Споделени TS пакети
 ├── java-sdk/    ← Java SDK
 ├── python-sdk/  ← Python SDK
@@ -831,7 +840,7 @@ argus/
 | **DSN**           | Data Source Name — public auth credential за SDK → ingest    |
 | **PAT**           | Personal Access Token — user-level token за API/MCP          |
 | **Fingerprint**   | Hash на грешка — еднакви грешки → същи fingerprint → 1 issue |
-| **Issue**         | Групирана грешка (1 запис на uniквен бъг)                    |
+| **Issue**         | Групирана грешка (1 запис на уникален бъг)                   |
 | **Event**         | Индивидуален случай на грешка                                |
 | **Source Map**    | Карта от minified ↔ оригинален код                           |
 | **Release**       | Версия на приложението (v1.2.3)                              |
@@ -866,7 +875,7 @@ argus/
                   ↓               ↓
             🎢 Redis ←──── 👷 Worker ────→ 📚 Postgres+Timescale
                                 ↓
-                          🗄️ S3/MinIO
+                          🗄️ S3 склад
                                 ↓
                           🔔 Slack/Telegram/Email
 
@@ -885,7 +894,7 @@ argus/
 4. **RLS = автоматична изолация** между orgs
 5. **API-first + OpenAPI = SDK/MCP/CLI се генерират сами**
 6. **Monorepo = един commit променя всичко наведнъж**
-7. **3 environment-а (local/staging/prod), auto-deploy само dev→main**
+7. **Kubernetes с Helm chart — днес local (kind), същият chart е за production, deploy се пуска ръчно**
 8. **OSS pivot — без билинг, само admin-granted tiers**
 9. **Public mirror = SDK-овете публични, backend-ът частен**
 
@@ -893,7 +902,7 @@ argus/
 
 **Arguslog е голям град, който помага да хващаме счупвания в игри по целия свят:**
 
-1. Малки джуджета (SDK) живеят във игрите и виждат всичко
+1. Малки джуджета (SDK) живеят в игрите и виждат всичко
 2. Пращат писма на пощальон (Ingest)
 3. Пощальонът ги слага на лента (Redis)
 4. Работяга (Worker) ги сортира и записва в библиотека (Postgres)
@@ -902,7 +911,7 @@ argus/
 7. Вижда грешката, поправя я
 8. ВСИЧКО Е ХУБАВО! 🎉
 
-И всичко работи в **един град** (Railway cloud) или в **къщата ти** (self-hosted с Docker).
+И всичко работи в **един град** (хостнатият arguslog.org) или в **къщата ти** (self-hosted на твой Kubernetes).
 
 ---
 

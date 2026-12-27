@@ -1,11 +1,11 @@
 ---
 name: ar-spring-test-conventions
-description: 'Test rules for arguslog: JUnit 5, Mockito, Spring MockMvc and Testcontainers for the Java services and SDK, Vitest with Testing Library for the TypeScript workspaces, pytest for the Python SDK, Pact and OpenAPI contract tests, and Playwright E2E. Preloaded into the test writer and with production rules into writer/reviewer.'
+description: 'Test rules for arguslog: JUnit 5, Mockito, Micronaut test contexts and Testcontainers for the Java services and SDK, Vitest with Testing Library for the TypeScript workspaces, pytest for the Python SDK, Pact and OpenAPI contract tests, and Playwright E2E. Preloaded into the test writer and with production rules into writer/reviewer.'
 user-invocable: false
 globs: []
 ---
 
-RULEBOOK: ar-spring-tests@2026-12-26.1
+RULEBOOK: ar-spring-tests@2026-12-27.1
 
 # Test rules
 
@@ -16,9 +16,9 @@ has no coverage tool.
 ## §T1. Test layers and locations
 
 - **§T1.1 (P2)** Java tests use JUnit 5, AssertJ and Mockito under `src/test/java`, in the package of the type under test, and are named `*Test`. There is no separate integration source set or task; everything runs in `test`.
-- **§T1.2 (P1)** Choose the cheapest layer that proves the behavior: use cases and domain rules as plain unit tests with mocked or fake ports, HTTP behavior through MockMvc, SQL, migrations and Redis through Testcontainers.
-- **§T1.3 (P2)** Controller tests in `services/api` extend `AbstractControllerTest` (`services/api/src/test/java/org/arguslog/api/testsupport/AbstractControllerTest.java`). A new bean the context needs gets its `@MockitoBean` there, once, not in each test.
-- **§T1.4 (P2)** Container tests use the images already in the repository (`timescale/timescaledb:latest-pg16`, `redis:7-alpine`) and need Docker. Outbound HTTP is stubbed with WireMock; asynchronous results are awaited with Awaitility.
+- **§T1.2 (P1)** Choose the cheapest layer that proves the behavior: use cases and domain rules as plain unit tests with mocked or fake ports, HTTP behavior through a Micronaut test server, SQL, migrations and Redis through Testcontainers.
+- **§T1.3 (P2)** Controller tests in `services/api` start one server per test class through `ApiWebServer` (`services/api/src/test/java/org/arguslog/api/testsupport/ApiWebServer.java`) and take mocks from `api.mock(Type.class)`; wiring tests start a Micronaut `ApplicationContext`. A port every test needs mocked is added to `ApiWebServer`, once, not in each test.
+- **§T1.4 (P2)** Container tests use the images already in the repository (`timescale/timescaledb:latest-pg16`, `redis:7-alpine`) on Testcontainers 2 and need Docker. Outbound HTTP is stubbed with WireMock; asynchronous results are awaited with Awaitility.
 - **§T1.5 (P1)** Row-level security is proved only as a `NOBYPASSRLS` role (pattern: `services/api/src/test/java/org/arguslog/api/security/rls/RowLevelSecurityIsolationTest.java`). A new tenant table or policy extends that proof; a test that connects as superuser proves nothing about isolation.
 - **§T1.6 (P2)** TypeScript tests use Vitest under `src/__tests__/`, mirroring the source tree; React code uses Testing Library with jsdom and queries by role or label before `data-testid`.
 - **§T1.7 (P2)** Python SDK tests use pytest in `python-sdk/tests/`.

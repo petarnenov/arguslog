@@ -1,7 +1,7 @@
 name: Restore smoke
 
 # Proves scripts/backup-postgres.sh + scripts/restore-postgres.sh work end-to-end
-# against a fake R2 (MinIO). Without this, the runbook in docs/operations/backup-restore.md
+# against a fake R2 (S3-compatible object storage). Without this, the runbook in docs/operations/backup-restore.md
 # only ever runs in anger during a real disaster — the worst time to discover a typo.
 #
 # Triggers:
@@ -9,7 +9,7 @@ name: Restore smoke
 #   - PR that touches the backup/restore scripts, this workflow, or the runbook.
 #   - Manual dispatch.
 #
-# No secrets needed: MinIO stands in for R2, ephemeral Postgres containers stand in for prod.
+# No secrets needed: object storage stands in for R2, ephemeral Postgres containers stand in for prod.
 
 on:
   schedule:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   smoke:
-    name: Round-trip backup → MinIO → restore
+    name: Round-trip backup → object storage → restore
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -56,9 +56,9 @@ jobs:
         ports:
           - 55433:5432
 
-      # MinIO is NOT a service-container here. GH Actions services don't accept a `command:`
-      # field and the minio/minio image's entrypoint requires `server /data` as its CMD, so a
-      # service-style boot exits immediately. We launch it via `docker run` in a step below.
+      # Object storage is NOT a service-container here. GH Actions services don't accept a
+      # `command:` field and the image needs start arguments, so we launch it via `docker run`
+      # in a step below.
 
     env:
       # Talk to services from the runner via the host-mapped ports.
@@ -88,13 +88,14 @@ jobs:
       - name: Verify aws-cli on runner
         run: aws --version
 
-      - name: Start MinIO (S3-compatible stand-in for R2)
+      - name: Start object storage (S3-compatible stand-in for R2)
         run: |
-          docker run -d --name restore-smoke-minio \
-            -p 59000:9000 \
-            -e MINIO_ROOT_USER=smokekey \
-            -e MINIO_ROOT_PASSWORD=smokesecretsmoke \
-            minio/minio:RELEASE.2024-10-13T13-34-11Z server /data
+          docker run -d --name restore-smoke-object-storage \
+            -p 59000:8333 \
+            -e AWS_ACCESS_KEY_ID \
+            -e AWS_SECRET_ACCESS_KEY \
+            chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef \
+            mini -dir=/data -bucket="$R2_BUCKET" -admin.ui=false -webdav=false -s3.port.iceberg=0 -mq.broker=false
 
       - name: Wait for source Postgres
         run: |
@@ -116,21 +117,16 @@ jobs:
           done
           echo "target-db never became ready" >&2; exit 1
 
-      - name: Wait for MinIO
+      - name: Wait for object storage
+        # The health endpoint answers before the server has created the bucket.
         run: |
           for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null "$R2_ENDPOINT/minio/health/live"; then
-              echo "minio up"; exit 0
+            if aws --endpoint-url "$R2_ENDPOINT" s3api head-bucket --bucket "$R2_BUCKET" >/dev/null 2>&1; then
+              echo "object storage up"; exit 0
             fi
             sleep 1
           done
-          echo "minio never became ready" >&2; exit 1
-
-      - name: Create MinIO bucket
-        env:
-          PGPASSWORD: arguslog
-        run: |
-          aws --endpoint-url "$R2_ENDPOINT" s3 mb "s3://$R2_BUCKET"
+          echo "object storage never became ready" >&2; exit 1
 
       - name: Seed source with synthetic smoke_data (1000 rows)
         env:

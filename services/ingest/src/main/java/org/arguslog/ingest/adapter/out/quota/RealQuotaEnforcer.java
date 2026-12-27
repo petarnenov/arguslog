@@ -1,5 +1,7 @@
 package org.arguslog.ingest.adapter.out.quota;
 
+import io.micronaut.context.annotation.Requires;
+import jakarta.inject.Singleton;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -8,8 +10,6 @@ import org.arguslog.ingest.application.port.MonthlyQuotaCounter;
 import org.arguslog.ingest.application.port.ProjectQuotaContext;
 import org.arguslog.ingest.application.port.ProjectQuotaContext.Context;
 import org.arguslog.ingest.application.port.QuotaEnforcer;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.stereotype.Component;
 
 /**
  * Production quota enforcement: in-memory burst (Bucket4j) + persisted monthly cap (Postgres
@@ -21,11 +21,8 @@ import org.springframework.stereotype.Component;
  * project deletion in rare edges. Allowing is the safer default — the worst case is one extra event
  * delivered before the worker drops it as orphaned.
  */
-@Component
-@ConditionalOnProperty(
-    name = "arguslog.ingest.quota.bypass",
-    havingValue = "false",
-    matchIfMissing = true)
+@Singleton
+@Requires(property = "arguslog.ingest.quota.bypass", value = "false", defaultValue = "false")
 public class RealQuotaEnforcer implements QuotaEnforcer {
 
   private final Bucket4jBurstLimiter burst;

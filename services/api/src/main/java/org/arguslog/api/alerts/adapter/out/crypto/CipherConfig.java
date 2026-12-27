@@ -1,10 +1,10 @@
 package org.arguslog.api.alerts.adapter.out.crypto;
 
+import io.micronaut.context.annotation.Factory;
+import io.micronaut.context.annotation.Value;
+import jakarta.inject.Singleton;
 import org.arguslog.crypto.AesGcmSecretCipher;
 import org.arguslog.crypto.SecretCipher;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 /**
  * Wires the shared {@link AesGcmSecretCipher} (in {@code :lib:crypto-aes-gcm}) as the api's {@link
@@ -12,10 +12,10 @@ import org.springframework.context.annotation.Configuration;
  * master key. An empty value falls back to a built-in dev key with a loud WARN at boot — DO NOT run
  * prod that way.
  */
-@Configuration
+@Factory
 class CipherConfig {
 
-  @Bean
+  @Singleton
   SecretCipher secretCipher(@Value("${arguslog.alerts.secret-key:}") String base64Key) {
     return new AesGcmSecretCipher(base64Key);
   }

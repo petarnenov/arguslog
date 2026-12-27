@@ -47,7 +47,7 @@ Use `git merge-tree --write-tree HEAD <incoming-sha>` where available to identif
 - `settings.gradle.kts`, `buildSrc/`, module `build.gradle.kts` files and `gradle/libs.versions.toml`;
 - `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json` and `python-sdk/uv.lock`;
 - SDK and CLI versions and `CHANGELOG.md` (release output);
-- `infra/`, Dockerfiles, `railway.toml` files, environment variables and secret references;
+- `infra/` (Helm chart and kind scripts), Dockerfiles, environment variables and secret references;
 - agent/rulebook names, generated adapters and hook configuration.
 
 A clean textual merge does not prove compatibility. Identify affected modules from `settings.gradle.kts`, `pnpm-workspace.yaml` and their build files, and take the validation commands from `.claude/skills/ar.loop/references/stack.md`, run from the repository root: for example `./gradlew :services:api:check`, `pnpm --filter @arguslog/web test:coverage`, `pnpm lint`, `pnpm typecheck` and `make python-test`.

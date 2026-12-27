@@ -1,34 +1,37 @@
 package org.arguslog.api.slack.adapter.in.web;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.servlet.http.HttpServletRequest;
+import io.micronaut.context.annotation.Requires;
+import io.micronaut.http.HttpRequest;
+import io.micronaut.http.HttpResponse;
+import io.micronaut.http.MediaType;
+import io.micronaut.http.annotation.Consumes;
+import io.micronaut.http.annotation.Controller;
+import io.micronaut.http.annotation.Post;
+import io.micronaut.http.annotation.Produces;
+import io.micronaut.scheduling.TaskExecutors;
+import io.micronaut.scheduling.annotation.ExecuteOn;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.inject.Inject;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 import org.arguslog.api.application.IssueTriageUseCase;
 import org.arguslog.api.domain.Issue;
-import org.arguslog.api.security.OrgContext;
-import org.arguslog.api.slack.application.SlackSigningVerifier;
+import org.arguslog.api.security.application.port.CurrentOrganization;
 import org.arguslog.api.slack.application.port.SlackWorkspaceRepository;
 import org.arguslog.api.slack.domain.SlackWorkspace;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
-/**
+/*
  * Handles Block Kit "interactivity" callbacks — every button click in an alert message Slack sent
  * on our behalf round-trips through here. Slack POSTs {@code application/x-www-form- urlencoded}
  * with a single {@code payload=<json>} field, signs the whole body with the same HMAC as slash
@@ -43,85 +46,85 @@ import org.springframework.web.bind.annotation.RestController;
  * the confirmation under the alert message. The original alert stays so the team has the audit
  * trail without us having to chase response-url updates.
  */
-@RestController
-@ConditionalOnProperty(name = "arguslog.slack.enabled", havingValue = "true", matchIfMissing = true)
-public class SlackInteractivityController {
+@Requires(property = "arguslog.slack.enabled", value = "true", defaultValue = "true")
+@Controller
+@Tag(name = "slack-interactivity-controller")
+class SlackInteractivityController {
 
   private static final Logger log = LoggerFactory.getLogger(SlackInteractivityController.class);
 
-  private final SlackSigningVerifier verifier;
   private final SlackWorkspaceRepository workspaces;
   private final IssueTriageUseCase triage;
   private final ObjectMapper mapper;
   private final HttpClient http;
+  private final CurrentOrganization organization;
 
-  @Autowired
-  public SlackInteractivityController(
-      SlackSigningVerifier verifier,
-      SlackWorkspaceRepository workspaces,
-      IssueTriageUseCase triage,
-      ObjectMapper mapper) {
-    this(verifier, workspaces, triage, mapper, HttpClient.newHttpClient());
-  }
-
-  /** Test ctor — swap the HTTP client for a WireMock-backed one. */
+  @Inject
   SlackInteractivityController(
-      SlackSigningVerifier verifier,
       SlackWorkspaceRepository workspaces,
       IssueTriageUseCase triage,
       ObjectMapper mapper,
+      CurrentOrganization organization) {
+    this(workspaces, triage, mapper, organization, HttpClient.newHttpClient());
+  }
+
+  /* Test ctor — swap the HTTP client for a WireMock-backed one. */
+  SlackInteractivityController(
+      SlackWorkspaceRepository workspaces,
+      IssueTriageUseCase triage,
+      ObjectMapper mapper,
+      CurrentOrganization organization,
       HttpClient http) {
-    this.verifier = verifier;
     this.workspaces = workspaces;
     this.triage = triage;
     this.mapper = mapper;
+    this.organization = organization;
     this.http = http;
   }
 
-  @PostMapping(
-      value = "/api/v1/slack/interactivity",
-      consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE,
-      produces = MediaType.APPLICATION_JSON_VALUE)
-  public ResponseEntity<String> handle(HttpServletRequest request) throws IOException {
-    String body = readBody(request);
-    String timestamp = request.getHeader("X-Slack-Request-Timestamp");
-    String signature = request.getHeader("X-Slack-Signature");
-    if (!verifier.verify(timestamp, body, signature)) {
-      log.warn("rejecting Slack interactivity payload with bad signature");
-      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+  @Post("/api/v1/slack/interactivity")
+  @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+  @Produces(MediaType.APPLICATION_JSON)
+  @ExecuteOn(TaskExecutors.BLOCKING)
+  @Operation(operationId = "handle")
+  @ApiResponse(responseCode = "200", description = "OK")
+  HttpResponse<String> handle(HttpRequest<?> request) {
+    Optional<String> body = SlackSignatureFilter.verifiedBody(request);
+    if (body.isEmpty()) {
+      return HttpResponse.unauthorized();
     }
 
-    String payloadJson = extractPayloadField(body);
+    String payloadJson = extractPayloadField(body.get());
     if (payloadJson == null) {
       log.warn("interactivity payload missing 'payload' field");
-      return ResponseEntity.badRequest().build();
+      return HttpResponse.badRequest();
     }
 
     JsonNode payload;
     try {
       payload = mapper.readTree(payloadJson);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       log.warn("interactivity payload not valid JSON: {}", e.getMessage());
-      return ResponseEntity.badRequest().build();
+      return HttpResponse.badRequest();
     }
 
-    String teamId = payload.path("team").path("id").asText("");
+    String teamId = payload.path("team").path("id").asString("");
     Optional<SlackWorkspace> workspaceOpt = workspaces.findActiveByTeamId(teamId);
     if (workspaceOpt.isEmpty()) {
       log.warn("interactivity for unknown/inactive team {}", teamId);
-      return ResponseEntity.ok("{\"text\":\"This workspace is no longer connected to Arguslog.\"}");
+      return HttpResponse.ok("{\"text\":\"This workspace is no longer connected to Arguslog.\"}");
     }
     SlackWorkspace workspace = workspaceOpt.get();
 
     JsonNode action = payload.path("actions").path(0);
-    String actionId = action.path("action_id").asText("");
-    String responseUrl = payload.path("response_url").asText("");
+    String actionId = action.path("action_id").asString("");
+    String responseUrl = payload.path("response_url").asString("");
 
     Result outcome = handleAction(workspace, actionId);
     if (outcome.message != null && !responseUrl.isBlank()) {
       sendEphemeral(responseUrl, outcome.message);
     }
-    return ResponseEntity.ok().build();
+    return HttpResponse.ok();
   }
 
   private Result handleAction(SlackWorkspace workspace, String actionId) {
@@ -141,19 +144,17 @@ public class SlackInteractivityController {
           "⚠️ No default project set for this workspace — pick one in the dashboard.");
     }
 
-    OrgContext.set(workspace.orgId());
-    try {
-      return switch (op) {
-        case "resolve" ->
-            applyStatus(workspace, projectId, issueId, Issue.Status.RESOLVED, "✅ Resolved");
-        case "ignore" ->
-            applyStatus(workspace, projectId, issueId, Issue.Status.IGNORED, "🔕 Ignored");
-        case "open" -> Result.skip(); // url-button — Slack handles navigation client-side
-        default -> Result.text("Unknown action `" + op + "`.");
-      };
-    } finally {
-      OrgContext.clear();
-    }
+    return organization.runAs(
+        workspace.orgId(),
+        () ->
+            switch (op) {
+              case "resolve" ->
+                  applyStatus(workspace, projectId, issueId, Issue.Status.RESOLVED, "✅ Resolved");
+              case "ignore" ->
+                  applyStatus(workspace, projectId, issueId, Issue.Status.IGNORED, "🔕 Ignored");
+              case "open" -> Result.skip(); // url-button — Slack handles navigation client-side
+              default -> Result.text("Unknown action `" + op + "`.");
+            });
   }
 
   private Result applyStatus(
@@ -170,30 +171,20 @@ public class SlackInteractivityController {
         "{\"response_type\":\"ephemeral\",\"replace_original\":false,\"text\":"
             + mapper.valueToTree(text)
             + "}";
-    HttpRequest req =
-        HttpRequest.newBuilder(URI.create(responseUrl))
+    var req =
+        java.net.http.HttpRequest.newBuilder(URI.create(responseUrl))
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
             .build();
     try {
-      http.send(req, HttpResponse.BodyHandlers.discarding());
+      http.send(req, java.net.http.HttpResponse.BodyHandlers.discarding());
     } catch (IOException | InterruptedException e) {
       if (e instanceof InterruptedException) Thread.currentThread().interrupt();
       log.warn("failed to POST ephemeral confirmation to response_url: {}", e.getMessage());
     }
   }
 
-  private static String readBody(HttpServletRequest request) throws IOException {
-    StringBuilder sb = new StringBuilder();
-    try (var reader = request.getReader()) {
-      char[] buf = new char[4096];
-      int n;
-      while ((n = reader.read(buf)) != -1) sb.append(buf, 0, n);
-    }
-    return sb.toString();
-  }
-
-  /** Extracts {@code payload=...} from a form-urlencoded body; returns null if missing. */
+  /* Extracts {@code payload=...} from a form-urlencoded body; returns null if missing. */
   static String extractPayloadField(String body) {
     if (body == null || body.isEmpty()) return null;
     for (String pair : body.split("&")) {
