@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lessonDecisionGaps } from './lesson-decisions.mjs';
 
 const MAX_STOP_BLOCKS = 3;
 const RECENT_MS = 2 * 60 * 60 * 1000;
@@ -13,6 +14,7 @@ const STATUS = /\bstatus: ([a-z-]+)/;
 const LESSONS_EVIDENCE = /\bLESSONS=(?:OK|FAIL)\b/;
 const LOOP_VERSION = /\bloop: ar\.loop@(\d{4}-\d{2}-\d{2})\.(\d+)/;
 const G2_GATE_FROM = { date: '2026-12-20', minor: 1 };
+const LESSON_DECISIONS_FROM = { date: '2026-12-29', minor: 1 };
 const G2_GATE_LINE = /^\s*-?\s*G2: (?:approved|authorized)\b/m;
 const OPEN_TASK = /^- \[ \] T\d+\b/m;
 const ADR_VERDICT = /^ADR-review: (PASS|BLOCK)\b/gm;
@@ -137,6 +139,9 @@ function loopVersionAtLeast(header, from) {
 const needsG2Line = (header, status) => status === 'done' && /\btier: HIGH\b/.test(header)
     && loopVersionAtLeast(header, G2_GATE_FROM);
 
+// Older logs carry no machine-readable findings and are not judged.
+export const needsLessonDecisions = (header) => loopVersionAtLeast(header, LESSON_DECISIONS_FROM);
+
 const lastAdrVerdict = (text) => [...text.matchAll(ADR_VERDICT)].map((match) => match[1]).pop();
 
 // Closing steps a finished run still misses; options: adrRequired,
@@ -154,14 +159,18 @@ export function closingGaps(logName, text, ledger, { adrRequired = false, dirtyP
     if (!(sectionLines(text, 'Report') ?? []).length) {
         gaps.push('`## Report` is missing or empty (step 9)');
     }
-    const { retro, markers, recurred } = lessonSections(visibleLines(text).slice(1));
-    if (!retro.some((line) => !line.startsWith('recurred:'))) {
+    const visible = visibleLines(text).slice(1);
+    const { retro, markers, recurred } = lessonSections(visible);
+    if (!retro.some((line) => !/^\s*(?:recurred:|(?:- )?lesson-decision:)/.test(line))) {
         gaps.push('`## Retro` has no retro text (step 10.1)');
     }
     if (markers !== 1) {
         gaps.push(`expected exactly one \`recurred: none|K..\` line, found ${markers} (step 10.1)`);
     } else if (recurred === null) {
         gaps.push('expected a valid `recurred:` line in a single `## Retro` section (step 10.1)');
+    }
+    if (needsLessonDecisions(header)) {
+        gaps.push(...lessonDecisionGaps(visible, ledger));
     }
     if (!mentionsLogName(runsSection(ledger), logName)) {
         gaps.push('no row under `## Runs` in lessons.md (step 10.2)');

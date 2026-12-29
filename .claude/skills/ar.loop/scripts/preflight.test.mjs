@@ -63,6 +63,7 @@ function repository(t) {
     put(RENDERER, 'console.log("RENDER=OK");\n');
     put('.claude/skills/ar.loop/scripts/learn.test.mjs', PASSING_TEST);
     put('.claude/skills/ar.loop/scripts/run-close-hook.test.mjs', PASSING_TEST);
+    put('.claude/skills/ar.loop/scripts/lesson-decisions.test.mjs', PASSING_TEST);
     put('.claude/skills/ar.loop/scripts/g1-spec-review-hook.test.mjs', PASSING_TEST);
     put('.claude/skills/ar.loop/scripts/hook-wiring.test.mjs', PASSING_TEST);
     put('.claude/skills/ar.loop/scripts/hook-matrix.test.mjs', PASSING_TEST);
