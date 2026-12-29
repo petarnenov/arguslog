@@ -20,6 +20,7 @@ const HOOK_FILES = ['.claude/hooks/path-guard.py', '.claude/skills/ar.loop/scrip
 const RENDERER = '.claude/skills/ar.loop/scripts/render-agents.mjs';
 const LEARN = '.claude/skills/ar.loop/scripts/learn.mjs';
 const LOOP_TESTS = ['.claude/skills/ar.loop/scripts/learn.test.mjs', '.claude/skills/ar.loop/scripts/run-close-hook.test.mjs',
+    '.claude/skills/ar.loop/scripts/lesson-decisions.test.mjs',
     '.claude/skills/ar.loop/scripts/g1-spec-review-hook.test.mjs',
     '.claude/skills/ar.loop/scripts/hook-wiring.test.mjs',
     '.claude/skills/ar.loop/scripts/hook-matrix.test.mjs',
