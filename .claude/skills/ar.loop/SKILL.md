@@ -591,6 +591,7 @@ The loop learns from every run by itself. After the report, in the same run:
    or `target: tests §T<n> (P1|P2|P3)` — the section that owns the concern — one imperative `rule` sentence
    (≤280 characters, no secrets, no customer data) and `evidence` (commit, ticket key or run log). Add the run row
    under `## Runs` in the existing contiguous table, without blank lines between rows.
+
 3. Run `sh <this skill's dir>/scripts/ar-node.sh learn.mjs apply`. All new rulebook rules require semantic
    review; syntax checks cannot prove they preserve existing requirements. Coverage policy is **manual-only**:
    never lower a **`vitest.config.ts` threshold**, drop the **changed-branch-to-test map for Java**, substitute
