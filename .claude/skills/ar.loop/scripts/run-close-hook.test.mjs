@@ -327,3 +327,22 @@ for (const example of ['~~~\nrecurred: K30\n~~~', '<!--\nrecurred: K30\n-->']) {
         assert.deepEqual(closingGaps(LOG, runLog({ retro: `No friction.\n${example}` }), LEDGER), []);
     });
 }
+
+test('the Copilot agentStop hook is wired and its payload keeps a running run open', (t) => {
+    const config = fileURLToPath(new URL('../../../../.github/hooks/ar-loop.json', import.meta.url));
+    const { agentStop } = JSON.parse(fs.readFileSync(config, 'utf8')).hooks;
+    assert.equal(agentStop.length, 1);
+    assert.match(agentStop[0].bash, /run-close-hook\.mjs/);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'copilot-stop-test-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);
+    fs.mkdirSync(path.join(root, '.claude/goal-runs'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.claude/goal-runs', LOG), runLog({ status: 'running' }));
+    const { CLAUDE_PROJECT_DIR: _inherited, ...env } = process.env;
+    const input = JSON.stringify({ sessionId: 's1', timestamp: 1, cwd: root, transcriptPath: '', stopReason: 'end_turn', stop_hook_active: false });
+    const out = spawnSync(process.execPath, [script], { input, encoding: 'utf8', cwd: os.tmpdir(), env });
+    assert.equal(out.status, 0, out.stderr);
+    const { decision, reason } = JSON.parse(out.stdout);
+    assert.equal(decision, 'block');
+    assert.match(reason, /still `status: running`/);
+});

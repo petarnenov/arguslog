@@ -237,7 +237,7 @@ const loopVersion = (header) => (header.match(/\bloop: ar\.loop@(\S+)/) || [])[1
 const atLeast = (version, since) => version.localeCompare(since, 'en', { numeric: true }) >= 0;
 
 // A finished run without its closing steps is unfinished work; this
-// catches it on every host, including Copilot, which has no Stop hook.
+// catches it on every host, also where the stop hook is not active.
 function checkRunClosing(root, report) {
     const dir = path.join(root, RUN_LOGS);
     const ledgerFile = path.join(root, LEDGER);
